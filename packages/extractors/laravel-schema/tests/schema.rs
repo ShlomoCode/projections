@@ -216,6 +216,35 @@ fn applications_are_found_by_their_framework_and_a_revision_without_migrations_i
     assert_eq!(extract(empty.path(), json!({}))["presence"], "absent");
 }
 
+#[test]
+fn an_arrow_function_blueprint_applies_its_column() {
+    let root = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let full = root.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, text).unwrap();
+    };
+    write("composer.json", r#"{"require": {"laravel/framework": "^11.0"}}"#);
+    write(
+        "database/migrations/2024_01_01_000000_create_books_table.php",
+        "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration {\n    public function up(): void\n    {\n        Schema::create('books', function ($table) {\n            $table->id();\n        });\n    }\n};\n",
+    );
+    write(
+        "database/migrations/2024_01_02_000000_add_description_to_books.php",
+        "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration {\n    public function up(): void\n    {\n        Schema::table('books', fn (Blueprint $table) => $table->text('description_html'));\n    }\n};\n",
+    );
+    let (extraction, diagnostics) = extract_diagnosed(root.path(), json!({}));
+    let columns: Vec<String> = summary(&extraction).into_iter().filter(|line| line.starts_with("books.")).collect();
+    assert!(
+        columns.iter().any(|line| line.starts_with("books.description_html text")),
+        "{columns:?}"
+    );
+    assert!(
+        !extraction["entities"].as_array().unwrap().iter().any(|e| e["kind"] == "unresolved"),
+        "{diagnostics}"
+    );
+}
+
 /// The `database` renderer's scenario fixtures are these revisions' extractions, as the runner normalizes them.
 #[test]
 fn the_database_renderer_scenario_is_this_extractor_s_output() {

@@ -94,7 +94,13 @@ fn run(reader: &mut Reader, state: &mut State, table: &mut Table, variable: &str
                 }
             }
             StmtKind::Block(inner) | StmtKind::Try { body: inner, .. } => run(reader, state, table, variable, inner, effects),
-            StmtKind::Return(_) => return,
+            // An arrow function's body is its returned expression: `fn (Blueprint $table) => $table->text('notes')`.
+            StmtKind::Return(value) => {
+                if let Some(expr) = value {
+                    command(reader, state, table, variable, expr, effects);
+                }
+                return;
+            }
             StmtKind::Loop { header, .. } => {
                 let quoted = header.first().map_or_else(|| statement_expr(statement), Clone::clone);
                 reader.unresolved(state, &quoted, "a loop's changes depend on its values")

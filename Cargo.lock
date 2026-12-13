@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "projections-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1466,7 +1466,7 @@ dependencies = [
 
 [[package]]
 name = "projections-comparator-default"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "projections-engine",
  "proptest",
@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "projections-comparator-rules"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cel",
  "projections-comparator-default",
@@ -1490,7 +1490,7 @@ dependencies = [
 
 [[package]]
 name = "projections-comparator-runtime"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -1501,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "projections-engine"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "projections-engine-verified",
  "proptest",
@@ -1513,7 +1513,7 @@ dependencies = [
 
 [[package]]
 name = "projections-engine-verified"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1532,7 +1532,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-aspire-app-model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-comparator-default",
@@ -1543,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-azure-what-if"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-comparator-default",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-bundler-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1564,7 +1564,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-cargo-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-catalog"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-aspire-app-model",
@@ -1590,11 +1590,13 @@ dependencies = [
  "projections-extractor-dotnet-public-api",
  "projections-extractor-ecto-schema",
  "projections-extractor-efcore-schema",
+ "projections-extractor-effect-di",
  "projections-extractor-github-actions-jobs",
  "projections-extractor-github-agentic-workflows",
  "projections-extractor-go-dependencies",
  "projections-extractor-go-orm-schema",
  "projections-extractor-go-public-api",
+ "projections-extractor-go-request-flows",
  "projections-extractor-jpa-schema",
  "projections-extractor-laravel-routes",
  "projections-extractor-laravel-schema",
@@ -1630,7 +1632,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-code-statistics"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1641,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-command-output"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1651,7 +1653,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-composer-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1661,7 +1663,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-django-migrations"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -1673,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-django-schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1683,7 +1685,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-dotnet-di"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-dotnet-support",
@@ -1693,7 +1695,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-dotnet-public-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-dotnet-support",
@@ -1703,7 +1705,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-dotnet-support"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1712,7 +1714,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-ecto-schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-elixir-support",
@@ -1724,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-efcore-schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-dotnet-support",
@@ -1733,15 +1735,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "projections-extractor-effect-di"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "projections-extractor-sdk",
+ "projections-extractor-typescript-support",
+ "serde_json",
+]
+
+[[package]]
 name = "projections-extractor-elixir-support"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
 ]
 
 [[package]]
 name = "projections-extractor-github-actions-jobs"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -1751,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-github-agentic-workflows"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -1763,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-go-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1773,7 +1785,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-go-orm-schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1782,7 +1794,17 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-go-public-api"
-version = "0.4.0"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "projections-extractor-go-support",
+ "projections-extractor-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "projections-extractor-go-request-flows"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-go-support",
@@ -1792,7 +1814,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-go-support"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1801,7 +1823,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-jpa-schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1835,7 +1857,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-mix-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1845,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-nestjs-di"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1855,7 +1877,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-nuget-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-dotnet-support",
@@ -1865,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-openapi-spec"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-comparator-default",
@@ -1877,7 +1899,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-openrewrite-data-tables"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1886,7 +1908,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-phoenix-routes"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-elixir-support",
@@ -1906,7 +1928,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-prisma-schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -1917,9 +1939,10 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-python-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
+ "projections-comparator-default",
  "projections-extractor-sdk",
  "serde_json",
  "toml",
@@ -1927,7 +1950,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-python-public-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1937,7 +1960,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-rails-routes"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -1950,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-rails-schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -1963,7 +1986,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-renderer-scenarios"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -1974,7 +1997,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-repository-map"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -1983,7 +2006,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-ruby-support"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "regex",
@@ -1991,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-rust-public-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2000,7 +2023,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-scip-file-references"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2011,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-sdk"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -2025,7 +2048,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-spring-di"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2034,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-swift-package-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2044,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-swift-public-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2054,7 +2077,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-swift-support"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2063,7 +2086,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-terraform-infrastructure"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-comparator-default",
@@ -2075,7 +2098,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-terraform-modules"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "hcl-rs",
@@ -2087,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-tetragon-policies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-engine",
@@ -2098,7 +2121,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-typescript-public-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2108,7 +2131,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-typescript-support"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2119,7 +2142,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-workspace-dependencies"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-comparator-default",
@@ -2130,7 +2153,7 @@ dependencies = [
 
 [[package]]
 name = "projections-extractor-xcode-modules"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "projections-extractor-sdk",
@@ -2140,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "projections-rules-editor"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cel",
  "projections-comparator-rules",
@@ -2151,7 +2174,7 @@ dependencies = [
 
 [[package]]
 name = "projections-rules-yaml"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "projections-engine",
  "serde_json",
@@ -2160,7 +2183,7 @@ dependencies = [
 
 [[package]]
 name = "projections-tokens"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde_json",
  "sha2",

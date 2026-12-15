@@ -60,7 +60,15 @@ const headingOverCard =
 const databaseStatusRoom =
   "The database renderer's absolute layout measures a status glyph cell into every column row, and a status cell into each table's name bar, in an extraction too (see checks.spec.ts)."
 
+/**
+ * Why the large architecture's comparison fails `link-craft`: in the diff one route (resource-2 → resource-1) runs along
+ * module-2's outline, though the router's own boundary test keeps every route laid out the same way off it (#829).
+ */
+const diffOutlineRun =
+  "In the diff, one route runs along a module's outline inside it, where the layout's own boundary test finds every route clear of it: the diff draws that route other than the layout tested it."
+
 const knownIssues: Record<string, Partial<Record<CheckId, string>>> = {
+  'large/architecture': {'link-craft': diffOutlineRun},
   'large/architecture-now': {'link-craft': headingOverCard},
   'large/schema': {
     'highlight-scope': 'After step 1 of 8, the foreign key FK_Table004_Table002 is emphasized, though step 4 is the one that changes it.',

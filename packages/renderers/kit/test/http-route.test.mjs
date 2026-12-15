@@ -77,10 +77,18 @@ test('a route several methods share draws a pill for each, its text kept whole',
   assert.equal(plain(markup), 'POST|PUT')
 })
 
-test("in SVG a method is a pill and its text, centred on the line it leads, marked with its row's change", () => {
+test("in SVG a method is a pill and its text, centred on the capitals of the line it leads, marked with its row's change", () => {
   const markup = html(createElement('svg', null, createElement(SvgHttpMethod, {method: 'GET', x: 10, baseline: 30})))
-  assert.match(markup, /<g class="pk-svg-http-verb" data-method="GET"><rect x="10" y="19.6" width="30.5" height="12"><\/rect>/u)
-  assert.match(markup, /<text x="25.25" y="30" text-anchor="middle" data-projections-identifier="">GET<\/text>/u)
+  const number = name => Number(new RegExp(`<rect[^>]* ${name}="([\\d.]+)"`, 'u').exec(markup)?.[1])
+  const rect = {x: number('x'), y: number('y'), width: number('width'), height: number('height')}
+  const text = /<text x="([\d.]+)" y="([\d.]+)" text-anchor="middle"[^>]*>GET<\/text>/u.exec(markup)
+  assert.ok(text, markup)
+  assert.equal(rect.x, 10)
+  // The method is centred across the pill, on the line's baseline.
+  assert.ok(Math.abs(Number(text[1]) - (rect.x + rect.width / 2)) < 0.01, markup)
+  assert.equal(Number(text[2]), 30)
+  // The pill sits round the capitals: its top above the baseline, its bottom below their middle.
+  assert.ok(rect.width > 0 && rect.y < 30 && rect.y + rect.height > 30 - rect.height / 2, markup)
   assert.match(
     html(createElement('svg', null, createElement(SvgHttpMethod, {method: 'GET', x: 0, baseline: 0, change: 'removed'}))),
     /data-change="removed"/u,

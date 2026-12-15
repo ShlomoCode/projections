@@ -75,47 +75,50 @@ export function DiffCardLines({card, top, left, fieldOffset = 0}: {card: DiffCar
   const tones = {was: 'pk-svg-was', now: 'pk-svg-now', arrow: 'pk-svg-arrow', note: 'node-note'} as const
   return (
     <g className="node-text">
-      {keyed(card.lines, line => line.spans.map(span => span.text).join('')).map(([key, line]) => (
-        <Fragment key={key}>
-          {line.method && (
-            <SvgHttpMethod
-              method={line.method.name}
-              x={left + line.method.x}
-              baseline={top + line.y}
-              textScale={line.method.textScale}
-              // A relabeled route's old title is struck through: its method is too, muted on its neutral veil.
-              change={line.spans.some(span => span.tone === 'was') ? 'removed' : undefined}
-            />
-          )}
-          <text
-            x={left + line.x}
-            y={top + line.y + (line.className.startsWith('node-field-') ? fieldOffset : 0)}
-            className={line.className.startsWith('node-label') ? `${line.className} pk-diff-text` : line.className}
-            {...(line.anchor ? {textAnchor: line.anchor} : {})}
-            {...(line.identifier ? identifier : {})}
-            {...(line.wrap ? {[wrapAttribute]: line.wrap} : {})}
-            {...(line.excerpt ? {[excerptAttribute]: ''} : {})}
-            {...(line.spans.every(span => span.context) ? {[contextAttribute]: ''} : {})}
-          >
-            {keyed(line.spans, span => `${span.tone ?? ''}:${span.text}`).map(([at, span]) =>
-              span.tone ? (
-                <tspan
-                  key={at}
-                  className={tones[span.tone]}
-                  {...(span.tone === 'note' && line.className === 'node-kind' ? kindNoteOf(span) : {})}
-                  {...(span.tone === 'was' || span.tone === 'now' || span.changed ? changedValueFor(line) : {})}
-                >
-                  {span.text}
-                </tspan>
-              ) : (
-                <tspan key={at} {...(line.className === 'node-kind' ? kindAttributes : {})}>
-                  {span.text}
-                </tspan>
-              ),
+      {/* A line's key is its text as read, its method's pill's included (`keyed` numbers any that repeat). */}
+      {keyed(card.lines, line => `${line.method ? `${line.method.name} ` : ''}${line.spans.map(span => span.text).join('')}`).map(
+        ([key, line]) => (
+          <Fragment key={key}>
+            {line.method && (
+              <SvgHttpMethod
+                method={line.method.name}
+                x={left + line.method.x}
+                baseline={top + line.y}
+                textScale={line.method.textScale}
+                // A relabeled route's old title is struck through: its method is too, muted on its neutral veil.
+                change={line.spans.some(span => span.tone === 'was') ? 'removed' : undefined}
+              />
             )}
-          </text>
-        </Fragment>
-      ))}
+            <text
+              x={left + line.x}
+              y={top + line.y + (line.className.startsWith('node-field-') ? fieldOffset : 0)}
+              className={line.className.startsWith('node-label') ? `${line.className} pk-diff-text` : line.className}
+              {...(line.anchor ? {textAnchor: line.anchor} : {})}
+              {...(line.identifier ? identifier : {})}
+              {...(line.wrap ? {[wrapAttribute]: line.wrap} : {})}
+              {...(line.excerpt ? {[excerptAttribute]: ''} : {})}
+              {...(line.spans.every(span => span.context) ? {[contextAttribute]: ''} : {})}
+            >
+              {keyed(line.spans, span => `${span.tone ?? ''}:${span.text}`).map(([at, span]) =>
+                span.tone ? (
+                  <tspan
+                    key={at}
+                    className={tones[span.tone]}
+                    {...(span.tone === 'note' && line.className === 'node-kind' ? kindNoteOf(span) : {})}
+                    {...(span.tone === 'was' || span.tone === 'now' || span.changed ? changedValueFor(line) : {})}
+                  >
+                    {span.text}
+                  </tspan>
+                ) : (
+                  <tspan key={at} {...(line.className === 'node-kind' ? kindAttributes : {})}>
+                    {span.text}
+                  </tspan>
+                ),
+              )}
+            </text>
+          </Fragment>
+        ),
+      )}
     </g>
   )
 }

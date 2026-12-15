@@ -1,0 +1,7 @@
+decomposed:
+  extractors/swift-public-api:
+    library: [packages/extractors/swift-api]
+    entry: [packages/extractors/swift-public-api/src/lib.rs]
+    composition: defaults
+    conformance: packages/extractors/swift-api/tests/extend.rs
+pending: []

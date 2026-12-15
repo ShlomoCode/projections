@@ -4,16 +4,10 @@ import {boundaryKinds} from './groups.js'
 import {layerGap, layerGapAttempts, layerGapGrowth} from './placement.js'
 import {layOut} from './lay-out.js'
 import {unrelieved, type Redone} from './routing.js'
-import {unrelievedGrowthLimit} from '../constants.js'
-
-/** Above this many cards, a graph with boundaries grows its layer gap only once (see `layOutFitting`). */
-const compoundGrowthLimit = 80
-/** Crowding, in pixels, a layout lets be rather than grow its layer gap for. */
-const redoneAbove = 0.5
+import {compoundGrowthLimit, recentLayouts, redoneAbove, unrelievedGrowthLimit} from '../constants.js'
 
 // Recent layouts by input: a new step order or direction reuses them instead of laying out again.
 const recent = new Map<string, Promise<GraphLayout>>()
-const recentLimit = 24
 
 /**
  * Layouts a host keeps across frames: the check stage's, which the check probe offers as `projectionsLayouts` so a
@@ -76,7 +70,7 @@ export function layoutGraph(
     })
   }
   recent.set(key, result)
-  if (recent.size > recentLimit) recent.delete(recent.keys().next().value!)
+  if (recent.size > recentLayouts) recent.delete(recent.keys().next().value!)
   return result
 }
 
@@ -90,7 +84,12 @@ async function layOutFitting(
   const widest = layerGap + layerGapGrowth
   let gap = layerGap
   // Each try grows the gap by what the last one lacked, until the runs fit or the growth reaches its limit, keeping
-  // the first try's order and alignment (one ELK run each). Large graphs with boundaries, whose dense routes rarely all
+  // the first try's order and alignment (one ELK run each): its plan, the alignment as given. Where ELK chose the
+  // narrowest of the four (`NONE`), it chooses the same one again, as Brandes–Köpf places cards across the layers
+  // whatever the gap between them. The alignment a layout records (`identifyAlignment`) is read from which
+  // relationships came out straight, which can't always tell the four apart: a wider try placed in the one it named
+  // among a tie moved its cards, an endpoint over the specification it applies to a column of its own, the drawing a
+  // column wider. Large graphs with boundaries, whose dense routes rarely all
   // fit and whose every layout is costly, grow once; smaller ones grow as others do, so routes converging on a hub
   // each keep a track of their own rather than one shared run.
   const attempts = boundaryKinds(options.compound).length && nodes.length > compoundGrowthLimit ? 1 : layerGapAttempts
@@ -112,7 +111,7 @@ async function layOutFitting(
   ) {
     last = unrelievedStops ? laid.crowding : undefined
     gap = Math.min(widest, gap + Math.ceil(laid.crowding / 2) * 2)
-    laid = await layOut(nodes, edges, options, gap, {...laid.plan, alignment: laid.alignment}, redone(attempt + 1, last))
+    laid = await layOut(nodes, edges, options, gap, laid.plan, redone(attempt + 1, last))
   }
   if (!laid.layout) throw new Error('Graph layout stopped routing without growing its layer gap.')
   return laid.layout

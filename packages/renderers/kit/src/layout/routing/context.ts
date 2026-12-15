@@ -1,6 +1,8 @@
 // The state shared by every phase of routing: the cards, their faces along the axis, and each route's segments.
 import type {Point} from '../../edge-arrows.js'
 import {polylinesCross} from '../../routes/crossings.js'
+import {crossingWork} from '../../routes/crossing-work.js'
+import {crossingSampleSpacing, positionTolerance, routePolishSamples, sharedEndRadius} from '../../constants.js'
 import {sampleSpline, type Spline} from '../../splines.js'
 import type {LayoutEdge} from '../model.js'
 import {straightRuns} from '../geometry.js'
@@ -107,10 +109,16 @@ export interface RoutingContext {
   previousLayer: (id: string) => number
   /** How much wider the layer gap must grow for parallel runs to keep full turns. */
   crowding: number
+  /**
+   * Whether this pass may still polish its routes (corridors, track orders, untangling, trunk swaps, unhiding): until
+   * it has walked `routePolishSamples` samples testing routes for crossings.
+   */
+  polishing: () => boolean
 }
 
 export function routingContext(input: RoutingInput): RoutingContext {
   const {boxes, cards, direction} = input
+  const walked = crossingWork.walked
   const axis = direction === 'DOWN' ? {x: 0, y: 1} : {x: 1, y: 0}
   const along = (point: Point) => point.x * axis.x + point.y * axis.y
   const across = (point: Point) => point.x * axis.y + point.y * axis.x
@@ -161,8 +169,7 @@ export function routingContext(input: RoutingInput): RoutingContext {
   const sampled = (route: Spline) => {
     let value = sampledRoutes.get(route)
     if (!value) {
-      // Routes keep a track (10) apart, so 6-unit samples find every crossing.
-      const points = sampleSpline(route, 6)
+      const points = sampleSpline(route, crossingSampleSpacing)
       const xs = points.map(point => point.x),
         ys = points.map(point => point.y)
       value = {points, box: [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]}
@@ -176,7 +183,7 @@ export function routingContext(input: RoutingInput): RoutingContext {
     let value = crossRunsOf.get(route)
     if (!value) {
       value = straightRuns(route)
-        .filter(run => Math.abs(along(run.to) - along(run.from)) < 0.01)
+        .filter(run => Math.abs(along(run.to) - along(run.from)) < positionTolerance)
         .map(run => ({
           along: along(run.from),
           low: Math.min(across(run.from), across(run.to)),
@@ -202,7 +209,7 @@ export function routingContext(input: RoutingInput): RoutingContext {
           segment.route!,
           other.route,
           [segment.end!, other.end!, ...(other.from === segment.from ? [segment.start] : [])],
-          other.from === segment.from ? 6 : 3,
+          other.from === segment.from ? sharedEndRadius.sameSource : sharedEndRadius.other,
         ),
     ).length
   const {clear, cardsNear} = clearance(cards, box)
@@ -270,5 +277,6 @@ export function routingContext(input: RoutingInput): RoutingContext {
     firstGap,
     previousLayer,
     crowding: 0,
+    polishing: () => crossingWork.walked - walked < routePolishSamples,
   }
 }

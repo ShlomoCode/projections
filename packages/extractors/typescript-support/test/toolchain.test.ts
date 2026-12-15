@@ -4,8 +4,11 @@ import {cp, mkdir, rm, symlink, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import {test, type TestContext} from 'node:test'
+import {pinApiOutput} from './api-output.ts'
 import {installToolchain, runHelper, toolchain} from './support.ts'
 import type {Extraction} from '../src/types.js'
+
+pinApiOutput('toolchain')
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url))
 
@@ -130,7 +133,9 @@ test('a tsconfig beside the definition includes sources elsewhere in the reposit
 
 test('entry points limit the program to what they reach, leaving out tests whose dependencies are not installed', async t => {
   const revision = await checkout(t, {
-    'package.json': JSON.stringify({name: '@example/app'}),
+    // A declared API, so the program is built (without one, the extraction fails before it is), whose entry point the
+    // program lacks: the compiler's errors explain that.
+    'package.json': JSON.stringify({name: '@example/app', types: 'src/missing.d.ts'}),
     'tsconfig.json': JSON.stringify({compilerOptions: {strict: true, noEmit: true, types: []}, include: ['src']}),
     'src/index.ts': source['index.ts'],
     'src/index.test.ts': "import {it} from '@effect/vitest'\nit('greets', () => {})\n",

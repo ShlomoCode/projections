@@ -138,15 +138,24 @@ test('what the renderer draws beyond the Changes scope, to place its changes, is
 })
 
 test("the bar's short words for what is hidden name its kind, or items when kinds mix; the tooltip names each", () => {
-  const noun = (singular, plural = `${singular}s`) => ({singular, plural})
-  assert.equal(scopeHiddenShort([{noun: noun('table'), count: 57}]), '57 unchanged tables hidden')
-  assert.equal(scopeHiddenShort([{noun: noun('project'), count: 1}]), '1 unchanged project hidden')
+  const noun = (singular, plural) => ({singular, plural})
+  assert.equal(scopeHiddenShort([{noun: noun('table', 'tables'), count: 57}]), '57 unchanged tables hidden')
+  assert.equal(scopeHiddenShort([{noun: noun('project', 'projects'), count: 1}]), '1 unchanged project hidden')
   const mixed = [
-    {noun: noun('condition filter'), count: 3},
-    {noun: noun('action executor'), count: 4},
+    {noun: noun('condition filter', 'condition filters'), count: 3},
+    {noun: noun('action executor', 'action executors'), count: 4},
   ]
   assert.equal(scopeHiddenShort(mixed), '7 unchanged items hidden')
   assert.equal(scopeHiddenText(mixed), 'Hiding 3 unchanged condition filters and 4 action executors')
+  // A kind nothing names is written as written.
+  assert.equal(scopeHiddenShort([{kind: 'table', count: 57}]), 'table (57) unchanged, hidden')
+  assert.equal(
+    scopeHiddenText([
+      {kind: 'table', count: 57},
+      {noun: noun('index', 'indexes'), kind: 'index', count: 2},
+    ]),
+    'Hiding unchanged table (57) and 2 indexes',
+  )
   assert.equal(scopeHiddenShort([]), undefined)
 })
 
@@ -172,6 +181,17 @@ test('the definition seeds the controls a renderer declares, once, with notices 
   // The same declaration again seeds nothing.
   report(snapshot, ready({controls: [{...zoom}]}))
   assert.equal(snapshot().controlValues.zoom, false)
+})
+
+test('graph metrics reach the frame before control declaration and survive changes without becoming controls', () => {
+  const metrics = [{field: '/data/lines', unit: 'lines'}]
+  const {snapshot} = started({presentation: {rendererOptions: {metrics, zoom: true}}})
+  assert.deepEqual(snapshot().stage.options, {metrics})
+  report(snapshot, ready({controls: [{id: 'zoom', type: 'toggle', label: 'Zoom', default: false}]}))
+  assert.deepEqual(snapshot().controlValues, {zoom: true})
+  assert.deepEqual(snapshot().notices, [])
+  snapshot().setControl('zoom', false)
+  assert.deepEqual(snapshot().stage.options, {metrics, zoom: false})
 })
 
 test('an action counts each run, so running it again is news to the renderer', () => {

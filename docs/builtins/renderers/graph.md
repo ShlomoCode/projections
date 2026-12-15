@@ -40,6 +40,7 @@ Built-in extractors that use it by default:
 | Built-in extractor                                                          | Its default `renderer` |
 | --------------------------------------------------------------------------- | ---------------------- |
 | [`workspace-dependencies`](../extractors/workspace-dependencies.md)         | `dependencies`         |
+| [`go-request-flows`](../extractors/go-request-flows.md)                     | `architecture`         |
 | [`cargo-dependencies`](../extractors/cargo-dependencies.md)                 | `dependencies`         |
 | [`swift-package-dependencies`](../extractors/swift-package-dependencies.md) | `dependencies`         |
 | [`xcode-modules`](../extractors/xcode-modules.md)                           | `dependencies`         |
@@ -64,8 +65,10 @@ Each entity renders as a card with its kind in a small header line (`component`
 reads as Component) and its label in monospace underneath. Each relationship
 renders as a directed arrow from source to target. Cards are arranged in layers
 (top to bottom or left to right) so most arrows flow in one direction, and every
-card shares a uniform width sized to its longest text. Text that still overflows
-truncates with an ellipsis, with the full value available in a tooltip.
+card shares a uniform width sized to its longest text, up to the widest card. A
+label longer than that wraps between its words onto up to three lines and the
+card grows to hold them; only a label longer still is cut, keeping its end, with
+the full value in a tooltip.
 
 By default, the graph opens fitted to the viewport unless doing so would push
 the smallest text below 8 px. When that happens, it opens at 8 px on the top row
@@ -131,7 +134,15 @@ project or external service, a window for an executable, a container, a cylinder
 for a database, database server, cache or storage, a radio tower for a broker,
 queue, topic or subscription, and a gear for a parameter or connection string (a
 key for a secret parameter). A card's data can name another through the **Icon**
-control.
+control. A resource an `#if` branch adds says when it applies under its name
+(`when !UsePostgreSQL && UseSqlServer`), unless the **Subtitle** control names
+another field.
+
+A single card that names its boundary (`GET /healthz` in `/healthz`) needs no
+frame, even in Changes scope. Both revisions count together so the frame stays
+stable during playback. A modified boundary, or one added or removed around an
+unchanged card, keeps its frame. Selection, hover, filters and annotations still
+find an unframed boundary through its card.
 
 Single revisions with up to 60 components render fully expanded; larger graphs
 open at the 8 px text floor on the top row so you can scroll without clicking
@@ -142,6 +153,9 @@ while keeping its `data` (subtitle, size, color). Incoming and outgoing edges
 merge onto the summary card as one arrow per pair of cards. Any boundary holding
 a changed item, touched by a changed relationship, or containing a host-focused
 item stays open.
+
+[Architecture card facts](../../guides/architecture-card-facts.md) show which
+entry point runs a component, which systems it reaches and which flags gate it.
 
 Collapsed summary cards show an expand icon in the corner: click, double-click,
 or press Enter/Space on the card (or an arrow attached to it) to expand it, and
@@ -190,7 +204,11 @@ what kind of thing it is at a glance: a package box for packages (and their
 summary cards), and the `module` icon for workspace members, projects and
 project references, the repository's own code. A long dotted package name
 (`Microsoft.Extensions.Logging.Abstractions`) wraps after its dots onto up to
-three lines instead of being cut short, so cards stay narrow and names whole.
+three lines instead of being cut short, so cards stay narrow and names whole. A
+package a dependency installs under another name, such as an npm alias
+(`"web-vitals-soft-navs": "npm:web-vitals@6.2.1"`), says so under its name
+(`imported as web-vitals-soft-navs`, or `also imported as …` when other
+dependents use its own name), from the dependency's `data.alias`.
 
 Because lockfiles often resolve hundreds of packages, this presentation surfaces
 what explains a change and summarizes the rest:
@@ -215,12 +233,15 @@ what explains a change and summarizes the rest:
   Selecting it expands that package by one level and turns the card into
   "Collapse 12 packages" to fold it back up (clearing any selection it hides).
   Turn on **All packages** to show everything without summary cards.
-- **One arrow per package.** Shared packages keep only the arrow from the first
-  package that pulls them in, plus any added or removed dependency; extra
-  dependents are counted on the kind line ("Package · +3 dependents"). The count
-  is of the packages this view shows, so an unchanged package's count can differ
-  between a comparison and either revision on its own; it describes the view,
-  not a change. Turn on **Every dependency** to draw all edges.
+- **One arrow per package.** In All, shared packages keep only the arrow from
+  the first package that pulls them in, plus any added or removed dependency.
+  Turn on **Every dependency** to draw all edges. The Changes scope draws every
+  edge between two packages it shows. A package's dependents without a drawn
+  arrow to it (folded into a summary card, left out of the Changes scope, or in
+  All shown as cards whose arrows are left out) are counted on its kind line
+  ("Package · +3 dependents"). The count is of the packages this view shows, so
+  an unchanged package's count can differ between a comparison and either
+  revision on its own; it describes the view, not a change.
 - **Focus highlighting.** Selecting a package highlights both its dependents and
   its dependencies—whether or not every arrow is drawn—and shows the counts in
   the footer (`3 packages depend on debug; it depends on 1 package`).
@@ -252,7 +273,13 @@ The host provides these controls; set their starting values by ID in
 | `graph`, `graph-horizontal`, `dag`, `architecture` | Tags (offered with Badges) | `tags` | `none`, or a field (`/data/runs`) | `none` |
 | `graph`, `graph-horizontal`, `dag`, `architecture` | Color by | `colorBy` | `none`, `kind`, or a field of strings, numbers or booleans (`/data/scope`) | `none` |
 | `graph`, `graph-horizontal`, `dag`, `architecture` | Relationships (offered when two or more relationship kinds are drawn) | `relationships` | `all`, or one relationship kind (`depends-on`) | `all` |
-| `graph`, `graph-horizontal`, `dag`, `architecture` | Relationship colors (offered when two or more relationship kinds are drawn) | `relationshipColors` | `true`, `false` | `true` when two cards are linked by relationships of different kinds, otherwise `false` |
+| `graph`, `graph-horizontal`, `dag`, `architecture` | Relationship colors (offered when two or more relationship kinds are drawn) | `relationshipColors` | `true`, `false` | `true` when two cards are linked by relationships of different kinds that no declared vocabulary labels, otherwise `false` |
+| `architecture` | Source (offered when a component inside a boundary has evidence) | `source` | `true`, `false` | `false` |
+| `architecture` | Runs in (offered when the document has entry points) | `runsIn` | `true`, `false` | `false` |
+| `architecture` | Reaches (offered when a component reaches an outside system) | `reaches` | `true`, `false` | `false` |
+| `architecture` | Reach within (offered with Reaches) | `reachCalls` | 1 to 10 calls | `5` |
+| `architecture` | Flags (offered when the document has `gated-by` relationships) | `flags` | `true`, `false` | `false` |
+| `architecture` | Flags within (offered with Flags) | `flagCalls` | 0 to 10 calls | `3` |
 | `infrastructure` | Dependents | `dependents` | `true`, `false` | `true` |
 | `dependencies` | All packages | `transitive` | `true`, `false` | `false` |
 | `dependencies` | Every dependency | `paths` | `true`, `false` | `false` |
@@ -281,20 +308,20 @@ the canvas:
 
   <!-- card-icons -->
 
-  `activity`, `app-window`, `application`, `binary`, `blocks`, `book-open`,
-  `bot`, `box`, `boxes`, `braces`, `brain`, `bytecode`, `cable`, `chart-bar`,
-  `cloud`, `code`, `code-xml`, `command`, `component`, `container`, `cpu`,
-  `credential`, `database`, `event`, `file`, `file-code`, `file-text`,
-  `flask-conical`, `folder`, `folder-tree`, `gauge`, `git-branch`,
+  `activity`, `app-window`, `application`, `arrow-up-right`, `binary`, `blocks`,
+  `book-open`, `bot`, `box`, `boxes`, `braces`, `brain`, `bytecode`, `cable`,
+  `chart-bar`, `cloud`, `code`, `code-xml`, `command`, `component`, `container`,
+  `cpu`, `credential`, `database`, `event`, `file`, `file-code`, `file-text`,
+  `flag`, `flask-conical`, `folder`, `folder-tree`, `gauge`, `git-branch`,
   `git-compare`, `git-merge`, `git-pull-request`, `globe`, `hammer`,
   `hard-drive`, `host`, `job`, `key-round`, `layers`, `layout-dashboard`,
   `library`, `list-tree`, `lock`, `mail`, `message-square`, `module`, `monitor`,
   `namespace`, `network`, `other`, `package`, `page`, `palette`, `panel-right`,
-  `pickaxe`, `play`, `plug`, `plugin`, `policy`, `process`, `puzzle`, `rocket`,
-  `route`, `scan`, `scan-search`, `schema`, `search`, `server`, `setting`,
-  `settings`, `shapes`, `shield`, `smartphone`, `sparkles`, `square-terminal`,
-  `symbol`, `table`, `terminal`, `test-tube`, `user`, `users`, `webhook`,
-  `workflow`, `workload`, `wrench`, `zap`
+  `pickaxe`, `play`, `plug`, `plugin`, `policy`, `process`, `puzzle`,
+  `refresh-cw`, `rocket`, `route`, `scan`, `scan-search`, `schema`, `search`,
+  `server`, `setting`, `settings`, `shapes`, `shield`, `smartphone`, `sparkles`,
+  `square-terminal`, `symbol`, `table`, `terminal`, `test-tube`, `user`,
+  `users`, `webhook`, `workflow`, `workload`, `wrench`, `zap`
 
   <!-- end card-icons -->
 
@@ -305,10 +332,10 @@ the canvas:
   step; Diff mode displays the After icon and notes the change alongside other
   field updates.
 
-- **Size by** displays a numeric field's value compactly (such as `12K`) on the
-  right of each card's kind line, with the legend explaining what the number
-  represents (`Number on each card: tokens`). Cards keep a uniform width so
-  columns stay aligned, and value changes crossfade during their step.
+- **Size by** shows one compact value (`12K`) beside the kind. The legend names
+  its field. To show units or several numbers, set
+  [`metrics`](../../guides/architecture-card-facts.md#card-header-metrics)
+  instead.
 - **Badges** renders a field's values as compact monospace pills beneath the
   label—one per list item, a single string or number, or the field's name for a
   `true` boolean—expanding the card as rows wrap.
@@ -319,13 +346,16 @@ the canvas:
 - **Tags** renders values last as a quiet monospace line without pill borders
   (for example, where a component runs).
 
-In **Diff** mode, a modified card only lists `data` changes that aren't already
-shown inline (size, badges, labels, highlights, and tags display their own
-diffs), summarizing nested object changes in one line (`2 more fields changed`)
-with full details in the host's details panel. A list that changed in one or two
-places shows each place by its path (`payload[5].type: string → number`), and a
-value too long for the card shows only the part that changed, with `…` for the
-rest.
+In **Diff**, cards list only changes not shown inline. Nested objects get a
+summary (`2 more fields changed`); the details panel shows the rest. Lists with
+one or two edits show paths (`payload[5].type: string → number`). Long values
+keep the changed part and replace the rest with `…`.
+
+The target card shows relationship changes by source
+(`← webfrontend (waits for) conditional`). Only multiple kinds between the same
+cards need labels. They share an arrow labelled with the declared vocabulary
+(`references · waits for`) unless they changed differently, in which case each
+gets its own arrow and label.
 
 - **Color by** adds a colored accent stripe along each card's leading edge based
   on its kind or a field value (booleans show the field name or `not <field>`).
@@ -334,7 +364,8 @@ rest.
   always keeping containment boundaries), which helps untangle dense graphs.
 - **Relationship colors** gives each relationship kind its own distinct color.
   It starts on when two cards are linked by relationships of different kinds,
-  which would otherwise look the same.
+  which would otherwise look the same, unless the extraction's vocabulary labels
+  them: then they are drawn as one labelled arrow instead.
 
 Colors come from the theme's categorical palette—never from change colors—and
 card values never collide with relationship colors. If every value in a field is
@@ -405,12 +436,13 @@ cards already in the bar. Each presentation then appends its own summary facts:
   count pending actions the same way, excluding modules and resource groups.
 - `dependencies` counts workspaces (or projects and target frameworks),
   packages, and dependency kinds (`dev dependency`, `peer dependency`). In
-  comparisons, it breaks down version bumps by semver level
+  comparisons, it counts changes of source first (`2 sources changed`), then
+  breaks down version bumps by semver level
   (`18 major upgrades · 6 minor upgrades · 4 patch upgrades · 1 patch downgrade`),
   notes non-orderable or renamed packages (`2 packages changed otherwise`), and
   highlights direct dependency changes (`3 direct dependencies changed`). Cards
-  label version changes as **Upgraded** or **Downgraded**, and Diff mode names
-  the exact bump (**Major upgrade**, **Patch downgrade**).
+  name the exact bump of a version change in every mode (**Major upgrade**,
+  **Patch downgrade**).
 
 Selecting any card or arrow highlights it across every pane and in the host's
 table, where the details panel shows the change and any comparator summary.
@@ -451,8 +483,9 @@ inside the `invoicing` module along with its new dependencies.
 - Layout is automatic—you can't pin cards or assign custom layers, and grouping
   is limited to containment-only `module`s in `architecture` and the boundary
   kinds in `infrastructure`.
-- Outside Diff mode, long labels truncate with an ellipsis; check the tooltip or
-  the host's details panel for the full text.
+- Outside Diff mode, a label longer than three lines on the widest card is cut
+  in its middle, keeping its end; check the tooltip or the host's details panel
+  for the full text.
 - In Diff mode, only `infrastructure` lists attribute-level changes on modified
   cards; other presentations mark the card modified with its label or version
   change, while the host's details panel shows individual fields.

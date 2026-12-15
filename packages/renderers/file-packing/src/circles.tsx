@@ -2,8 +2,8 @@ import {memo, useEffect, type CSSProperties, type KeyboardEvent} from 'react'
 import {classifyChange, isDrawn, otherToken, statusParts} from '@githubnext/projections-renderer-kit'
 import {categoryOf, changedValueOf, identifier, statusOf} from '@githubnext/projections-renderer-sdk/presentation'
 import type {Circle} from './transition.js'
-import {useHeldPane, useSelectControl} from '@githubnext/projections-renderer-kit/react'
-import {flagLimit, offsetRing, offsetRingShare, ringClearance, statusPartGap} from './constants.js'
+import {plainBorderProps, useHeldPane, useSelectControl} from '@githubnext/projections-renderer-kit/react'
+import {flagLimit, flagDotMetrics, offsetRing, offsetRingShare, removedGhostFade, ringClearance, statusPartGap} from './constants.js'
 import {changeText, type ChangePart, type ValueChangePart} from './changes.js'
 import type {Ink} from './ink.js'
 import type {MutedPaint} from './accent.js'
@@ -167,15 +167,16 @@ export interface DrawnFlag {
  * ring and its gap go (`ringRoom`), but whether it carries any is the whole circle's size.
  */
 export function flagDots(r: number, count: number, inset = 0): {x: number; y: number; r: number}[] {
-  if (!count || r < 6) return []
+  const {leastRadius, least, most, share, spacing, reach: reachShare, lift} = flagDotMetrics
+  if (!count || r < leastRadius) return []
   const inner = r - inset
-  const dot = Math.max(1.5, Math.min(5, inner * 0.16))
-  const step = dot * 2.5
+  const dot = Math.max(least, Math.min(most, inner * share))
+  const step = dot * spacing
   const reach = inner - ringClearance - dot
   let shown = Math.min(count, flagLimit)
-  while (shown > 1 && ((shown - 1) / 2) * step > reach * 0.85) shown--
+  while (shown > 1 && ((shown - 1) / 2) * step > reach * reachShare) shown--
   const half = ((shown - 1) / 2) * step
-  const y = Math.min(inner - dot * 1.9, Math.sqrt(reach * reach - half * half))
+  const y = Math.min(inner - dot * lift, Math.sqrt(reach * reach - half * half))
   return Array.from({length: shown}, (_, index) => ({x: (index - (shown - 1) / 2) * step, y, r: dot}))
 }
 
@@ -317,13 +318,14 @@ export const Circles = memo(
                   className="fp-surface"
                   data-projections-edge=""
                   r={r}
+                  {...plainBorderProps(classifyChange(row), emphasis)}
                   {...(folder ? {} : {'data-projections-category': circle.category ?? ''})}
                   style={
                     folder
                       ? undefined
                       : {
                           fill: muted?.fill ?? paint ?? `var(--projections-${otherToken})`,
-                          fillOpacity: removedGhost ? 1 - 0.6 * Math.min(1, emphasis) : undefined,
+                          fillOpacity: removedGhost ? 1 - removedGhostFade * Math.min(1, emphasis) : undefined,
                         }
                   }
                 />

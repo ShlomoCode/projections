@@ -38,7 +38,7 @@ export interface RendererState<X extends Extraction = Extraction> {
   annotations: AnnotationMark[]
   /** The entity the host says is hovered in any pane, or `null`. */
   hovered: string | null
-  /** The host's latest `options` (control values by ID); `{}` until it sends any. Prefer `controlValues`. */
+  /** The host's latest `options`, including structured settings such as graph metrics. Prefer `controlValues` for declared controls. */
   options: RendererOptions
   /** The frame's size in CSS px from the host's `viewport`; undefined until it sends one. */
   viewport: {width: number; height: number} | undefined
@@ -88,6 +88,12 @@ const diffProgress: ProgressPayload = {progress: 1, highlighting: 1, direction: 
 /** Whether the host presents this comparison in `diff` mode: one static frame, no `progress`. */
 export function isDiff(init: InitPayload | undefined): boolean {
   return init?.mode === 'comparison' && init.comparisonMode === 'diff'
+}
+
+/** The progress a new `init` starts at: an extraction's and a diff's own, else (a comparison) where it already was. */
+function progressFor(init: InitPayload, previous: ProgressPayload): ProgressPayload {
+  if (init.mode === 'extraction') return initialProgress
+  return isDiff(init) ? diffProgress : previous
 }
 
 /** The extraction a renderer that accepts `A` receives: any extraction when it declares nothing. */
@@ -184,7 +190,7 @@ export function useRenderer<const A extends readonly RendererAccepts[] | undefin
                 ...(init.sizing === undefined ? {} : {sizing: init.sizing}),
                 ...(init.selectable === undefined ? {} : {selectable: init.selectable}),
               },
-              progress: init.mode === 'extraction' ? initialProgress : isDiff(init) ? diffProgress : previous.progress,
+              progress: progressFor(init, previous.progress),
             }))
           },
           progress: progress => setState(previous => ({...previous, progress})),

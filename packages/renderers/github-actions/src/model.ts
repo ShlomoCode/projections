@@ -1,6 +1,10 @@
 // A workflow's data as the extractor writes it (`github-actions-jobs`), read defensively: extraction data is untrusted.
 import type {Entity} from '@githubnext/projections-schemas'
 import {serviceContainers, type ServiceContainer} from './services.js'
+import {shortShaLength} from './constants.js'
+import {asText} from './as-text.js'
+
+export {asText} from './as-text.js'
 
 /** Which revision a frame shows: `diff` draws both at once; a side-by-side pane or a single extraction shows one. */
 export type Side = 'diff' | 'before' | 'after'
@@ -77,27 +81,6 @@ const record = (value: unknown): Record<string, unknown> =>
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 const strings = (value: unknown): string[] => list(value).filter((item): item is string => typeof item === 'string')
 const string = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
-
-// Inside an object, a key with a space, or a string that could be read as part of the object around it, is quoted, so
-// no two values read alike: the text is the value's identity in the grid.
-const word = (text: string, spaced: boolean) =>
-  text === '' || /[{}"·]/u.test(text) || (!spaced && /\s/u.test(text)) ? JSON.stringify(text) : text
-
-/**
- * A JSON value as text: a string as it is, an object (such as a matrix value that pairs versions) as its keys and values
- * in braces (`{os ubuntu · otp 27}`), anything else as JSON.
- */
-export function asText(value: unknown): string {
-  if (typeof value === 'string') return value
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const pairs = Object.entries(value).map(
-      ([key, item]) => `${word(key, false)} ${typeof item === 'string' ? word(item, true) : asText(item)}`,
-    )
-    return `{${pairs.join(' · ')}}`
-  }
-  // `JSON.stringify` gives nothing for undefined, which reads as nothing.
-  return value === undefined ? '' : JSON.stringify(value)
-}
 
 /** Whether a text holds an expression only a run can evaluate. */
 export const hasExpression = (text: string) => text.includes('${{')
@@ -188,7 +171,7 @@ export function jobData(entity: Entity | undefined): JobData {
 }
 
 /** A ref as a reviewer reads it: a commit SHA shortened to seven characters. */
-export const shortRef = (ref: string) => (/^[0-9a-f]{40}$/iu.test(ref) ? ref.slice(0, 7) : ref)
+export const shortRef = (ref: string) => (/^[0-9a-f]{40}$/iu.test(ref) ? ref.slice(0, shortShaLength) : ref)
 
 /** Two revisions' keys as one order: the side's own first (Before's for the Before pane), else After's. */
 export function orderFor(before: readonly string[], after: readonly string[], side: Side): string[] {

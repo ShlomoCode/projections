@@ -64,7 +64,7 @@ launcher's absolute path.
 | `docs search <words>`, `docs read <path or title>` | Local Markdown search and reading, by section |
 | `doctor` | Toolchains, the npm registry, installed dependencies, stale builds, Playwright browsers, memory |
 | `affected` | Changed workspaces and crates, their dependants, generated files to regenerate |
-| `check [--affected] [--fast] [--only …]` | boundaries, casing, portability, icons, considered, lockfile, readmes, links, versions, changelog, format, cargo-fmt, build, comparators, typecheck, lint, docs (and clippy, cargo-check); `--fast` runs only the cheap ones over what changed, with `cargo check`, typecheck and lint of just the changed crates, workspaces and files |
+| `check [--affected] [--fast] [--only …]` | boundaries, casing, portability, icons, considered, lockfile, readmes, links, versions, changelog, release-fragments, format, cargo-fmt, build, comparators, typecheck, lint, docs (and clippy, cargo-check); `--fast` runs only the cheap ones over what changed, with `cargo check`, typecheck and lint of just the changed crates, workspaces and files |
 | `build [target] [--affected] [--force] [--dry-run]` | Builds a workspace (or the changed ones) and the workspaces it depends on, rebuilding a dependency only when it is unbuilt, a file its build may read changed (not tests, fixtures or docs), an output went missing, or its dependencies are newer; a rebuild whose outputs come out the same keeps their times, so nothing above it rebuilds |
 | `test [target] [--affected] [--rust] [--browser <project>] [--filter <name>] [--coverage]` | Unit and Rust tests; one browser project at a time, at most 2 workers; `--filter` runs only the tests whose name matches; `--coverage` measures the Node tests' coverage (every renderer workspace's, without a target) into `coverage/` ([test coverage](../../docs/maintainers/test-coverage.md)) |
 | `visual-diff [--base <ref>] [--filter <text>]` | Draws every built-in renderer scenario at the base revision and in this checkout (each declared comparison mode, 1280 and 390 px, light and dark) with this checkout's CLI and compares the PNGs byte for byte; changed frames get diff images in `.data/visual-diff/diffs` ([visual baseline](../../packages/renderers/harness/README.md#visual-baseline)) |
@@ -93,6 +93,22 @@ npm run --silent tools -- --mcp          # or run the MCP server over stdio your
 
 With `projections-tools` linked, `projections-tools skills add` and
 `projections-tools mcp add` register it under that name instead.
+
+## Contributor preflight
+
+Before pushing, run `npm run tools -- check --fast`. It reports the base commit
+and checks the committed diff for a changelog fragment. For a change users won't
+notice, use the `no changelog` label on the PR. The hosted check reads that
+label. If typed checks are waiting for build output, preflight lists the build
+and recheck commands without running a build.
+
+On a fork, fetch the intended upstream base and use
+`npm run tools -- check --fast --since "$(git merge-base HEAD upstream/main)"`
+so upstream changes don't count as your own. To inspect CI selection for the
+same comparison, run `npm run tools -- ci explain --base upstream/main`. For
+renderer changes, run a focused regression with
+`npm run tools -- test packages/renderers/harness --browser chromium-desktop --filter <name>`.
+If you changed CI selection, run `npm run tools -- test tools/cli`.
 
 ## Changing it
 

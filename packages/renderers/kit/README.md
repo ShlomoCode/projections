@@ -13,6 +13,22 @@ entries. It adds presentation machinery on top of the
 [renderer SDK](../sdk/README.md); renderers built with it are ordinary sandboxed
 bundles. It has no design-system, GitHub or network dependency.
 
+## Graph card sections
+
+`GraphCanvas` accepts `band(entity)` below its body and above the status footer.
+Return each revision's complete `CardBandRow[]`. Match rows by unique label and
+items by name; order identifiers nearest first. A row with `more` prefers a
+changed identifier. A row of `GlyphDisc`s groups by `group`, wraps stacks to the
+card width and names every disc in the card's accessible label. `systemDisc`
+resolves optional category and icon data without accepting markup. For example:
+
+```ts
+const band: CardBand = entity => [
+  {label: 'Owner', icon: 'users', items: [{name: entity.label}]},
+  {label: 'Stores', icon: 'database', discs: [systemDisc('Orders', 'table'), systemDisc('Invoices', 'database')], empty: 'No stores'},
+]
+```
+
 ## Entry points
 
 <!-- prettier-ignore -->
@@ -20,7 +36,7 @@ bundles. It has no design-system, GitHub or network dependency.
 |---|---|
 | `@githubnext/projections-sdk/kit` (`.`, `src/index.ts`) | Framework-free: the comparison model, step timeline and staged motion, ELK graph layout and arrow routing, diff mode, card text metrics, change status, palettes and presentation helpers |
 | `@githubnext/projections-sdk/kit/react` (`./react`, `src/react.ts`) | React: `mountRenderer` and `RendererProps`, the graph canvas, presentation and layout components, and the hooks (`useStageZoom`, `useFitScale`, `useLegend`, …). React and react-dom are optional peers |
-| `@githubnext/projections-renderer-kit/policy` (`./policy`, `src/policy.ts`) | Internal to the built-in renderers: drawing policies they share but authors don't need (`presenceStatus`). Not part of `@githubnext/projections-sdk` |
+| `@githubnext/projections-renderer-kit/policy` (`./policy`, `src/policy.ts`) | Internal to the built-in renderers: drawing policies they share but authors don't need (`presenceStatus`, `presenceOpacity`, `sideOf`, `onSide`, `statusOnSide`). Not part of `@githubnext/projections-sdk` |
 | `@githubnext/projections-sdk/kit/base.css` (`./base.css`) | Plain CSS, the shared look for any renderer: the `.pk` root's aliases of the host's theme tokens (with the icon tokens), change regions, content buttons, badges, status lines and text |
 | `@githubnext/projections-sdk/kit/react.css` (`./react.css`) | `base.css`, then the React components' rules: generated fields, the graph canvas, diff mode and the layout components |
 | `browser/` (this workspace) | Playwright helpers for graph-family renderers' browser suites, and the badge icons' pixel suite |

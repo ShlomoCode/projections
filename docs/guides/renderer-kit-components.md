@@ -67,8 +67,8 @@ not have to reinvent change emphasis, legends, summary bars, or styling rules:
     itself, so the kit sends such a kind as a fact in its place, filtering to
     the items it counts. When wording depends on document contents (such as
     workspaces in the dependency graph), call
-    `useSummaryNouns(props.declareNouns, nouns)`. Unnamed kinds fall back to
-    `humanizeKind`.
+    `useSummaryNouns(props.declareNouns, nouns)`. A kind nothing names is
+    written as written with its count, `service (3)` (`kindCountText`).
   - **Facts:** `facts(context)` (`MountOptions.facts`) computes findings that no
     kind count captures from `{init, model, controls, rendererName}` alone,
     ensuring the summary stays constant across progress and panes. Each
@@ -95,34 +95,45 @@ not have to reinvent change emphasis, legends, summary bars, or styling rules:
   rounded arrowhead styled with `.pk-arrowhead`.
 - **Casing.** Keep data (identifiers, names, kinds, enum values) exactly as
   extracted, and write UI copy (labels, headings, legends, status text) in
-  sentence case. Never recase text in CSS—`npm run check:casing` fails on
-  `text-transform: uppercase`, `capitalize`, or small caps. Quiet a label using
-  the type scale and muted tone instead.
+  sentence case as literals. Never derive casing from text: a kind or a declared
+  noun is shown as written, and a word that starts a label is written out in its
+  own case (`'Lifetime changed'`). Never recase text in
+  CSS—`npm run check:casing` fails on `text-transform: uppercase`, `capitalize`,
+  or small caps. Quiet a label using the type scale and muted tone instead.
 
-## No nested change colors
+## Change hues never stack
 
-Only the innermost changed elements should carry a change color or accent. Any
-container showing changes inside it—a modified card holding added and removed
-pills, a table containing changed columns, or a boundary wrapping changed
-cards—stays neutral: no tinted fill or change-colored border and a neutral
-status band, just a neutral edge, so color stays focused on what actually
-changed. Its status words (`Added`, `Modified`) keep their change's hue, so it
-remains easy to spot. The one exception is a status line drawn on its own item's
-categorical fill, marked with the SDK's `categoryOf`: it takes its label's ink,
-which keeps 4.5:1 there, and the item's change ring carries the hue.
+Green, red, amber and violet are never drawn directly on one another: text, a
+mark, a line, a fill or a border in one change hue sits on a neutral surface or
+on a tint of its own hue, never on a fill of another. An edge is not a surface,
+so a hue may frame a neutral body that holds other hues.
+
+A modified item that shows changes inside it (a card holding an old and a new
+value or added and removed pills, a row holding its old type) keeps its hue
+where nothing is drawn on it: an amber edge, an amber rule above its status
+band, and the light amber (`--amber-soft`) band behind its amber `Modified`. Its
+body is neutral, so the red and green of what changed sit on a neutral surface.
+Every other container showing changes inside it (an added or removed card
+holding changed parts, a `Group` or graph boundary wrapping changed items
+(`boundariesHoldingChanges`), and an item changed two ways, whose status words
+differ in hue, `pk-mixed-change`) stays neutral: no fill, a neutral edge and a
+neutral band. Status text (`.pk-status-part`) is in its own change's hue, but
+for a status line drawn on its own item's categorical fill, marked with the
+SDK's `categoryOf`: it takes its label's ink, which keeps 4.5:1 there, and the
+item's change ring carries the hue.
 
 The kit's stylesheets handle most cases automatically. Any element with
 `data-change` (or a progress-mode card with `data-status`) that contains
-`data-change` children (like a `ValueChange`'s pills) or an `SvgValueChange`
-turns neutral, as do `Group` containers holding changed items and graph
-boundaries containing changed cards or links (`boundariesHoldingChanges`). When
-changes are drawn over a container rather than nested inside it (such as a
-folder around changed files in file packing), add `pk-holds-changes`. When
-changes are not marked with `data-change` (like a gallery card wrapping a nested
-comparison renderer), pass `holdsChanges` to `EntityCard` or `Group`. Status
-text (`.pk-status-part`) is always in its own change's hue, a container's
-included, and the `nested-accents` check fails any change or accent color
-painted inside another.
+`data-change` children (like a `ValueChange`'s pills) or an `SvgValueChange` is
+drawn this way. When changes are drawn over a container rather than nested
+inside it (such as a folder around changed files in file packing), add
+`pk-holds-changes`. When changes are not marked with `data-change` (like a
+gallery card wrapping a nested comparison renderer), pass `holdsChanges` to
+`EntityCard` or `Group`. A renderer's own modified row reads the same variables:
+`--pk-region-edge` for its edge or bar and `--pk-band-fill` and `--pk-band-edge`
+for its status band (the API renderer's declarations do). The `nested-accents`
+check fails any change or accent color drawn directly on a background of
+another.
 
 ## One line per boundary
 
@@ -304,28 +315,35 @@ accept token scale steps rather than raw lengths or colors—this is how
   on all four sides by the host's `stage-inset` (defaulting to 12 px) so cards
   and tables sit cleanly in the frame. Custom root elements can get the same
   framing by adding `pk-stage` and leaving margins off outer cards.
-- `Group` renders a raised, edged panel with a header band and full-bleed body
-  (card grids inside keep the band's inset)—the standard container for a titled
-  table, list, or card set. Set `titleFont="code"` for code identifiers (a
-  command, kind, or path) in monospace while keeping prose titles in the UI
-  font. `icon` places a muted subject icon (`file`, `table`, any of
-  `subjectIconNames`) before the title, centered on its capitals—use icons on
-  every group in a view or none at all. `meta` adds muted trailing text and
-  `actions` places buttons at the end of the header band. To show how many items
-  the group lists, pass `count={{entries, noun}}` with the folded entries its
-  rows are drawn from, never a count of your own: the group counts them
-  (`listedCount`, each closed fold's items included), so the header always
-  matches the rows. Mark each row `listedMark()` (`EntityCard` and `Fold` mark
-  themselves). A list cut short by a limit also passes `source`, the row IDs it
-  is cut from, and the header reads `500 of 600`. The `header-counts` renderer
-  check holds every counted header to what it visibly lists, in the diff, each
-  pane and the extraction. In comparisons, `change` and `emphasis` render status
-  text in a reserved `--pk-status-width` cell, and in diff mode `mark` styles
-  the group and strikes through removed titles. Passing `id`, `selected`, and
-  `onSelect` turns the group itself into a selectable ring unit whose title acts
-  as the select button. Set `padded` for a body that isn't a table (prose,
-  chips, a short list): it is inset by the header band's own inset, so it lines
-  up with the title. Tables stay unpadded, so their rows run edge to edge.
+- `Group` renders a raised, edged panel with a header band and a body—the
+  standard container for a titled table, list, or card set. A kit table
+  (`DataTable`) or `Fold` in the body runs edge to edge; everything else (cards,
+  card grids, nested groups, a `MatrixGrid`, prose) keeps the band's inset from
+  the group's edge, so nothing touches it. Bare captions beside a table or fold
+  get their own padded body, a table set in a `Stack` included; beside a
+  component of your own that draws a table, give the caption a block of its own
+  (`<p>`). Set `titleFont="code"` for code identifiers (a command, kind, or
+  path) in monospace while keeping prose titles in the UI font. `icon` places a
+  muted subject icon (`file`, `table`, any of `subjectIconNames`) before the
+  title, centered on its capitals—use icons on every group in a view or none at
+  all. `meta` adds muted trailing text and `actions` places buttons at the end
+  of the header band. To show how many items the group lists, pass
+  `count={{entries, noun}}` with the folded entries its rows are drawn from,
+  never a count of your own: the group counts them (`listedCount`, each closed
+  fold's items included), so the header always matches the rows. Mark each row
+  `listedMark()` (`EntityCard` and `Fold` mark themselves). A list cut short by
+  a limit also passes `source`, the row IDs it is cut from, and the header reads
+  `500 of 600`. The `header-counts` renderer check holds every counted header to
+  what it visibly lists, in the diff, each pane and the extraction. In
+  comparisons, `change` and `emphasis` render status text in a reserved
+  `--pk-status-width` cell, and in diff mode `mark` styles the group and strikes
+  through removed titles. Passing `id`, `selected`, and `onSelect` turns the
+  group itself into a selectable ring unit whose title acts as the select
+  button. Set `padded` to inset the whole body as one block (prose, chips, a
+  short list) by the header band's own inset, so it lines up with the title. Set
+  `flush` when the body is your own rows, which pad their cells and run edge to
+  edge as a table's do. The `frame-edges` check fails text that touches the
+  sides of the group or card that frames it.
 - `CardGrid` lays cards out in as many columns as fit, collapsing to one column
   on phones, folding [mass changes](renderer-kit-graphs.md).
 - `EntityCard` renders a single entity as a ring unit with `data-entity-id`, a
@@ -488,6 +506,25 @@ changed ones inline in their change hue, and keep the list's own gap. The
 `ChangePills` is a `Chips` list of signed chips for a list whose items arrive,
 leave or change.
 
+## HTTP routes
+
+`HttpRoute({method, path, was?, tint?})` draws a route as its method in a pill,
+then its path in the code font on one line, cut short where it doesn't fit (the
+whole route is its tooltip); `HttpMethod` is the pill alone. `parseHttpRoute`
+(framework-free) splits `GET /api/orders/{id}` into `{method, path}`, or returns
+`undefined` for a label that doesn't start with one of `httpMethods`. A route
+several methods share (`POST|PUT /webhooks/:provider`) gets a pill for each.
+
+- **Tint.** Neutral by default. `tint` colors writes (POST, PUT, PATCH) indigo
+  and deletes pink, from the categorical palette, which avoids the change hues;
+  reads stay neutral, and the method's name always says which it is.
+- **Change.** The route's change is its container's (a `ValueList` item's
+  `change`, an `EntityCard`'s `mark`); the pill never takes that hue. In a
+  removed item it follows the text around it: struck through, muted on a faint
+  neutral veil, its tint set aside.
+- **A changed method.** With `was`, the old pill is struck through, then the
+  change arrow and the new pill, said in words. A held pane shows its own side.
+
 ## Data tables
 
 `DataTable` draws entities that share comparable properties as a sortable table
@@ -498,3 +535,26 @@ When you occasionally need an inline style that these components do not cover,
 use `token` (re-exported from the SDK) for compile-time-checked CSS values:
 `token.space(2)`, `token.color('fg-muted')`, `token.fontSize('sm')`,
 `token.radius('sm')`, and `token.chart(index)`.
+
+## Change arrows
+
+On a line, a change is a replacement (`Replacement`, which `ValueChange` and
+`ValueText` use): `old → new` where both values fit, else the new value on a
+line of its own under the old, after the arrow turned down (`↳`). The kit
+measures which on the page; it never guesses from the text.
+
+- `ChangeArrow({layout})` is the arrow: `across` (→), `down` (↳) or `auto`
+  (whichever its `Replacement` measures). Hold it in a flex box with only the
+  value it points at: it centres its shaft on that value's box, on a whole
+  pixel, and pointing down rises to the box's top through a rounded corner. Both
+  layouts end in the same arrowhead, the kit's own glyph.
+- `Replacement({was, now, text})` lays out your own marks with it: the arrow
+  held with `now`, so it never ends a line with nothing after it, and `now` set
+  in under `was` where it wraps, the arrow's stem where `was`'s bottom edge
+  turns straight (its radius; text's start with `text`). The room after the
+  arrowhead and above the stem is the row's one gap, `space-1`.
+- `--pk-change-arrow-indent` (default `radius-sm`) sets where the stem stands
+  under the value above, and `--pk-change-arrow-corner` (default half of
+  `radius-sm`) how it turns.
+- In SVG, draw the same glyph with `changeArrowPaths(x, y)`; `changeArrowGlyph`
+  gives its box and stroke.

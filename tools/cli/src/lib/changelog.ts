@@ -3,8 +3,11 @@
 // into a release's section of CHANGELOG.md when the release bump (`tools version <version>`) runs.
 import {existsSync, readdirSync} from 'node:fs'
 import {join} from 'node:path'
+import type {Change} from './git.ts'
+import {maskedText} from './masked-text.ts'
 import type {Problem} from './problems.ts'
 import {readText} from './repo.ts'
+import {decimalRadix} from '../constants.ts'
 
 export const fragmentDirectory = 'changelog.d'
 export const changelogFile = 'CHANGELOG.md'
@@ -66,8 +69,14 @@ export function sectionHeading(key: SectionKey, version: string | undefined): st
 
 /** Orders fragments: pull request numbers ascending, then slugs alphabetically. */
 function byName(left: string, right: string): number {
-  const number = (name: string) => (/^\d+\.md$/u.test(name) ? Number.parseInt(name, 10) : Number.POSITIVE_INFINITY)
-  return number(left) - number(right) || (left < right ? -1 : left > right ? 1 : 0)
+  const number = (name: string) => (/^\d+\.md$/u.test(name) ? Number.parseInt(name, decimalRadix) : Number.POSITIVE_INFINITY)
+  return number(left) - number(right) || alphabetical(left, right)
+}
+
+/** Names in code-unit order. */
+function alphabetical(left: string, right: string): number {
+  if (left < right) return -1
+  return left > right ? 1 : 0
 }
 
 /** The fragment files in changelog.d/, in assembly order. Its README.md describes the format and isn't one. */
@@ -124,6 +133,8 @@ export function parseFragment(file: string, text: string): {fragment?: Fragment;
     else if (section !== 'intro' && !itemPattern.test(line)) {
       problem('Every line is a list item ("- …", nested "  - …"), and each item stays on one line', at)
     } else if (section === 'intro' && itemPattern.test(line)) problem('The intro is paragraphs, not a list', at)
+    const masked = maskedText(line)
+    if (masked) problem(masked, at)
     body.push(line.trimEnd())
   }
   if (!body.length) problem('The fragment has no entries', end + 1)
@@ -142,7 +153,23 @@ export function readFragments(root: string): {fragments: Fragment[]; problems: P
   return {fragments, problems}
 }
 
-/** The `changelog` gate: every fragment parses, and CHANGELOG.md has no hand-written Unreleased section. */
+/** Whether this committed diff satisfies the file portion of .github/workflows/changelog.yml.
+ * GitHub labels are only available to the hosted check.
+ */
+export function hasPullRequestFragment(changes: readonly Change[]): boolean {
+  const fragments = changes.filter(({path}) => {
+    if (!path.startsWith(`${fragmentDirectory}/`)) return false
+    const name = path.slice(fragmentDirectory.length + 1)
+    return name.endsWith('.md') && name !== 'README.md' && !name.includes('/')
+  })
+  if (fragments.some(({status}) => ['added', 'modified', 'type changed'].includes(status))) return true
+  return fragments.some(({status}) => status === 'deleted') && changes.some(({path}) => path === changelogFile)
+}
+
+/**
+ * The `changelog` gate: every fragment parses, CHANGELOG.md has no hand-written Unreleased section, and neither holds
+ * text GitHub Actions would mask (masked-text.ts).
+ */
 export function changelogProblems(root: string): Problem[] {
   const problems = readFragments(root).problems
   const changelog = readText(root, changelogFile) ?? ''
@@ -153,6 +180,10 @@ export function changelogProblems(root: string): Problem[] {
       line: unreleased + 1,
       message: `Unreleased changes go in ${fragmentDirectory}/ as fragments (${fragmentDirectory}/README.md), not in ${changelogFile}`,
     })
+  }
+  for (const [index, line] of changelog.split('\n').entries()) {
+    const masked = maskedText(line)
+    if (masked) problems.push({file: changelogFile, line: index + 1, message: masked})
   }
   return problems
 }

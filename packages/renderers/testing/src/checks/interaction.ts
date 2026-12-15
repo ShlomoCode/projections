@@ -43,7 +43,7 @@ export const interactionChecks: Pick<Checks, 'affordances' | 'rings' | 'selectio
 
   async rings(driver, subject, {maxEntities, modes}) {
     const failures: string[] = []
-    const at = (state: string, where: string) => (failure: string) => `${where}${state[0]!.toUpperCase()}${state.slice(1)}: ${failure}.`
+    const at = (state: string, where: string) => (failure: string) => `${where}${state}: ${failure}.`
     // The primary mode, then the diff when the renderer also offers one (fewer entities there).
     const passes: {mode: {comparisonMode?: ComparisonMode}; where: string; count: number}[] = [
       {mode: primaryMode(subject, modes), where: '', count: maxEntities},
@@ -56,29 +56,27 @@ export const interactionChecks: Pick<Checks, 'affordances' | 'rings' | 'selectio
       const state = await driver.load(subject, {progress: 1, ...mode})
       const ids = (await driver.measure<string[]>('entities')).slice(0, count)
       drawn += ids.length
+      // The ring probe settles before measuring hover and selection.
       for (const id of ids) {
         if (state.capabilities?.hover) {
           await driver.measure('ringNeutral', id)
           await driver.hover(id)
           if (await until(async () => (await driver.measure<string[]>('hovered')).includes(id), driver)) {
-            await driver.measure('settle')
-            failures.push(...(await driver.measure<string[]>('rings', {id, state: 'hover'})).map(at('hover', where)))
+            failures.push(...(await driver.measure<string[]>('rings', {id, state: 'hover'})).map(at('Hover', where)))
           }
           await driver.hover(null)
-          await driver.measure('settle')
         }
-        failures.push(...(await driver.measure<string[]>('ringFocus', id)).map(at('keyboard focus', where)))
+        failures.push(...(await driver.measure<string[]>('ringFocus', id)).map(at('Keyboard focus', where)))
         await driver.measure('ringNeutral', id)
         await driver.select(id)
-        await driver.measure('settle')
-        failures.push(...(await driver.measure<string[]>('rings', {id, state: 'selected'})).map(at('selection', where)))
+        failures.push(...(await driver.measure<string[]>('rings', {id, state: 'selected'})).map(at('Selection', where)))
         await driver.select(null)
-        await driver.measure('settle')
         if (failures.length >= limit) break
       }
       if (failures.length >= limit) break
     }
     if (!drawn) throw new Skip('The renderer draws no entities (elements with data-entity-id).')
+    await driver.measure('settle')
     return failures.slice(0, limit)
   },
 

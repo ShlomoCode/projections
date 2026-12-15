@@ -34,7 +34,7 @@ import type {Drawn, DrawnFlag} from './circles.js'
 import {changeText, type ChangeWordings} from './changes.js'
 import {type ChangesOf, type Decoration, liesWithin, nameOf} from './labels.js'
 import {crossfaded} from '@githubnext/projections-renderer-sdk/crossover'
-import {flagCategoryWeight, leastCategoryWeight} from './constants.js'
+import {flagCategoryWeight, leastCategoryWeight, margin} from './constants.js'
 
 /** What the renderer reads from the whole document once: paths, the root, whether it is a repository, and its depth. */
 export function packingDocument(model: ComparisonModel) {
@@ -129,7 +129,6 @@ export interface ViewBox {
 
 /** A diff may extend past the area (removed files stay where they were); it is scaled down to fit, labels included. */
 export function diffViewBox(bounds: Packing['bounds'], width: number, height: number): ViewBox {
-  const margin = 8
   const box = {x: bounds.x - margin, y: bounds.y - margin, width: bounds.width + 2 * margin, height: bounds.height + 2 * margin}
   const scale = Math.min(1, width / box.width, height / box.height)
   const viewWidth = width / scale,
@@ -174,12 +173,16 @@ export function sizeWords(
 /**
  * A circle's change in words, for its tooltip and accessible name: a file's size change (`+340 B (was 2.1 KB)`); a
  * weighted hierarchy's item's every change (`hidden → pre-release, + Secret`), as its weight is rarely what changed.
- * A file whose size didn't change in what its circles are sized by says the change its status line names instead (its
- * bytes when its lines are the same: `32,387 → 32,397 B`), as that line is hidden from assistive technology.
+ * A file says the change its status line names, as that line is hidden from assistive technology, where its sizes
+ * read the same rounded (`31.6 KB`) and the line names the exact bytes (`32,387 → 32,397 B`), or where what its
+ * circles are sized by didn't change.
  */
 export function changeWords(sizes: SizeWords, changes: ChangeWordings, mode: CategoryMode): string | undefined {
   const named = changes.full.length ? changes.full.map(changeText).join(', ') : undefined
   if (mode === 'kind' && named) return named
+  // Rounded sizes that read the same say nothing: the exact bytes the status line names are the change.
+  const exactBytes = changes.full.find(part => part.type === 'value' && part.unit === 'B')
+  if (exactBytes) return changeText(exactBytes)
   return sizes.change ?? named
 }
 

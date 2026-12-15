@@ -190,7 +190,7 @@ fn an_invalid_definition_is_swept_and_fails_with_its_error() {
             changes: Vec::new(),
             cache: &Cache::default(),
             concurrency: 1,
-            stop_on_timeouts: false,
+            stop_early: false,
             reuse: None,
             sampling: None,
         },
@@ -404,9 +404,10 @@ fn a_change_that_adds_or_removes_the_subject_or_lacks_it_is_not_judged() {
         .collect();
     let tally = super::signal::tally("ci", &cells, None);
     assert_eq!((tally.changed, tally.judged, tally.removed, tally.signal), (0, 5, 1, Signal::Quiet));
-    // Failed on a change and absent on the rest: partly failed, not failed on every change it was swept on.
+    // Failed to compare a change and absent on the rest: partly failed, not failed on every change it was swept on.
+    // (Failing to extract it there instead, it would be blocked: it ran only on nothing.)
     let cells = [
-        json!({"projection": "ci", "status": "failed"}),
+        json!({"projection": "ci", "status": "failed", "extracted": 2}),
         json!({"projection": "ci", "status": "unchanged", "presence": "absent"}),
     ];
     let tally = super::signal::tally("ci", &cells, None);
@@ -665,7 +666,7 @@ const DEPENDENCIES: &[&str] = &["version", "resolved", "revision"];
 
 #[test]
 fn only_timeouts_on_consecutive_revisions_run_together() {
-    let run = |revisions: &[usize], index| super::timeouts::consecutive(&revisions.iter().copied().collect(), index);
+    let run = |revisions: &[usize], index| super::stops::consecutive(&revisions.iter().copied().collect(), index);
     assert_eq!(run(&[0, 1, 2], 2), 3);
     // Revisions finishing out of order still make a run once the middle one does.
     assert_eq!(run(&[0, 2, 1], 1), 3);
@@ -675,26 +676,61 @@ fn only_timeouts_on_consecutive_revisions_run_together() {
 }
 
 #[test]
+fn a_projection_stops_once_it_fails_the_same_way_on_consecutive_revisions() {
+    let failed = |stops: &super::stops::Stops, index, reason: &str| {
+        let error = anyhow::anyhow!("sh exited with exit status: 1");
+        stops.failed(
+            "p",
+            index,
+            &error,
+            &json!({"error": "Extractor p exited with exit status: 1", "reason": reason}),
+        );
+    };
+    let stops = super::stops::Stops::new(true);
+    failed(&stops, 0, "no API");
+    // Another reason, or a revision between that didn't fail, breaks a run.
+    failed(&stops, 1, "TS2322");
+    failed(&stops, 2, "no API");
+    failed(&stops, 4, "no API");
+    assert!(stops.skip("p", "next").is_none());
+    // Revisions finishing out of order make a run once the middle one fails the same way.
+    failed(&stops, 3, "no API");
+    let skipped = stops.skip("p", "next").unwrap();
+    assert_eq!(
+        skipped,
+        json!({"error": "Skipped: it failed the same way on 3 consecutive revisions before this one: no API", "skipped": true})
+    );
+    assert!(stops.skip("other", "next").is_none());
+    // Without a reason the runner's error is compared; a sweep that doesn't stop early never stops.
+    let stops = super::stops::Stops::new(false);
+    for index in 0..5 {
+        failed(&stops, index, "no API");
+    }
+    assert!(stops.skip("p", "next").is_none());
+    assert_eq!(super::stops::same_reason(&json!({"error": "Not extracted"})), "Not extracted");
+}
+
+#[test]
 fn a_change_with_a_skipped_side_is_skipped_whichever_side_failed_first() {
     let timeout = json!({"error": "sh timed out after 300 ms"});
     let skipped = json!({"error": "Skipped", "skipped": true});
     // Its before revision timed out while its after revision, finished later, was skipped.
-    let failure = super::timeouts::either(Some(timeout.clone()), Some(skipped.clone()));
+    let failure = super::stops::either(Some(timeout.clone()), Some(skipped.clone()));
     assert_eq!(
         (failure["error"].as_str(), failure["skipped"].as_bool()),
         (Some("sh timed out after 300 ms"), Some(true))
     );
-    assert_eq!(super::timeouts::either(None, Some(skipped))["skipped"], true);
-    assert!(super::timeouts::either(Some(timeout), None).get("skipped").is_none());
+    assert_eq!(super::stops::either(None, Some(skipped))["skipped"], true);
+    assert!(super::stops::either(Some(timeout), None).get("skipped").is_none());
 }
 
 #[test]
 fn only_an_extractor_running_past_its_own_timeout_counts_toward_stopping() {
     let timeout = |program: &str| anyhow::Error::from(crate::runtime::ProcessFailure::timeout(program)).context("Extraction failed");
-    assert!(super::timeouts::extractor_timed_out(&timeout("/bin/sh")));
+    assert!(super::stops::extractor_timed_out(&timeout("/bin/sh")));
     // Git materializing the revision has its own deadline, which execution.timeoutMs doesn't change.
-    assert!(!super::timeouts::extractor_timed_out(&timeout("git")));
-    assert!(!super::timeouts::extractor_timed_out(&anyhow::anyhow!(
+    assert!(!super::stops::extractor_timed_out(&timeout("git")));
+    assert!(!super::stops::extractor_timed_out(&anyhow::anyhow!(
         "sh exited with exit status: 1"
     )));
 }
@@ -914,6 +950,46 @@ fn lockfile_only_transitive_churn_only_moves_versions() {
     let mut sourced = before.clone();
     sourced["extraction"]["entities"][2]["data"]["source"] = json!("git+https://example.invalid/b.git");
     assert!(!dependencies(&[("entities", "package:b", "modified")], &before, &sourced));
+    // A package's integrity changes with its version, but the same version with other contents is a real change.
+    let integrity = |graph: &serde_json::Value, fingerprint: &str| {
+        let mut graph = graph.clone();
+        graph["extraction"]["entities"][2]["data"]["integrity"] = json!({"algorithm": "sha512", "fingerprint": fingerprint});
+        graph
+    };
+    let bumped = [("entities", "package:b", "modified"), ("relationships", b_edge, "modified")];
+    assert!(dependencies(
+        &bumped,
+        &integrity(&before, "aaaa"),
+        &integrity(&graph("1.0.0", "2.1.0", &[]), "bbbb")
+    ));
+    assert!(!dependencies(
+        &[("entities", "package:b", "modified")],
+        &integrity(&before, "aaaa"),
+        &integrity(&before, "bbbb")
+    ));
+    // An integrity with more than the fingerprint's two fields is the projection's own data.
+    let checked = |graph: &serde_json::Value, verified: bool| {
+        let mut graph = graph.clone();
+        graph["extraction"]["entities"][2]["data"]["integrity"] =
+            json!({"algorithm": "sha512", "fingerprint": "aaaa", "verified": verified});
+        graph
+    };
+    assert!(!dependencies(
+        &bumped,
+        &checked(&before, true),
+        &checked(&graph("1.0.0", "2.1.0", &[]), false)
+    ));
+    // Another projection's `integrity` is its own data, even beside a version that moved.
+    let verified = |graph: &serde_json::Value, outcome: &str| {
+        let mut graph = graph.clone();
+        graph["extraction"]["entities"][2]["data"]["integrity"] = json!(outcome);
+        graph
+    };
+    assert!(!dependencies(
+        &bumped,
+        &verified(&before, "verified"),
+        &verified(&graph("1.0.0", "2.1.0", &[]), "failed")
+    ));
     // Only dependency graphs, with roots, add and drop transitive packages as churn.
     let mut rootless = churned.clone();
     rootless["extraction"]["entities"][0]["data"]["workspaceMember"] = json!(false);
@@ -1501,7 +1577,7 @@ fn counted_sweep(
             changes: changes.to_vec(),
             cache: &Cache::default(),
             concurrency: 2,
-            stop_on_timeouts: false,
+            stop_early: false,
             reuse: results,
             sampling: None,
         },
@@ -1623,7 +1699,7 @@ fn a_sweep_reuses_the_kept_cells_that_still_match_and_extracts_only_the_rest() {
         super::results::notes(&swept.reuse, Some(&results)),
         [
             "Reused the latest `explore --sweep` results for a on all 2 changes, extracting nothing again",
-            "b depends on the environment it runs in (its toolchain, variables or dependencies), not only the repository's files, so it was swept again, extracting only what wasn't cached in this same environment",
+            "b depends on the environment it runs in (its toolchain, variables or dependencies), not only the repository's files, so it was swept, extracting only what wasn't cached in this same environment",
         ]
     );
     assert!(!swept.digests.iter().any(|(id, _)| id == "b"), "its results aren't kept");
@@ -1642,7 +1718,7 @@ fn a_sweep_reuses_the_kept_cells_that_still_match_and_extracts_only_the_rest() {
     assert_eq!(reuse(&swept, "b").why, Why::Observed);
     assert_eq!(
         super::results::notes(&swept.reuse, Some(&results))[1],
-        "b's extractions are observations, which are never reused, so it was swept again"
+        "b's extractions are observations, which are never reused, so it was swept"
     );
     define("b", "B", "pure");
 
@@ -2595,7 +2671,7 @@ fn sweep_api(runner: &crate::runtime::Runner, changes: Vec<Change>, cache: &Cach
             changes,
             cache,
             concurrency: 1,
-            stop_on_timeouts: false,
+            stop_early: false,
             reuse: None,
             sampling: None,
         },

@@ -6,11 +6,14 @@ export async function collectBuiltin(context: ExtractorContext): Promise<Warned<
   const extractor: string = context.extractor
   switch (extractor) {
     case 'typescript-public-api':
-      return (await import('./typescript.js')).collectTypeScript(context)
+      // The built-in's own entry, beside its Rust crate: a composition of its public library.
+      return (await import('../../typescript-public-api/src/typescript.js')).collectTypeScript(context)
     case 'effect-di':
-      return (await import('./effect.js')).collectEffect(context)
+      // The built-in's own entry, beside its Rust crate: a composition of its public library.
+      return (await import('../../effect-di/src/effect.js')).collectEffect(context)
     case 'nestjs-di':
-      return (await import('./nestjs.js')).collectNest(context)
+      // The built-in's own entry, beside its Rust crate: a composition of its public library.
+      return (await import('../../nestjs-di/src/nestjs.js')).collectNest(context)
     default:
       throw new Error(`The Node extractor helper does not implement ${extractor}`)
   }

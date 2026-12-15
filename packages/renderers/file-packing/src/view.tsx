@@ -23,7 +23,7 @@ import {nameOf, placeLabels, type ChangesOf} from './labels.js'
 import {circleChanges, noChanges} from './changes.js'
 import {useLabelSize, useStageSize} from './stage.js'
 import {Tooltip} from './tooltip.js'
-import {circleLimit} from './constants.js'
+import {circleLimit, labelAdvance, unmeasuredArea} from './constants.js'
 
 export function FilePackingRenderer(props: RendererProps<typeof accepts>) {
   const {model, schedule, progress, selectedId, onSelect, locale, diff, controls, colorMode} = props
@@ -76,7 +76,7 @@ export function FilePackingRenderer(props: RendererProps<typeof accepts>) {
     }),
     [measure, doc, maxDepth],
   )
-  const area = size ?? {width: 1000, height: 620, fit: 1}
+  const area = size ?? unmeasuredArea
   const width = area.width,
     height = area.height,
     fit = area.fit
@@ -110,7 +110,7 @@ export function FilePackingRenderer(props: RendererProps<typeof accepts>) {
   const [pointed, setPointed] = useState<string | null>(null)
   const tipId = pointed ?? focused ?? props.hoveredId
   const tip = tipId ? byId.get(tipId) : undefined
-  const charWidth = font * 0.62
+  const charWidth = font * labelAdvance
   // What changed in each modified item, as its status line names it, by the legend's names: worked out once per row.
   const changesOf: ChangesOf = useMemo(() => {
     const context = {measure, mode: doc.mode, locale, name: (key: string) => palette.entry(key)?.category.label ?? key}

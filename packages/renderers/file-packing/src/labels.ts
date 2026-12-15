@@ -1,14 +1,37 @@
 import type {Entity} from '@githubnext/projections-schemas'
 import {isChanged, statusParts} from '@githubnext/projections-renderer-kit'
 import type {Circle} from './transition.js'
-import {arcEndReach, edgeInset, halfwayIn, labelEpsilon, labelHalfLine, shortestFolderName, statusLineRadius} from './constants.js'
+import {
+  arcEndReach,
+  edgeInset,
+  halfwayIn,
+  labelEpsilon,
+  labelHalfLine,
+  shortestFolderName,
+  statusLineRadius,
+  folderArc,
+  folderNameRadius,
+  glyphEms,
+  glyphPadding,
+  leastFitted,
+  nameBoxPadding,
+  nameChordDepth,
+  nameLift,
+  namePadding,
+  nameRadius,
+  statusAdvance,
+  statusHalfLine,
+  statusLinePadding,
+  statusPartGap,
+  statusPlacement,
+} from './constants.js'
 import {noChanges, widestText, type ChangePart, type ChangeWordings} from './changes.js'
 import {crossfaded} from '@githubnext/projections-renderer-sdk/crossover'
 
 /** Truncates text to `room` characters with an ellipsis, or nothing when fewer than three fit. */
 export function fitText(text: string, room: number): string | undefined {
   if (room >= text.length) return text
-  if (room < 3) return undefined
+  if (room < leastFitted) return undefined
   return `${text.slice(0, room - 1)}…`
 }
 
@@ -44,8 +67,8 @@ function lineWordings(changes: ChangeWordings): [Wording, readonly ChangePart[]]
  * large enough for one (its name is lifted to make that room, see `placeLabels`); above its name on a smaller one.
  */
 function namedGlyphY(r: number, font: number): number {
-  if (r >= statusLineRadius) return font * 0.85
-  return -font * 1.25
+  if (r >= statusLineRadius) return font * statusPlacement.filledLine.y
+  return -font * statusPlacement.namedGlyph.lift
 }
 
 /**
@@ -60,7 +83,7 @@ export function statusWords(row: Circle['row'], changes: readonly ChangePart[]):
 /** Width of a status line in CSS px, estimated from the label size (sans, about 0.56 em per character). */
 export function statusWidth(row: Circle['row'], font: number, changes: readonly ChangePart[] = []): number {
   const words = statusWords(row, changes)
-  return words.reduce((sum, word) => sum + (word.length + 2) * font * 0.56, 0) + (words.length - 1) * 8
+  return words.reduce((sum, word) => sum + (word.length + 2) * font * statusAdvance, 0) + (words.length - 1) * statusPartGap
 }
 
 /** Chord length of a circle of radius `r` at distance `y` from its centre. */
@@ -97,7 +120,9 @@ interface Box {
 /** A filled circle's name as drawn: whole when it fits, truncated, or nothing on small circles. */
 function nameText(circle: Circle, name: string, entity: Entity, charWidth: number, font: number): string | undefined {
   const {r} = circle
-  if (r >= 20) return fitText(entity.kind === 'directory' ? `${name}/` : name, Math.floor((chord(r, font * 0.6) - 6) / charWidth))
+  if (r >= nameRadius) {
+    return fitText(entity.kind === 'directory' ? `${name}/` : name, Math.floor((chord(r, font * nameChordDepth) - namePadding) / charWidth))
+  }
   return undefined
 }
 
@@ -106,8 +131,8 @@ function nameText(circle: Circle, name: string, entity: Entity, charWidth: numbe
  * below `shortestFolderName` characters. Folders too small for any are left unnamed.
  */
 export function folderText(r: number, name: string, charWidth: number): string | undefined {
-  if (r < 24) return undefined
-  const room = Math.floor((r * 1.92) / charWidth)
+  if (r < folderNameRadius) return undefined
+  const room = Math.floor((r * folderArc) / charWidth)
   if (name.length <= room) return name
   return room >= shortestFolderName ? fitText(name, room) : undefined
 }
@@ -151,22 +176,23 @@ interface StatusCandidate {
  */
 function statusCandidates(circle: Circle, named: boolean, font: number, changes: ChangeWordings): StatusCandidate[] {
   const {r} = circle
-  const glyph = statusParts(circle.row).length * font * 0.7 + 4
+  const {filledLine, namedGlyph, unnamedGlyph, folderLine, folderGlyph} = statusPlacement
+  const glyph = statusParts(circle.row).length * font * glyphEms + glyphPadding
   // A line at `y` in each wording whose width `fits`, most complete first.
   const lines = (y: number, fits: (width: number) => boolean): StatusCandidate[] =>
     lineWordings(changes).flatMap(([wording, parts]) => {
-      const width = statusWidth(circle.row, font, parts) + 6
+      const width = statusWidth(circle.row, font, parts) + statusLinePadding
       return fits(width) ? [{status: 'line' as const, wording, y, width}] : []
     })
   return circle.filled
     ? [
-        ...(r >= statusLineRadius ? lines(font * 0.85, width => chord(r, font * 1.3) >= width) : []),
-        ...(named && r >= 26 ? [{status: 'glyph' as const, y: namedGlyphY(r, font), width: glyph}] : []),
-        ...(!named && r >= 7 ? [{status: 'glyph' as const, y: 0, width: glyph}] : []),
+        ...(r >= filledLine.radius ? lines(font * filledLine.y, width => chord(r, font * filledLine.chordDepth) >= width) : []),
+        ...(named && r >= namedGlyph.radius ? [{status: 'glyph' as const, y: namedGlyphY(r, font), width: glyph}] : []),
+        ...(!named && r >= unnamedGlyph.radius ? [{status: 'glyph' as const, y: 0, width: glyph}] : []),
       ]
     : [
-        ...(r >= 40 ? lines(r - font, width => chord(r, r - font) >= width + 2) : []),
-        ...(r >= 12 ? [{status: 'glyph' as const, y: r - font * 0.85, width: glyph}] : []),
+        ...(r >= folderLine.radius ? lines(r - font, width => chord(r, r - font) >= width + 2) : []),
+        ...(r >= folderGlyph.radius ? [{status: 'glyph' as const, y: r - font * folderGlyph.inset, width: glyph}] : []),
       ]
 }
 
@@ -209,12 +235,12 @@ export function placeLabels(
     const entity = crossfaded(row, circle.local)!
     const name = nameOf(entity, paths.get(circle.id))
     const text = circle.filled ? nameText(circle, name, entity, charWidth, font) : folderText(r, name, charWidth)
-    const labelY = circle.filled && text && r >= statusLineRadius ? -font * 0.55 : 0
+    const labelY = circle.filled && text && r >= nameLift.radius ? -font * nameLift.ems : 0
     if (!text) {
       result.set(circle.id, {labelY, statusY: 0})
       continue
     }
-    const box = nameBox(circle, text.length * charWidth + 4, labelY, font)
+    const box = nameBox(circle, text.length * charWidth + nameBoxPadding, labelY, font)
     if (free(box)) {
       placed.push(box)
       result.set(circle.id, {text, labelY, ...(circle.filled ? {} : {arc: 'top' as const}), statusY: 0})
@@ -231,8 +257,8 @@ export function placeLabels(
       const box = {
         left: circle.x - candidate.width / 2,
         right: circle.x + candidate.width / 2,
-        top: circle.y + candidate.y - font * 0.65,
-        bottom: circle.y + candidate.y + font * 0.65,
+        top: circle.y + candidate.y - font * statusHalfLine,
+        bottom: circle.y + candidate.y + font * statusHalfLine,
       }
       if (!free(box)) continue
       placed.push(box)
@@ -247,7 +273,7 @@ export function placeLabels(
     }
   }
   for (const {circle, text, name} of bottomNames) {
-    const width = text.length * charWidth + 4
+    const width = text.length * charWidth + nameBoxPadding
     const inside = (labelY: number, wide: number) => ({
       left: circle.x - wide / 2,
       right: circle.x + wide / 2,
@@ -258,15 +284,19 @@ export function placeLabels(
     // chord there, never under `shortestFolderName` characters. A small folder (a phone's) whose chord there is too
     // short tries the line nearest its top, then bottom, edge where that many fit, then its middle.
     const reach =
-      Math.sqrt(Math.max(0, circle.r ** 2 - ((shortestFolderName * charWidth + 4) / 2) ** 2)) - font * labelHalfLine - labelEpsilon
+      Math.sqrt(Math.max(0, circle.r ** 2 - ((shortestFolderName * charWidth + nameBoxPadding) / 2) ** 2)) -
+      font * labelHalfLine -
+      labelEpsilon
     const insides = [circle.r - font * edgeInset, circle.r * halfwayIn, ...(reach > 0 ? [reach] : [])].flatMap(offset => [-offset, offset])
     insides.push(0)
     const candidates = [
       {arc: 'bottom' as const, labelY: 0, text, box: nameBox(circle, width, 0, font, 'bottom')},
       ...insides.flatMap(labelY => {
-        const room = Math.floor((chord(circle.r, Math.abs(labelY) + font * labelHalfLine) - 4) / charWidth)
+        const room = Math.floor((chord(circle.r, Math.abs(labelY) + font * labelHalfLine) - nameBoxPadding) / charWidth)
         const fitted = room >= shortestFolderName ? fitText(name, room) : undefined
-        return fitted ? [{arc: 'inside' as const, labelY, text: fitted, box: inside(labelY, fitted.length * charWidth + 4)}] : []
+        return fitted
+          ? [{arc: 'inside' as const, labelY, text: fitted, box: inside(labelY, fitted.length * charWidth + nameBoxPadding)}]
+          : []
       }),
     ]
     const found = candidates.find(candidate => free(candidate.box))

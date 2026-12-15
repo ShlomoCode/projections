@@ -1,28 +1,46 @@
-import {useMemo, useState} from 'react'
-import {boundaryNouns, countText, entityKindLine, type SummaryNouns} from '@githubnext/projections-renderer-kit'
-import type {GraphAnchor, RendererProps} from '@githubnext/projections-renderer-kit/react'
+import {use, useMemo, useState} from 'react'
+import {
+  architectureIcon,
+  boundaryNouns,
+  countText,
+  entityKindLine,
+  kindCountText,
+  type SummaryNouns,
+} from '@githubnext/projections-renderer-kit'
+import {
+  DefinedFieldPhrases,
+  useKindLabel,
+  useKindNoun,
+  type GraphAnchor,
+  type RendererProps,
+} from '@githubnext/projections-renderer-kit/react'
 import type {Entity} from '@githubnext/projections-schemas'
 import {defineControls, type SubjectIconName} from '@githubnext/projections-renderer-sdk/protocol'
 import {FactGraph} from '../fact-graph.js'
 import {drawnKinds, withRelationships} from '../facts.js'
-import {architectureBoundaryKinds, architectureView, isSynthetic} from './collapse.js'
+import {architectureBoundaryKinds, architectureView, foldKey} from './collapse.js'
+import {collapseLimit} from './limits.js'
+import {loneAliases, standIn, withoutLoneBoundaries} from './lone-boundaries.js'
+import {aspireSubtitle, conditionFields} from './conditions.js'
 import {replacement} from './replacement.js'
+import {ReachView, useReachTable} from './reach-view.js'
+import {boundaryKind} from './reach.js'
+import {graphKindLabel} from '../kind-labels.js'
+import {useDossier, withSource} from './dossier-view.js'
+import {sourceLine} from './dossier-controls.js'
+import {architectureStatus, comparisonOf} from './reasons.js'
+
+const isSource = (entity: Entity, subtitle: string) => sourceLine(entity) === subtitle
 
 /**
  * Containment is drawn as boundaries, so it is no figure of the summary bar, which counts the components by kind; nor
- * are modules, packages and AppHosts that are only boundaries round them (see `boundaryNouns`).
+ * are modules, packages and AppHosts that are only boundaries round them (see `boundaryNouns`). This refines the graph
+ * renderers' `declaredNouns`, which word every kind.
  */
 export const architectureNouns = (model: RendererProps['model']): SummaryNouns => ({
   contains: false,
   ...boundaryNouns(model, architectureBoundaryKinds),
 })
-
-/**
- * The subject of each boundary kind the presentation draws (`architectureBoundaryKinds`): a module, a package, and an
- * Aspire AppHost, which hosts the app's resources.
- */
-const boundaryIcons: Readonly<Record<string, SubjectIconName>> = {module: 'module', package: 'package', 'app-host': 'host'}
-const boundaryIcon = (kind: string): SubjectIconName | undefined => (Object.hasOwn(boundaryIcons, kind) ? boundaryIcons[kind] : undefined)
 
 /**
  * The subject of each resource kind of an Aspire app model (`aspire-app-model`, whose kinds name what each `Add*` call
@@ -53,6 +71,34 @@ function aspireIcon(entity: Entity): SubjectIconName | undefined {
   return Object.hasOwn(aspireIcons, entity.kind) ? aspireIcons[entity.kind] : undefined
 }
 
+/**
+ * An architecture large enough to collapse lays out left to right: its layers (entry points, the packages they reach,
+ * the stores and services flows end at) are columns a page scrolls down, where top to bottom a layer of dozens of cards
+ * is a row wider than any screen. A small one keeps its layers as rows. The size, not what is open, decides, so opening a
+ * card never turns the drawing.
+ */
+const overviewOrientation = (collapsible: boolean) => (collapsible ? 'horizontal' : 'vertical')
+
+/**
+ * For an architecture that says what its entry points reach (`reachTable`): the overview, or the reach view, a grid of
+ * what each entry point reaches.
+ */
+const viewControls = defineControls([
+  {
+    id: 'view',
+    label: 'View',
+    description: 'Draw the architecture, or a grid of the outside systems each entry point reaches',
+    type: 'choice',
+    group: 'view',
+    groupLabel: 'View',
+    default: 'overview',
+    choices: [
+      {value: 'overview', label: 'Overview'},
+      {value: 'reach', label: 'Reach'},
+    ],
+  },
+])
+
 /** For an architecture large enough to collapse its unchanged boundaries, whether to show them all. */
 const componentsControls = defineControls([
   {
@@ -74,7 +120,7 @@ const componentsControls = defineControls([
  * text floor on the start of a large one.
  */
 export function ArchitectureRenderer(props: RendererProps) {
-  const {model, selectedId, onSelect, locale} = props
+  const {model, onSelect, locale} = props
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   // The card activated last, which the next view keeps in place (see `GraphAnchor`).
   const [anchor, setAnchor] = useState<GraphAnchor>()
@@ -85,14 +131,44 @@ export function ArchitectureRenderer(props: RendererProps) {
     setAnchor(undefined)
   }
   const all = props.controls.components === true
-  const focused = props.focusRequest?.id
-  const pinned = useMemo(() => new Set(focused ? [focused] : []), [focused])
   // Only the relationships the **Relationships** control draws join summary cards.
   const kinds = useMemo(() => drawnKinds(model, 'architecture'), [model])
   const shown = kinds.length > 1 ? String(props.controls.relationships ?? 'all') : 'all'
-  const drawn = useMemo(() => withRelationships(model, shown), [model, shown])
-  const view = useMemo(() => architectureView(drawn, all ? 'all' : expanded, pinned), [drawn, all, expanded, pinned])
-  const extraControls = view.collapsible ? componentsControls : undefined
+  // A boundary round one member that already says its name is drawn as that member alone (see `loneBoundaries`), which
+  // stands for it when the host selects or focuses it.
+  const {model: drawn, lone} = useMemo(
+    () => withoutLoneBoundaries(withRelationships(model, shown), architectureBoundaryKinds),
+    [model, shown],
+  )
+  const aliases = useMemo(() => loneAliases(lone), [lone])
+  const selectedId = props.selectedId === null ? null : standIn(lone, props.selectedId)
+  const request = props.focusRequest
+  const focusRequest = useMemo(() => (request?.id ? {...request, id: standIn(lone, request.id)} : request), [request, lone])
+  const focused = focusRequest?.id
+  const pinned = useMemo(() => new Set(focused ? [focused] : []), [focused])
+  const noun = useKindNoun()
+  // What each entry point reaches is a fact of the whole document, not of the items the Changes scope lays out: the
+  // reach view reads every item (`scope.all`), and a comparison lists the entry points whose reach changed.
+  const whole = props.scope?.all ?? model
+  const reach = useReachTable(whole)
+  // What the reach view lists, the overview folds sooner (`listedKindFoldMinimum`).
+  const listed = useMemo(() => new Set(reach ? [boundaryKind] : []), [reach])
+  const view = useMemo(
+    () => architectureView(drawn, all ? 'all' : expanded, pinned, collapseLimit(drawn.mode), noun, locale, listed),
+    [drawn, all, expanded, pinned, noun, locale, listed],
+  )
+  // The cards and links the view adds are drawn compact, one quiet line that opens or folds what it stands for.
+  const synthetic = useMemo(() => (id: string) => view.synthetic.has(id), [view])
+  const compact = useMemo(() => (row: {id: string}) => view.synthetic.has(row.id), [view])
+  const prose = useMemo(() => (entity: Entity) => view.synthetic.has(entity.id), [view])
+  const dossier = useDossier(whole, model, props.controls, view.synthetic, noun, locale, props.kindIcons)
+  const phrase = use(DefinedFieldPhrases)
+  const comparison = comparisonOf(props.init)
+  const describeStatus = useMemo(() => architectureStatus(phrase, comparison), [phrase, comparison])
+  const extraControls = useMemo(() => {
+    const controls = [...(reach ? viewControls : []), ...(view.collapsible ? componentsControls : []), ...dossier.controls]
+    return controls.length ? controls : undefined
+  }, [reach, view.collapsible, dossier.controls])
   // A component selected elsewhere (the host's table, the other pane) opens the boundary that hides it.
   // Activating a card, or opening the card that hides a component, keeps that card's place on screen.
   const activate = (boundaries: readonly string[]) => {
@@ -103,27 +179,42 @@ export function ArchitectureRenderer(props: RendererProps) {
   const hiding = selectedId === null ? undefined : view.hidden.get(selectedId)
   if (hiding !== undefined) activate([hiding])
   const select = (id: string | null) => {
-    const card = id === null ? undefined : view.cards.get(id)
-    const link = id === null ? undefined : view.links.get(id)
-    if (card) {
+    if (id === null) {
+      onSelect(id)
+      return
+    }
+    const toggled = (key: string, open: boolean) => {
       const next = new Set(expanded)
-      if (card.open) next.delete(card.boundary)
-      else next.add(card.boundary)
-      setAnchor({from: id!, to: replacement(card)})
-      setExpanded(next)
+      if (open) next.delete(key)
+      else next.add(key)
+      return next
+    }
+    // A kind fold opens in place, and its card stays where it was to fold them again.
+    const fold = view.folds.get(id)
+    const card = view.cards.get(id)
+    const link = view.links.get(id)
+    if (fold) {
+      setAnchor({from: id, to: id})
+      setExpanded(toggled(foldKey(fold.kind), fold.open))
+    } else if (card) {
+      setAnchor({from: id, to: replacement(card)})
+      setExpanded(toggled(card.boundary, card.open))
     } else if (link) activate(link)
     else onSelect(id)
   }
+  // The definition's word for a kind first, then the graph renderers' (`useKindLabel`).
+  const kindLabel = useKindLabel(graphKindLabel)
   const kindLine = useMemo(
     () => (entity: Entity) => {
       const card = view.cards.get(entity.id)
       if (!card) return undefined
-      if (card.rest && !card.open) return entityKindLine('unchanged')
+      if (card.rest && !card.open) return {text: 'Unchanged'}
       const boundary = view.model.entities.find(row => row.id === card.boundary) ?? model.entities.find(row => row.id === card.boundary)
       const kind = (boundary?.after ?? boundary?.before)?.kind ?? 'module'
-      return card.open ? entityKindLine(kind) : {...entityKindLine(kind), note: countText(card.count, 'component', 'components', locale)}
+      const line = entityKindLine(kind, kindLabel(kind))
+      return card.open ? line : {...line, note: countText(card.count, 'component', 'components', locale)}
     },
-    [view.cards, view.model, model, locale],
+    [view.cards, view.model, model, locale, kindLabel],
   )
   // The boundaries the presentation knows lead with their subject (`kindIcon`), and so does a summary card that names one;
   // so do an Aspire app model's resources.
@@ -131,14 +222,26 @@ export function ArchitectureRenderer(props: RendererProps) {
   const kindIcon = useMemo(
     () => (entity: Entity) => {
       const card = view.cards.get(entity.id)
-      if (!card) return boundaryIcon(entity.kind) ?? (aspire ? aspireIcon(entity) : undefined)
+      if (!card) return architectureIcon(entity.kind, props.kindIcons) ?? (aspire ? aspireIcon(entity) : undefined)
       if (card.rest && !card.open) return undefined
       const boundary = view.model.entities.find(row => row.id === card.boundary) ?? model.entities.find(row => row.id === card.boundary)
-      return boundaryIcon((boundary?.after ?? boundary?.before)?.kind ?? 'module')
+      return architectureIcon((boundary?.after ?? boundary?.before)?.kind ?? 'module', props.kindIcons)
     },
-    [view.cards, view.model, model, aspire],
+    [view.cards, view.model, model, aspire, props.kindIcons],
+  )
+  // An Aspire resource's card says when it applies, unless the diff lists its condition's change (`aspireSubtitle`).
+  const diff = props.diff && props.comparing
+  const source = props.controls.source === true
+  const kindSubtitle = useMemo(
+    () => withSource(aspire ? aspireSubtitle(model, diff) : undefined, source, view.synthetic),
+    [aspire, model, diff, source, view.synthetic],
   )
   const syntheticAction = (entity: Entity) => {
+    const fold = view.folds.get(entity.id)
+    if (fold) {
+      const counted = kindCountText(fold.count, fold.kind, noun(fold.kind), locale)
+      return {label: `${fold.open ? 'Hide' : 'Show'} ${counted}`, expanded: fold.open}
+    }
     const card = view.cards.get(entity.id)
     if (!card) return undefined
     const name = view.model.entities.find(row => row.id === card.boundary) ?? model.entities.find(row => row.id === card.boundary)
@@ -151,6 +254,7 @@ export function ArchitectureRenderer(props: RendererProps) {
     )
     return {label: `${card.open ? 'Collapse' : 'Show'} ${components} of ${boundary}`, expanded: card.open}
   }
+  if (reach && props.controls.view === 'reach') return <ReachView props={props} table={reach} controls={extraControls ?? []} />
   return (
     <div className="architecture-view">
       <FactGraph
@@ -158,13 +262,23 @@ export function ArchitectureRenderer(props: RendererProps) {
         document={model}
         extraControls={extraControls}
         model={view.model}
+        selectedId={selectedId}
+        focusRequest={focusRequest}
+        aliases={aliases}
         anchor={anchor}
         onSelect={select}
         compound={architectureBoundaryKinds}
+        orientation={overviewOrientation(view.collapsible)}
         kindLine={kindLine}
         kindIcon={kindIcon}
-        prose={entity => (entity.kind === 'collapse' || entity.kind === 'unchanged') && isSynthetic(entity.id)}
-        synthetic={isSynthetic}
+        kindSubtitle={kindSubtitle}
+        band={dossier.band}
+        describeStatus={describeStatus}
+        sourceSubtitle={source ? isSource : undefined}
+        leadingFields={aspire ? conditionFields : undefined}
+        prose={prose}
+        compact={compact}
+        synthetic={synthetic}
         syntheticAction={syntheticAction}
         source={model}
       />

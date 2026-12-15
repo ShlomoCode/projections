@@ -348,6 +348,14 @@ test("a modified file's status line names how its size changed, and a settings k
   // Sized by lines that didn't change, a file's accessible name says the byte change its status line names.
   const spec = circleChanges(inTree('file:host/browser/host.spec.ts'), {measure: 'lines', mode: 'files', locale: 'en-US', name: key => key})
   assert.equal(changeWords({now: '583', change: undefined}, spec, 'files'), '32,387 → 32,397 B')
+  // Sized by bytes whose rounded sizes read the same (`31.6 KB`), it says the exact bytes its status line names too.
+  const specBytes = circleChanges(inTree('file:host/browser/host.spec.ts'), {
+    measure: 'bytes',
+    mode: 'files',
+    locale: 'en-US',
+    name: key => key,
+  })
+  assert.equal(changeWords({now: '31.6 KB', change: '+10 B (was 31.6 KB)'}, specBytes, 'files'), '32,387 → 32,397 B')
 })
 
 test('distinctNumbers keeps the digits that tell values apart, and a non-zero one non-zero', () => {

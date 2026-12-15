@@ -180,11 +180,19 @@ branch adds, and the relationships its calls make (including a
 `.WithReference(cache)` between `#if` and `#endif` in a chain), are marked
 `data.conditional`, and a resource has its branch's condition in
 `data.condition` (`!UsePostgreSQL && UseSqlServer` for an `#elif UseSqlServer`
-after `#if UsePostgreSQL`). Branches don't merge: when several add a resource of
-the same name (`#if UsePostgreSQL … #elif UseSqlServer … #else … #endif`, each
-adding the database), each is its own resource, labelled and identified by its
-name and condition (`AppDb [UsePostgreSQL]`), so a change in any branch shows. A
-resource only one branch adds keeps its plain name.
+after `#if UsePostgreSQL`), which its card shows as `when …`. A resource a
+branch adds is that branch's, labelled and identified by its name and the
+branch's own test: `AppDb [UsePostgreSQL]` for `#if UsePostgreSQL`,
+`AppDb [UseSqlServer]` for `#elif UseSqlServer`, `AppDb [else]` for `#else`,
+with an enclosing branch's test first for a nested `#if`
+(`cache [Cloud / UseRedis]`). Branches don't merge: when several add a resource
+of the same name, each is its own resource, so a change in any branch shows. A
+resource gets its branch's test even when no other branch adds its name, and a
+sibling's test is never part of it, so deleting or adding a branch leaves the
+others' IDs alone: their full conditions change, so they read as modified.
+Wrapping an existing resource in a new `#if` gives it a new ID, since it is now
+that branch's. In the diff, a card whose condition changed lists
+`condition old → new` instead of `when …`.
 
 Anything the source can't resolve without running it is listed in
 `metadata.unresolved` with its file and line, rather than guessed: a resource
@@ -207,6 +215,18 @@ an operator).
 
 <!-- end generated: inputs -->
 
+## Extending it with your conventions
+
+The built-in is composable: it is composed from the public
+[`aspire`](../../../packages/extractors/aspire/README.md) library. When your
+AppHosts add resources through integration packages of your own
+(`builder.AddAcmeBus("bus")`), name the kind each of your `Add*` methods adds (a
+`broker`, a `database-server`), so they are drawn as what they are rather than
+as plain resources. You write this in a small typed program, run as a custom
+extractor, without forking the built-in; every resource keeps its ID and what
+the built-in reads of it. See
+[Extending](../../../packages/extractors/aspire-app-model/README.md#extending).
+
 For example, `"include": ["src/Shop.AppHost/**"]` reads one AppHost of a
 repository with several, and `"includeTests": true` also draws the AppHosts test
 fixtures build.
@@ -218,9 +238,12 @@ whose configuration changed (an endpoint, an image tag, replicas, a new
 `WithDataVolume`) is modified, with the fields that changed. A new or dropped
 `WithReference` or `WaitFor` shows as an added or removed arrow, so a change
 that makes a service wait for a migration to complete, or stop referencing a
-database, reads directly from the graph. The `architecture` presentation draws
-each AppHost as a boundary around its resources and, in a large app model,
-collapses unchanged parts of it.
+database, reads directly from the graph. Where a resource both references and
+waits for another, the two are drawn as one arrow labelled
+`references · waits for`, the words the
+[`aspire/v0` vocabulary](../../models/aspire-model.md) it declares gives each
+kind. The `architecture` presentation draws each AppHost as a boundary around
+its resources and, in a large app model, collapses unchanged parts of it.
 
 ## Start from this definition
 
@@ -260,7 +283,8 @@ collapses unchanged parts of it.
   shared `.AddDatabase(…)`) is read as one chain, and a helper declared once in
   each branch is followed only as the first declaration.
 - Kinds come from method names. An integration that isn't in the table above is
-  a `resource`, with its method in `data.method`.
+  a `resource`, with its method in `data.method`, unless you name its kind (see
+  [Extending](#extending-it-with-your-conventions)).
 - Parameter and connection-string values are never read; only whether a
   parameter is secret.
 

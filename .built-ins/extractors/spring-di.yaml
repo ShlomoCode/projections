@@ -1,0 +1,7 @@
+decomposed:
+  extractors/spring-di:
+    library: [packages/extractors/spring-beans]
+    entry: [packages/extractors/spring-di/src/lib.rs]
+    composition: defaults
+    conformance: packages/extractors/spring-beans/tests/extend.rs
+pending: []

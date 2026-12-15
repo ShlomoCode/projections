@@ -8,6 +8,7 @@
 //! restored once from `PROJECTIONS_NUGET_SOURCE` (default the package feed proxy CI uses), then extraction restores only
 //! from that cache.
 
+use projections_extractor_dotnet_support::{Contract, Read, read};
 use projections_extractor_efcore_schema::collect;
 use projections_extractor_sdk::{Context, testing};
 use serde_json::{Value, json};
@@ -268,6 +269,19 @@ impl Run {
     }
 }
 
+/// What the helper reads for `efcore-schema`: the facts its passes draw from.
+const FACTS: Contract = Contract {
+    id: "efcore-schema",
+    schema: "database/v0",
+    composition: true,
+    validate: |_| Ok(()),
+};
+
+/// The facts the `efcore` library's extension conformance test reads: the helper's of [`wrenfield`].
+fn library_facts() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../efcore/tests/fixtures/wrenfield.facts.json")
+}
+
 /// An invented company's shipping model, with conventions of its own: owned addresses, a money value converter, a
 /// shadow tenant column, a soft-delete query filter, table-per-hierarchy shipments, a personal-data attribute and an
 /// owner annotation.
@@ -331,6 +345,11 @@ fn native_efcore_schema_output_is_pinned() {
     prime(&conventions, &["Wrenfield.csproj"], &packages, &home);
     let shipping = json!({"project": "Wrenfield.csproj"});
     run.check("wrenfield", &conventions, shipping.clone());
+    let cx = run.context(&conventions, shipping, true, &GRANTED, &BTreeMap::new());
+    let Read::Facts(facts) = read(&cx, &FACTS).unwrap() else {
+        panic!("the helper read no facts of the Wrenfield fixture")
+    };
+    golden(&library_facts(), &format!("{}\n", serde_json::to_string_pretty(&facts).unwrap()));
 
     // A pre-exported snapshot, and a revision without it.
     let snapshot = scratch.0.join("snapshot");

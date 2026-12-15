@@ -67,9 +67,32 @@ export function cardTextWidth(text: string, style: CardTextStyle, textScale = 1)
   return text.length * advanceOf(style) * textScale
 }
 
-/** The width of a request method's pill in an SVG card (`SvgHttpMethod`): its method in code, and its padding. */
+/** The width of a request method's pill in an SVG card (`SvgHttpMethod`): its method in code, and its padding, in whole units. */
 export function svgMethodWidth(method: string, textScale = 1): number {
-  return cardTextWidth(method, 'mono', textScale) + 2 * svgMethodMetrics.padding
+  return Math.ceil(cardTextWidth(method, 'mono', textScale) + 2 * svgMethodMetrics.padding)
+}
+
+/** Whether a label's first line leads with `method`'s pill room (`methodLabel`): the method, then a space. */
+export function leadsWithMethod(lines: readonly string[], method: string | undefined): method is string {
+  return method !== undefined && (lines[0]?.startsWith(`${method} `) ?? false)
+}
+
+/**
+ * How much further than `line` apart a line that leads with a request method's pill stands from the line beside it,
+ * so the two keep the pill's pitch (`svgMethodMetrics.pitch`) and the pill clears the other line's text.
+ */
+export function methodLineExtra(line: number, textScale = 1): number {
+  return Math.max(0, Math.ceil(svgMethodMetrics.pitch * textScale) - line)
+}
+
+/**
+ * How far a graph card's label's last baseline stands under its first: `cardTextMetrics.labelLine` for each line past
+ * the first, and the pill's pitch (`methodLineExtra`) under a first line that leads with one.
+ */
+export function labelLinesSpan(lines: readonly string[], method: string | undefined, textScale = 1): number {
+  if (lines.length <= 1) return 0
+  const extra = leadsWithMethod(lines, method) ? methodLineExtra(cardTextMetrics.labelLine, textScale) : 0
+  return (lines.length - 1) * cardTextMetrics.labelLine + extra
 }
 
 /**

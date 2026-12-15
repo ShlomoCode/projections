@@ -120,8 +120,9 @@
 }
 
 /*
- * `SvgHttpMethod`: the same pill in an SVG card (a route's title, a card band's **Runs in** row), on the header band's
- * fill with its method in code, semibold, in the text color. It never takes its card's or row's change hue. Leading a
+ * `SvgHttpMethod`: the same pill in an SVG card (a route's title, a card band's **Runs in** row), its box the one above
+ * from the same tokens (`httpMethodPill`: a line of `font-size-xs` tall, `space-1` and a border each side, `radius-sm`),
+ * on the header band's fill with its method in code, semibold, in the text color. It never takes its card's or row's change hue. Leading a
  * removed card's struck title (`pk-diff-text`) or a removed band item, it follows the text it leads: muted and struck
  * through, on a faint neutral veil. A held pane (`data-pane`) shows Before as it is.
  */

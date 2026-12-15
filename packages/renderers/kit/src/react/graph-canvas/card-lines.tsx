@@ -12,8 +12,11 @@ import {
   entityKindLine,
   kindNote,
   kindText,
+  labelLinesSpan,
+  leadsWithMethod,
   methodLabel,
   methodLabelLines,
+  methodLineExtra,
   methodRoom,
   type KindLineText,
 } from '../../card-text.js'
@@ -21,7 +24,7 @@ import {cardIconRoom, hasIcon} from '../../card-icons.js'
 import {metricLayout} from '../../card-metrics.js'
 import {KindLine} from './cards.js'
 import type {Drawing} from './drawing.js'
-import {leadsWithMethod, MethodPill, withoutMethod} from './svg-http-method.js'
+import {MethodPill, withoutMethod} from './svg-http-method.js'
 import {relabelRise, minimumKind, minimumNote} from '../../constants.js'
 import {rollRounded, versionColumns, versionRollRuns, type VersionColumn} from '../../version-roll.js'
 
@@ -136,7 +139,7 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
   const method = own.method
   const labels = sides.map(side => side.lines)
   const methods = sides.map(side => side.method)
-  const labelBottom = labelY + (Math.max(...labels.map(lines => lines.length)) - 1) * cardTextMetrics.labelLine
+  const labelBottom = labelY + Math.max(...sides.map(side => labelLinesSpan(side.lines, side.method, textScale)))
   const cutDetails = details.filter((text, index) => text !== undefined && fileDetails[index] !== shownDetails[index])
   const whole = [
     !card && !fileNode && kindShown !== kindLine.text ? kindLine.text : undefined,
@@ -237,6 +240,13 @@ export function CardLines({node, text, reducedMotion = false}: {node: Transition
   )
 }
 
+/** How far a label's line stands under the line before it: the pill's pitch under a first line that leads with one. */
+function lineStep(index: number, pilled: boolean, textScale: number): number {
+  if (index === 0) return 0
+  const extra = pilled && index === 1 ? methodLineExtra(cardTextMetrics.labelLine, textScale) : 0
+  return cardTextMetrics.labelLine + extra
+}
+
 /**
  * A label's lines: its text, or a line under the first for each line it wraps onto, each marked part of `wrap`. A first
  * line that leads with a method's pill room (`methodLabel`) starts its text after the pill (`methodRoom`), the method
@@ -264,7 +274,7 @@ function LabelLines({
       <tspan
         key={key}
         x={x + (lead ? start : 0)}
-        dy={index ? cardTextMetrics.labelLine : 0}
+        dy={lineStep(index, pilled, textScale)}
         {...(lines.length > 1 ? {[wrapAttribute]: wrap} : {})}
       >
         {lead ? line.slice(method.length).trimStart() : line}

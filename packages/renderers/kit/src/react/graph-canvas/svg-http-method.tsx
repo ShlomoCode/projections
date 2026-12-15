@@ -1,7 +1,9 @@
 // A request method's pill in an SVG card (`SvgHttpMethod`), as `HttpMethod` draws one in HTML.
 import {identifier} from '@githubnext/projections-renderer-sdk/presentation'
 import {capMiddle, svgMethodMetrics as m} from '../../constants.js'
-import {svgMethodWidth} from '../../card-text.js'
+import {leadsWithMethod, svgMethodWidth} from '../../card-text.js'
+
+export {leadsWithMethod}
 
 /**
  * A request method in a pill, its left edge at `x` and centred on the capitals of the line whose baseline is `baseline`,
@@ -28,20 +30,17 @@ export function SvgHttpMethod({
   textScale?: number
 }) {
   const width = svgMethodWidth(method, textScale)
-  const middle = baseline - capMiddle * textScale
+  const height = m.height * textScale
+  // Its edges on whole units, its middle as near the capitals' as that allows.
+  const top = Math.round(baseline - capMiddle * textScale - height / 2)
   return (
     <g className="pk-svg-http-verb" data-method={method} {...(change ? {'data-change': change} : {})}>
-      <rect x={x} y={middle - m.height / 2} width={width} height={m.height} {...(opacity === undefined ? {} : {opacity})} />
+      <rect x={x} y={top} width={width} height={height} {...(opacity === undefined ? {} : {opacity})} />
       <text x={x + width / 2} y={baseline} textAnchor="middle" {...identifier} {...(opacity === undefined ? {} : {opacity})}>
         {method}
       </text>
     </g>
   )
-}
-
-/** Whether a label's first line leads with `method`'s pill room (`methodLabel`): the method, then a space. */
-export function leadsWithMethod(lines: readonly string[], method: string | undefined): method is string {
-  return method !== undefined && (lines[0]?.startsWith(`${method} `) ?? false)
 }
 
 /** A label's lines as they read whole: where its first line leads with the method's pill room, the method, a space, then the rest. */

@@ -89,6 +89,9 @@ test("in SVG a method is a pill and its text, centred on the capitals of the lin
   assert.equal(Number(text[2]), 30)
   // The pill sits round the capitals: its top above the baseline, its bottom below their middle.
   assert.ok(rect.width > 0 && rect.y < 30 && rect.y + rect.height > 30 - rect.height / 2, markup)
+  // It is `HttpMethod`'s box: a line of the extra-small size (12 at 1.5) tall, padded either side, its edges on whole units.
+  assert.equal(rect.height, 18)
+  assert.ok(Number.isInteger(rect.y) && Number.isInteger(rect.width), markup)
   assert.match(
     html(createElement('svg', null, createElement(SvgHttpMethod, {method: 'GET', x: 0, baseline: 0, change: 'removed'}))),
     /data-change="removed"/u,
@@ -110,4 +113,19 @@ test("a renamed route's old and new pills, a diff card's line apart, keep a gap 
     })
   assert.equal(boxes.length, 2)
   assert.ok(boxes[1].top - boxes[0].bottom >= 2, JSON.stringify(boxes))
+})
+
+test('a diff card line its pill leads stands far enough from the lines beside it that the pill clears their text', () => {
+  const card = diffCardText({
+    after: {id: 'route', kind: 'route', label: 'GET /api/v2/organizations/{organizationId}/projects/{projectId}'},
+    method: () => 'GET',
+  })
+  const labels = card.lines.filter(line => line.className === 'node-label')
+  const svg = html(createElement('svg', null, createElement(SvgHttpMethod, {method: 'GET', x: 0, baseline: labels[0].y})))
+  const [, y, height] = /<rect x="0" y="([\d.]+)" width="[\d.]+" height="([\d.]+)">/u.exec(svg) ?? []
+  const kind = card.lines.find(line => line.y < labels[0].y)
+  assert.ok(labels.length > 1 && kind, JSON.stringify(card.lines))
+  // A line's text reaches a cap height (about 9 at 12) above its baseline, and a descender (3) under it.
+  assert.ok(labels[1].y - 9 - (Number(y) + Number(height)) >= 2, JSON.stringify({labels, y, height}))
+  assert.ok(Number(y) - (kind.y + 3) >= 2, JSON.stringify({kind, y}))
 })

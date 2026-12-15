@@ -1,16 +1,28 @@
 // The graph, DAG and architecture presentations: the staged graph canvas with the card facts a definition asks for.
 import {useEffect, useMemo} from 'react'
 import {GraphCanvas, graphCanvasControls, useLegend, type GraphCanvasProps} from '@githubnext/projections-renderer-kit/react'
-import type {ComparisonModel} from '@githubnext/projections-renderer-kit'
-import type {RendererControl, SubjectIconName} from '@githubnext/projections-renderer-sdk/protocol'
+import type {CardIconName, ComparisonModel} from '@githubnext/projections-renderer-kit'
+import type {RendererControl} from '@githubnext/projections-renderer-sdk/protocol'
 import type {Entity} from '@githubnext/projections-schemas'
 import type {EntityChange} from '@githubnext/projections-renderer-sdk/presentation'
-import {cardChanges, cardFacts, drawnKinds, factControls, factFields, parallelKinds, pointerField, withRelationships} from './facts.js'
+import {
+  cardChanges,
+  cardFacts,
+  drawnKinds,
+  factControls,
+  factFields,
+  metricFields,
+  parallelKinds,
+  pointerField,
+  shownMetrics,
+  withRelationships,
+} from './facts.js'
+import {graphKindLabel} from './kind-labels.js'
 
 /**
- * A graph whose cards can show a data field's text as a subtitle, the icon a field names before their kind, and its values as badges or labels, be sized by a
- * numeric field and colored by kind or a data field, and whose relationships can be limited to one kind and colored by
- * kind, all described in the host legend (see `factControls`). A modified card lists its changed data fields in the diff.
+ * A graph whose cards can show a subtitle, icon, badges, labels and numeric metrics, and be colored by kind or a data
+ * field. Relationships can be limited to one kind and colored by kind (see `factControls`). A modified card lists
+ * changes the facts don't already show.
  */
 export function FactGraph(
   props: GraphCanvasProps & {
@@ -22,19 +34,34 @@ export function FactGraph(
      * The subject icon for a kind the presentation knows (an architecture's `module` boundary), for a card or boundary
      * whose data names none through the **Icon** control.
      */
-    kindIcon?: ((entity: Entity) => SubjectIconName | undefined) | undefined
+    kindIcon?: ((entity: Entity) => CardIconName | undefined) | undefined
+    /**
+     * The subtitle the presentation gives a card (an Aspire resource's `when …` condition), for a card whose data
+     * names none through the **Subtitle** control. Pass a stable function.
+     */
+    kindSubtitle?: ((entity: Entity) => string | undefined) | undefined
+    /**
+     * The data fields a modified card lists before its other changes in the diff, so its line limit never hides them (an
+     * Aspire resource's `condition`, which its card then doesn't repeat as its subtitle).
+     */
+    leadingFields?: readonly string[] | undefined
   },
 ) {
-  const {document, extraControls, kindIcon, ...canvas} = props
+  const {document, extraControls, kindIcon, kindSubtitle, leadingFields, ...canvas} = props
   const {rendererName, declareControls, controls, colorMode} = canvas
   const model = document ?? canvas.model
   const fields = useMemo(() => factFields(model), [model])
+  const metrics = useMemo(() => metricFields(canvas.options.metrics), [canvas.options.metrics])
   const kinds = useMemo(() => drawnKinds(model, rendererName), [model, rendererName])
-  // Two cards linked by relationships of different kinds draw them in their kinds' colors from the start.
+  // Two cards linked by relationships of different kinds the canvas can't label draw them in their kinds' colors from the start.
   const parallel = useMemo(() => parallelKinds(model, kinds), [model, kinds])
   const declared = useMemo(
-    () => [...graphCanvasControls, ...(extraControls ?? []), ...factControls(fields, kinds, parallel)],
-    [extraControls, fields, kinds, parallel],
+    () => [
+      ...graphCanvasControls,
+      ...(extraControls ?? []),
+      ...factControls(metrics.length ? {...fields, numbers: []} : fields, kinds, parallel),
+    ],
+    [extraControls, fields, kinds, parallel, metrics],
   )
   useEffect(() => declareControls(declared), [declareControls, declared])
   const option = (id: string, fallback = 'none') => String(controls[id] ?? fallback)
@@ -43,7 +70,7 @@ export function FactGraph(
     colorBy = option('colorBy'),
     subtitle = option('subtitle'),
     icon = option('icon'),
-    sizeBy = option('sizeBy'),
+    sizeBy = metrics.length ? 'none' : option('sizeBy'),
     highlights = option('highlights'),
     tags = option('tags')
   const shown = kinds.length > 1 ? option('relationships', 'all') : 'all'
@@ -52,14 +79,28 @@ export function FactGraph(
   const {locale} = canvas
   const facts = useMemo(
     () =>
-      cardFacts(model, {badges, labels, highlights, tags, colorBy, subtitle, icon, sizeBy, kinds: colored ? drawn : [], colorMode, locale}),
-    [model, badges, labels, highlights, tags, colorBy, subtitle, icon, sizeBy, colored, drawn, colorMode, locale],
+      cardFacts(model, {
+        badges,
+        labels,
+        highlights,
+        tags,
+        colorBy,
+        subtitle,
+        icon,
+        sizeBy,
+        metrics,
+        kinds: colored ? drawn : [],
+        colorMode,
+        locale,
+      }),
+    [model, badges, labels, highlights, tags, colorBy, subtitle, icon, sizeBy, metrics, colored, drawn, colorMode, locale],
   )
   // Diff mode: a modified card's changed data fields, except those the card itself marks as changed.
   const changedFields = useMemo(() => {
     const pointers = [sizeBy, badges, labels, highlights, tags].map(pointerField).filter((field): field is string => field !== undefined)
-    return (row: EntityChange<Entity>) => cardChanges(row, pointers, locale)
-  }, [sizeBy, badges, labels, highlights, tags, locale])
+    if (model.schema === 'architecture/v0') pointers.push('implementationDigest')
+    return (row: EntityChange<Entity>) => cardChanges(row, [...pointers, ...shownMetrics(row, metrics)], locale, leadingFields)
+  }, [sizeBy, badges, labels, highlights, tags, metrics, locale, leadingFields, model.schema])
   // Only the chosen kind of relationship is drawn; a presentation that derives its model (architecture) limits it first.
   const graph = useMemo(() => withRelationships(canvas.model, shown), [canvas.model, shown])
   useLegend(props.reportLegend, facts.legend)
@@ -75,17 +116,26 @@ export function FactGraph(
       return value === undefined || value === null || value === '' ? kindIcon(entity) : named(entity)
     }
   }, [facts.icon, kindIcon, icon])
+  // The subtitle the **Subtitle** control's field gives, else the one the presentation gives.
+  const cardSubtitle = useMemo(() => {
+    const chosen = facts.subtitle
+    if (!kindSubtitle) return chosen
+    if (!chosen) return kindSubtitle
+    return (entity: Entity) => chosen(entity) ?? kindSubtitle(entity)
+  }, [facts.subtitle, kindSubtitle])
   // A synthetic card (a collapsed boundary's summary) carries the facts its presentation gives it in its `data`.
   return (
     <GraphCanvas
       changedFields={changedFields}
+      kindLabel={graphKindLabel}
       {...canvas}
       model={graph}
       badges={facts.badges}
       accent={facts.accent}
-      subtitle={facts.subtitle}
+      subtitle={cardSubtitle}
       icon={cardIcon}
       detail={facts.detail ?? canvas.detail}
+      metrics={facts.metrics ?? canvas.metrics}
       relationshipColor={facts.relationshipColor}
     />
   )

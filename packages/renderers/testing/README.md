@@ -19,9 +19,8 @@ npm install --save-dev @githubnext/projections-sdk @playwright/test
 ```
 
 The tests run the native `projections` CLI: put it on `PATH` (a dev dependency
-on the CLI package does that under `npx`) or set `PROJECTIONS_CLI`. Node and
-Playwright are needed for the tests only; the CLI and your renderer don't need
-them.
+on the CLI package does that under `npx`) or set `PROJECTIONS_CLI`. Only the
+tests need Node and Playwright.
 
 ## Check every scenario
 
@@ -47,7 +46,8 @@ Build the bundle before the tests. The checks:
   painted as in an unchanged comparison of that revision. Parts marked
   `data-projections-category="<key>"` paint a categorical colour: a palette
   ranked over both revisions is allowed, as long as each key keeps one colour
-  from Before to After.
+  from Before to After; on a striped row (`data-projections-stripe`) its neutral
+  surface reads as the stripe, and other fills still count.
 - `step-holds`: Around each reported step end, and 250 ms later, nothing moves,
   fades or repaints.
 - `highlight-scope`: After each step, only entities that step or an earlier one
@@ -114,9 +114,9 @@ Build the bundle before the tests. The checks:
   chip or tag), all the way round, and the band behind its status words share
   one change hue: never a tinted band on a neutral edge, or a stripe beside the
   edge for one.
-- `card-insets` and `extraction-status`: In one extraction (a comparison's After
-  alone), at full and phone width, each kit card's content is inset alike top
-  and bottom (within 2 px), and no status room (`data-change-footer`) shows.
+- `card-insets` and `extraction-status`: In one extraction and the diff, at full
+  and phone width, kit cards are inset alike top and bottom within 2 px (above
+  any status band), and one extraction shows no `data-change-footer`.
 - `header-counts`, `scope-hidden`: counts match the rows drawn.
 - `quiet-endpoints`: In animated mode, at both endpoints, with the default
   highlighting, no entity shows status text.
@@ -182,32 +182,31 @@ Build the bundle before the tests. The checks:
   stand on it in `color-surface-raised`.
 - `type-scale`: Text uses a font-size token (or 11 px, the floor; never
   smaller), the theme's text or monospace family, and a font-weight token.
-- `spacing`: Padding, margins and gaps are on the space scale (or a 1–2 px
-  hairline; auto margins and percentages are layout, not spacing); corner radii
-  are radius tokens, one less a 1–2 px border, or fully rounded; border widths
-  are border-width tokens.
-- `nested-accents`: Change and accent colors never nest: an element whose
-  background or border (an SVG shape's fill or outline) is a change hue or the
-  accent contains, or has drawn over it inside its shape, no other element
-  painted in one, text and lines included. An item's own status words, icon and
-  marks in its own hue are allowed. Checked in the diff and after the
-  animation's steps (or at progress 0.5), with the host's highlighting on.
-- `dashes-removed`: A dashed line or edge marks a removed item only: every SVG
-  stroke whose dashes are longer than 2 px, and every dashed border or outline,
-  is on or inside something marked removed (`data-change="removed"`, or a
-  `removed` class) or in the removed hue. Dotted lines (dashes of 2 px or less)
-  may mean anything else. Focus rings are exempt. Checked in the extraction, the
-  diff and the animation after each step.
+- `spacing`: Padding, margins and gaps between hard edges (borders, fills,
+  icons) are on the space scale or a 1–2 px hairline (auto and % are layout);
+  text has no hard edge, so spacing beside it may be any length. Radii and
+  border widths are tokens (a radius may be one less a border, or a pill).
+- `nested-accents`: Change hues never stack: a change or accent hue (in any
+  background, border, shadow, text, fill or line) sits on a neutral surface or
+  its own hue, the nearest painted background beneath it; an edge is never one.
+  Checked in the diff and after the animation's steps (or at progress 0.5), with
+  the host's highlighting on.
+- `dashes-removed`: A dashed line or edge marks a removed item only: an SVG
+  stroke with dashes over 2 px, or a dashed border or outline, is on or inside
+  something marked removed (`data-change="removed"`, or a `removed` class) or in
+  the removed hue; dots (2 px or less) may mean anything. Focus rings are
+  exempt. No stroke under a dashed SVG edge (a card's border) shows in its gaps.
+  Checked in the extraction, the diff and each step.
 - `frame-edges`: A box with rounded corners and an edge (a border, or an outline
   inside it) whose painted contents reach a corner draws its edge over them: as
   the kit's frame (`pk-frame`, or a `Group`, which draws its border again above
   its contents), or as an outline its contents sit under. Where a fill's curve
-  meets the edge's, whichever is painted last dilutes the other's antialiased
-  pixels, so an edge painted first is thinner around the curve than along its
-  sides. Its sides hold too: in a rounded frame its rows draw (a data table's),
-  every row across it draws the edge where the others do, and no bordered box
-  inside a frame runs its border against the frame's. Checked in the primary
-  view, in light and dark.
+  meets the edge's, the one painted last dilutes the other's antialiasing. Its
+  sides hold too: in a rounded frame its rows draw (a data table's), every row
+  draws the edge where the others do, no bordered box inside it runs its border
+  against the frame's, and its text keeps off its sides as drawn (a word cut
+  short, to its cut; a line past a scroll edge flush with the frame's, exempt).
+  Checked in the primary view, in light and dark.
 - `region-insets`: A change region (marked `data-change`, filled and edged all
   round, as the kit's `pk-region`) whose text runs to several lines keeps room
   from its edge: at least 2 px above and below its lines, and 4 px before them.
@@ -232,15 +231,15 @@ Build the bundle before the tests. The checks:
   pixel) and the SDK's even icons. Measured on painted HTML boxes centred within
   a pixel in their nearest painted ancestor up to 48 px across, with up to 16 px
   either side; a collapsed table rule counts half to each cell.
-- `text-breaks`: A line breaks only between words: after a space or one of
-  `, . _ / - :`, before a `(`, `[` or `<` that opens an argument list, index or
-  generic, or before a capital that starts a word inside a camelCase name
-  (`order|Service`). A word longer than its line is cut with an ellipsis
-  instead. Read on each pair of lines of a value an SVG drawing wraps itself
-  (marked `data-projections-wrap`, the SDK's `wrapAttribute`), and on HTML
-  identifiers as the browser wraps them (the kit's `BreakableText` puts a break
-  opportunity where a line may break). Checked in the extraction or diff at full
-  and phone width, and at both ends of a progress mode.
+- `text-breaks`: A line breaks only between words (after a space or one of
+  `, . _ / - :`, before an opening `(`, `[` or `<` or a camelCase capital); a
+  longer word, or a hash, is cut with an ellipsis. Read on SVG lines marked
+  `data-projections-wrap` and HTML identifiers, in the extraction or diff at
+  full and phone width, and at both ends of a progress mode.
+- `wrap-before-cut`: Text wraps between its words before it is cut: fails HTML
+  text cut on one line and SVG text cut on fewer than 3 lines (the kit's
+  `titleLines`) though it could break. Status bands, a card's kind line and a
+  `densityCut` with its title pass. Checked where `text-breaks` is.
 - `kind-lines`: A card's kind label (`data-projections-kind`) outranks its note
   (`data-projections-kind-note`): the note gives way first, and a kind still too
   long is cut at its end, never at its start. Checked where `text-breaks` is.
@@ -303,9 +302,10 @@ Build the bundle before the tests. The checks:
   the kit's `ValueChange`, `ValueText`, `SvgValueChange`, `ValueList`,
   `ChangePills`, `MatrixGrid` and graph cards add), nor a `<del>` or `<ins>`. A
   part drawn outside the item, such as a line on a card about a relationship
-  into it, names the items it shows with `changedValueOf(ids)`. Items the diff
-  doesn't draw, bare marks with no text of their own and aggregates such as a
-  fold are passed by.
+  into it, names the items it shows with `changedValueOf(ids)`. Items not drawn,
+  bare marks with no text and aggregates such as a fold are passed by.
+- `change-values`: In diff mode, no changed value is serialized JSON or a list
+  or object over 80 characters: write values with the kit's `formatValue`.
 
 ### Craft notes
 
@@ -474,7 +474,7 @@ test('cards never overlap while scrubbing', async ({page, inspector}) => {
   page after it has started 8 frames, so a spec that loads many scenarios in one
   page stays bounded in memory; page state from before is gone. `checkScenario`
   likewise runs WebKit's checks three at a time, each batch in a fresh stage
-  page.
+  page. Both retry once in a fresh page on `net::ERR_NO_BUFFER_SPACE` (Windows).
 - The handle: `frame` (the renderer document), `iframe`, `subject`,
   `seek(progress, options?)` (resolves after the renderer acknowledges that
   exact progress), `scrub(progresses, check)`, `select(id)`, `hover(id)`,

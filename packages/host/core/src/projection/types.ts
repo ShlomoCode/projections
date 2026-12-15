@@ -11,10 +11,11 @@ import type {
   RendererControl,
   RendererEnvironment,
   RendererFocus,
+  RendererOptions,
   RendererTheme,
   ScrollPosition,
 } from '@githubnext/projections-renderer-sdk/protocol'
-import type {SubjectPresence, ViewScope} from '@githubnext/projections-renderer-sdk/presentation'
+import type {NoChangesWords, SubjectPresence, ViewScope} from '@githubnext/projections-renderer-sdk/presentation'
 import type {PresentationSettings, Verification} from '@githubnext/projections-schemas'
 import type {RendererFrame} from '../frame.js'
 import type {ComparisonMode, Side} from '../modes.js'
@@ -235,6 +236,11 @@ export interface ProjectionController {
   subject: ViewSubject
   comparing: boolean
   projection: {id: string; title: string; renderer?: string}
+  /**
+   * What a comparison without changes says (`noChangesWords`), from the projection's title and the definition's noun
+   * (`presentation.noun`): the words the renderer's `NoChanges` pane and the CLI say too.
+   */
+  noChanges: NoChangesWords
   /** Every row (entities, relationships, changes) for table and text views. */
   rows: readonly Row[]
   /** Rows the scope, summary filter and `search` keep: in the Changes scope, those of its changes and their context. */
@@ -456,12 +462,14 @@ export interface ProjectionController {
 /** @internal Everything `ProjectionStage` needs from the controller. */
 export interface StageBinding {
   init: InitPayload
+  /** The init of side by side's and swipe's panes, which a kept before pane holds while diff shows. */
+  pairedInit: InitPayload
   environment: RendererEnvironment
   progressPayload: ProgressPayload
   endpoints: Record<Side, ProgressPayload>
   /** In diff mode, the one progress to send (highlighting off), else none. */
   diffProgress: ProgressPayload | undefined
-  options: Record<string, ControlValue>
+  options: RendererOptions
   action: {id: string; sequence: number} | undefined
   filter: FilterPayload
   anchors: Record<Side, Record<string, AnchorRect | null>>

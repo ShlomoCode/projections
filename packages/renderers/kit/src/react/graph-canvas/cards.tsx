@@ -13,11 +13,12 @@ import {
 import type {Entity} from '@githubnext/projections-schemas'
 import type {TransitionNode} from '../../graph-transition.js'
 import {entityKindLine, kindText, noteParts, type KindLineText} from '../../card-text.js'
-import type {DiffCardSpan, DiffCardText} from '../../diff-card/metrics.js'
+import type {DiffCardLine, DiffCardSpan, DiffCardText} from '../../diff-card/metrics.js'
+import {excerptAttribute} from '../../cut.js'
 import {crossfaded} from '@githubnext/projections-renderer-sdk/crossover'
 
-export function displayed(node: TransitionNode): Entity {
-  return crossfaded(node, node.local)!
+export function displayed(node: TransitionNode, mix = node.local): Entity {
+  return crossfaded(node, mix)!
 }
 
 /** Marks a card's kind label and the note after it for the renderer checks (see `kindAttribute`). */
@@ -25,6 +26,10 @@ const kindAttributes = {[kindAttribute]: ''} as const
 const kindNoteAttributes = {[kindNoteAttribute]: ''} as const
 /** A note that describes the view around the card rather than the card (see `KindLineText.context`). */
 const contextNoteAttributes = {...kindNoteAttributes, [contextAttribute]: ''} as const
+/** A kind line's note span's attributes: a note about the view around the card is a context note. */
+const kindNoteOf = (span: Pick<DiffCardSpan, 'context'>) => (span.context ? contextNoteAttributes : kindNoteAttributes)
+/** A changed value's attributes, naming the value it is part of where its line says which. */
+const changedValueFor = (line: Pick<DiffCardLine, 'of'>) => (line.of ? changedValueOf(line.of) : changedValue)
 
 /**
  * A card's kind line: the renderer's (a resource type, say) or the entity kind, as it fits, then its note, whose first
@@ -48,8 +53,8 @@ export function KindLine(props: {kind: KindLineText; text: string; note: string;
 }
 
 /** A boundary's heading prefix: `module: ` by default, or the renderer's kind line. */
-export function groupHeading(given: KindLineText | undefined, fallback: string, whole = false) {
-  const fromEntity = entityKindLine(fallback)
+export function groupHeading(given: KindLineText | undefined, fallback: string, whole = false, label?: string) {
+  const fromEntity = entityKindLine(fallback, label)
   if (!given && !fromEntity.identifier) return `${fromEntity.text}: `
   const kind = given ?? fromEntity
   return (
@@ -75,7 +80,7 @@ function spanFont(span: DiffCardSpan): object {
  * label mixing code and text run by run, each run in its own font. A line holding only a note that describes the view
  * around the card is marked as context whole, its paint with it.
  */
-export function DiffCardLines({card, top, left}: {card: DiffCardText; top: number; left: number}) {
+export function DiffCardLines({card, top, left, fieldOffset = 0}: {card: DiffCardText; top: number; left: number; fieldOffset?: number}) {
   const tones = {was: 'pk-svg-was', now: 'pk-svg-now', arrow: 'pk-svg-arrow', note: 'node-note'} as const
   return (
     <g className="node-text">
@@ -83,11 +88,12 @@ export function DiffCardLines({card, top, left}: {card: DiffCardText; top: numbe
         <text
           key={key}
           x={left + line.x}
-          y={top + line.y}
-          className={`${line.className} pk-diff-text`}
+          y={top + line.y + (line.className.startsWith('node-field-') ? fieldOffset : 0)}
+          className={line.className.startsWith('node-label') ? `${line.className} pk-diff-text` : line.className}
           {...(line.anchor ? {textAnchor: line.anchor} : {})}
           {...(line.identifier ? identifier : {})}
           {...(line.wrap ? {[wrapAttribute]: line.wrap} : {})}
+          {...(line.excerpt ? {[excerptAttribute]: ''} : {})}
           {...(line.spans.every(span => span.context) ? {[contextAttribute]: ''} : {})}
         >
           {keyed(line.spans, span => `${span.tone ?? ''}:${span.text}`).map(([at, span]) =>
@@ -96,12 +102,8 @@ export function DiffCardLines({card, top, left}: {card: DiffCardText; top: numbe
                 key={at}
                 className={tones[span.tone]}
                 {...spanFont(span)}
-                {...(span.tone === 'note' && line.className === 'node-kind'
-                  ? span.context
-                    ? contextNoteAttributes
-                    : kindNoteAttributes
-                  : {})}
-                {...(span.tone === 'was' || span.tone === 'now' ? (line.of ? changedValueOf(line.of) : changedValue) : {})}
+                {...(span.tone === 'note' && line.className === 'node-kind' ? kindNoteOf(span) : {})}
+                {...(span.tone === 'was' || span.tone === 'now' || span.changed ? changedValueFor(line) : {})}
               >
                 {span.text}
               </tspan>

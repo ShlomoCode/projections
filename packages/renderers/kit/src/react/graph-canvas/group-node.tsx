@@ -4,6 +4,7 @@ import {classifyChange, mixedChange} from '../../emphasis.js'
 import type {TransitionNode} from '../../graph-transition.js'
 import {SvgChangeStatus} from '../components.js'
 import {displayed, groupHeading} from './cards.js'
+import {plainBorderProps} from './card-change.js'
 import {CardIcon} from './card-icon.js'
 import {cardIconRoom, hasIcon} from '../../card-icons.js'
 import type {Drawing} from './drawing.js'
@@ -45,6 +46,7 @@ export function GroupNode({node, drawing, holdsChanges = false}: {node: Transiti
         height={node.height}
         rx="8"
         style={{fill: 'none', strokeDasharray: '1.5 3', strokeLinecap: 'round'}}
+        {...plainBorderProps(classifyChange(node), emphasis)}
       />
       {isDrawn(emphasis) && (
         <rect
@@ -60,13 +62,13 @@ export function GroupNode({node, drawing, holdsChanges = false}: {node: Transiti
       )}
       <CardIcon node={node} icon={props.icon} diff={diff} x={node.x - node.width / 2 + 16} baseline={node.y - node.height / 2 + 28} />
       <text
-        className="node-label pk-diff-text"
+        className="node-label"
         x={node.x - node.width / 2 + 16 + (hasIcon(node, props.icon) ? cardIconRoom : 0)}
         y={node.y - node.height / 2 + 28}
       >
-        {groupHeading(kindOf(entity), entity.kind, diff)}
+        {groupHeading(kindOf(entity), entity.kind, diff, props.kindLabel?.(entity.kind))}
         {keyed(cardLabelRuns(props)(entity), run => `${run.format}:${run.text}`).map(([key, run]) => (
-          <tspan key={key} {...(run.format === 'code' ? identifier : {})} {...labelRun(run.format)}>
+          <tspan key={key} className="pk-diff-text" {...(run.format === 'code' ? identifier : {})} {...labelRun(run.format)}>
             {run.text}
           </tspan>
         ))}

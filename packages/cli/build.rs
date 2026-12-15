@@ -115,14 +115,18 @@ fn helpers(destination: &Path) -> String {
     let required = env::var("PROJECTIONS_REQUIRE_HELPERS").as_deref() == Ok("1");
     let mut files = Vec::new();
     for (installed, source, description) in [
-        ("helpers/go", "../extractors/go-support/helper", "The Go helper source"),
+        (
+            "helpers/go",
+            "../extractors/sdk-go",
+            "The Go SDK module, the Go built-ins' programs",
+        ),
         ("helpers/python", "../extractors/django-schema/helper", "The Django helper"),
         (
             "helpers/python-public-api",
-            "../extractors/python-public-api/helper",
+            "../extractors/python-api/helper",
             "The Python public API helper",
         ),
-        ("helpers/spring", "../extractors/spring-di/helper", "The Spring helper source"),
+        ("helpers/spring", "../extractors/spring-beans/helper", "The Spring helper source"),
         (
             "helpers/dotnet",
             "../extractors/dotnet-support/helper/publish",

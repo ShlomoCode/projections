@@ -188,6 +188,7 @@ An explicit adapter overrides the conventions:
 | `factoryType`, `factoryMethod` | An explicit adapter (both or neither); otherwise the conventions apply. |
 | `context` | `efcore-schema`: the `DbContext` (full or simple type name) when the application has several. |
 | `environment` | Conventions: the host environment (`DOTNET_ENVIRONMENT`/`ASPNETCORE_ENVIRONMENT`); default the granted variable, else `Development`, as `dotnet ef` uses. `Development` hosts can read your user secrets. |
+| `appConfiguration` | `dotnet-di`: placeholder values (configuration key to string) for configuration the application requires just to build its host. Set as `DOTNET_<key>` and `ASPNETCORE_<key>` (`:` as `__`) unless already set: host configuration, read before `appsettings.json`, so the lowest-priority source. Host settings are refused. |
 | `configuration` | Build configuration; default `Release`. |
 | `framework` | One target framework of a multi-targeted project. |
 | `dotnet` | The `dotnet` executable path (not a shell command); default `dotnet` on PATH. |
@@ -242,6 +243,14 @@ which feeds, if any, may be contacted. Granting `NUGET_PACKAGES` through
 offline CI). Only when no home is granted does the restore fall back to a fresh,
 empty folder inside the materialization. `DOTNET_ROOT` likewise reaches the SDK
 only when granted.
+
+Because each extraction's CLI home is new, the SDK would run its first-run setup
+every time, and some of it outlives the extraction. Every `dotnet` an extraction
+runs turns those steps off, whatever the definition grants:
+`DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false` (no `.dotnet/tools` entry in the
+persistent user `PATH`), `DOTNET_GENERATE_ASPNET_CERTIFICATE=false` (no HTTPS
+development certificate in the user's certificate store) and
+`DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK=true` (no workload repair).
 
 NuGet restores take turns extracting a package into a shared folder through lock
 files in NuGet's scratch folder (`NUGET_SCRATCH`), which by default is under the
@@ -385,15 +394,26 @@ assemblies, including its dependency injection, from the installed framework.
   `<service>:registration:<implementation type>`, or
   `…:registration:factory:<method>` for a factory, with `#2`, `#3` for the same
   binding registered again, so a registration inserted in the middle changes no
-  other one's identity (identity version 2). Multiple registrations remain
-  separate, reflecting both enumerable resolution order and last-registration
-  selection. Changing a lifetime modifies, rather than replaces, the
-  registration. Factory method and target type identities are recorded without
-  guessing their returned type or dependencies. Instance values are not
-  serialized. Constructor dependencies become `dependsOn` relationships from an
-  implementation to the services it injects, identified by the parameter's name
-  and carrying `parameter`, `collection` and `optional` (not its position, so
-  inserting or reordering parameters changes no other dependency). They are
+  other one's identity. A factory is named by its source, never by a name the
+  compiler makes up: a named method by its type, name, type arguments and
+  parameters, and an anonymous function (a lambda, an anonymous method or a
+  local function) by the type and member whose body declares it, with the
+  member's type arguments
+  (`…:registration:factory:App:App.Setup::AddCore:lambda`, then `…:lambda#2` for
+  the member's next one for the same service). The compiler numbers its closure
+  classes and functions by their place (`<>c__DisplayClass18_0`,
+  `<AddCore>b__19_0`), so those names shift whenever the registering code is
+  recompiled, and an unchanged registration would read as removed and another
+  added (identity version 3). The registration's `factory` is the factory as C#
+  names it (`Setup.Create<Order>`, or `lambda in Setup.AddCore` and
+  `lambda in Setup.AddCore #2`), without guessing its returned type or
+  dependencies. Multiple registrations remain separate, reflecting both
+  enumerable resolution order and last-registration selection. Changing a
+  lifetime modifies, rather than replaces, the registration. Instance values are
+  not serialized. Constructor dependencies become `dependsOn` relationships from
+  an implementation to the services it injects, identified by the parameter's
+  name and carrying `parameter`, `collection` and `optional` (not its position,
+  so inserting or reordering parameters changes no other dependency). They are
   `derived`, not authoritative: the container's own selection rule is replayed,
   picking the greediest public constructor whose parameters are all registered
   or defaulted. `IEnumerable<T>` parameters resolve to `T`, closed generic
@@ -406,11 +426,13 @@ assemblies, including its dependency injection, from the installed framework.
   versions report every registration as unkeyed. Supported stable keys are
   primitives, enums, Guid, Type and `KeyedService.AnyKey`, and records and
   structs that keep their default equality whose fields are all stable keys
-  themselves, identified by those fields. A key compared by reference or by
-  custom equality has no stable identity: its registration is skipped and listed
-  in `metadata.unidentifiedKeyedRegistrations`. A service resolved manually
-  through `IServiceProvider` will not appear as a constructor dependency; an
-  offline pre-exported extraction can explicitly declare an
+  themselves, identified by those fields. That identity is part of the service's
+  ID; its `key` is the key as C# writes it (`"paypal"`, `PaymentKind.Card`,
+  `typeof(Gateway)`, `Route { Name = "orders" }`). A key compared by reference
+  or by custom equality has no stable identity: its registration is skipped and
+  listed in `metadata.unidentifiedKeyedRegistrations`. A service resolved
+  manually through `IServiceProvider` will not appear as a constructor
+  dependency; an offline pre-exported extraction can explicitly declare an
   implementation-to-service `resolves` relationship for a known runtime lookup.
   The dependency-injection renderer distinguishes that dashed runtime link from
   constructor injection. Compiler-generated factory method names can change when
@@ -477,7 +499,8 @@ schema changes. The host fixtures (`tests/fixtures/hosts`) cover
 context selection), `CreateWebHostBuilder` with a `Startup` class and an
 `IDesignTimeDbContextFactory<T>` that takes precedence, and minimal hosting
 behind a catch-all handler, with ASP.NET Core loaded from the installed shared
-framework; none of their hosts may start:
+framework, and a minimal host that requires configuration `appConfiguration`
+supplies below its own `appsettings.json`; none of their hosts may start:
 
 ```sh
 PROJECTIONS_NATIVE_DOTNET=1 \

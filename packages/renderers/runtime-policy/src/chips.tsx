@@ -1,18 +1,25 @@
 import {codeSpan} from '@githubnext/projections-schemas'
+import {formatValue} from '@githubnext/projections-renderer-kit'
 import {Chip as KitChip} from '@githubnext/projections-renderer-kit/react'
 import {proseOf, type Chip, type Item} from './model.js'
 import {chipPrefix} from './prose.js'
 import {regionOf, type Frame} from './frame.js'
 import {Prose} from './breaks.js'
 
+/** A policy's effect as the verb its chip reads. */
+const effectVerbs = new Map<unknown, string>([
+  ['enforce', 'enforces'],
+  ['observe', 'observes'],
+  ['unknown', 'unknown effect'],
+])
+
 /** How a covering policy acts on a workload, as prose: its strongest effect, and the containers a container selector picks. */
 function coverage(chip: Chip): string {
   const effect = chip.subject.entity.data?.effect
-  const verb =
-    effect === 'enforce' ? 'enforces' : effect === 'observe' ? 'observes' : effect === 'unknown' ? 'unknown effect' : 'declares no effect'
+  const verb = effectVerbs.get(effect) ?? 'declares no effect'
   const containers = chip.data?.containers
   if (!Array.isArray(containers) || !containers.length) return ` ${verb}`
-  return ` ${verb} on ${containers.map((name: unknown) => codeSpan(typeof name === 'string' ? name : JSON.stringify(name))).join(', ')}`
+  return ` ${verb} on ${containers.map((name: unknown) => codeSpan(formatValue(name))).join(', ')}`
 }
 
 /** A chip's subject, as prose: workloads in the extractor's words, binaries and policies as code. */
@@ -54,8 +61,11 @@ export function Chips({
         const selected = frame.props.selectedId === chip.subject.row.id
         // In the diff a chip arrives or leaves with its relationship; a side-by-side pane marks a subject that is itself added or removed.
         const own = chip.subject.row.status
-        const change =
-          frame.side === 'diff' ? chip.change : strength > 0 && (own === 'added' || own === 'removed') ? own : ('unchanged' as const)
+        const chipChange = () => {
+          if (frame.side === 'diff') return chip.change
+          return strength > 0 && (own === 'added' || own === 'removed') ? own : ('unchanged' as const)
+        }
+        const change = chipChange()
         // A chip of an added or removed row arrives or leaves with it: marked by its sign, not a second fill.
         const filled = frame.side === 'diff' && change !== 'unchanged' && change !== ownerRegion
         const prefix = chipPrefix(chip)

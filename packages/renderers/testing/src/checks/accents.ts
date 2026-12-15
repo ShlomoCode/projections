@@ -1,8 +1,9 @@
-// The check that change and accent colors never nest: only the innermost changed element is colored.
+// The check that change hues never stack: no change or accent color is drawn directly on a background of another.
 import type {ComparisonMode} from '@githubnext/projections-renderer-sdk/protocol'
 import type {AccentPaint, NestedAccent, StageSubject} from '../types.js'
 import type {CheckDriver} from './catalog.js'
 import {limit, progressModes, type Checks} from './support.js'
+import {accentViews, midProgress, progressQuoteScale} from '../constants.js'
 
 /** Where the check looks: the diff, and the animation after each step (or midway through a progress mode). */
 export async function presentations(
@@ -18,11 +19,11 @@ export async function presentations(
   if (modes.includes('animated')) {
     const {steps} = await driver.load(subject, {progress: 0, comparisonMode: 'animated'})
     const ends = steps.filter(end => end > 0 && end < 1)
-    const at = ends.length ? ends.filter((_, index) => index % Math.ceil(ends.length / 8) === 0) : [0.5]
+    const at = ends.length ? ends.filter((_, index) => index % Math.ceil(ends.length / accentViews) === 0) : [midProgress]
     // The first loads the animation (the diff may have been loaded since), the rest seek through it.
     at.forEach((progress, index) => {
       views.push({
-        where: `At progress ${Math.round(progress * 1000) / 1000}`,
+        where: `At progress ${Math.round(progress * progressQuoteScale) / progressQuoteScale}`,
         load: () =>
           index ? driver.seek(progress, {highlighting: 1}) : driver.load(subject, {progress, comparisonMode: 'animated', highlighting: 1}),
       })
@@ -31,8 +32,8 @@ export async function presentations(
     const progressMode = modes.find(mode => progressModes.includes(mode))
     if (progressMode) {
       views.push({
-        where: 'At progress 0.5',
-        load: () => driver.load(subject, {progress: 0.5, comparisonMode: progressMode, highlighting: 1}),
+        where: `At progress ${midProgress}`,
+        load: () => driver.load(subject, {progress: midProgress, comparisonMode: progressMode, highlighting: 1}),
       })
     }
   }
@@ -42,11 +43,10 @@ export async function presentations(
 const named = (paint: AccentPaint) => `${paint.element} (${paint.family} ${paint.property})`
 
 /**
- * Whether a nesting breaks the rule: a different hue inside a change color, or the same hue painted by another
- * entity. An item's own emphasis in its own hue (its status text, icon, or marks within its line) is one accent.
+ * Whether a paint breaks the rule: a hue drawn directly on a background of another. A hue on its own tint (a modified
+ * card's amber status on its light amber band, a pill's word on its fill) is one.
  */
-const nests = ({outer, inner}: NestedAccent) =>
-  inner.family !== outer.family || (inner.entity !== undefined && inner.entity !== outer.entity)
+const nests = ({outer, inner}: NestedAccent) => inner.family !== outer.family
 
 export const accentChecks: Pick<Checks, 'nested-accents'> = {
   async 'nested-accents'(driver, subject, {modes}) {
@@ -55,7 +55,7 @@ export const accentChecks: Pick<Checks, 'nested-accents'> = {
       await load()
       await driver.measure('settle')
       for (const {outer, inner} of (await driver.measure<NestedAccent[]>('accents')).filter(nests)) {
-        const line = `${where}: ${named(inner)} is drawn inside ${named(outer)}`
+        const line = `${where}: ${named(inner)} is drawn on ${named(outer)}`
         const key = `${where}|${line.replaceAll(/\[data-entity-id="[^"]*"\]/gu, '')}`
         const found = failures.get(key)
         if (found) found.count += 1

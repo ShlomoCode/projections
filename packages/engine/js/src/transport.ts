@@ -1,6 +1,7 @@
 // What every engine transport shares, on the main thread and in the engine Worker: its limits, its errors, the
 // default comparator it runs and the digest that names a module.
 import type {Diagnostic} from '@githubnext/projections-schemas'
+import {byteLimitsMib, bytesPerMebibyte, countLimits, hexRadix} from './constants/worker.js'
 
 /**
  * The engine's enforced ceilings, shared by every transport: counts per extraction, `extractionDepth` in JSON levels
@@ -10,19 +11,19 @@ import type {Diagnostic} from '@githubnext/projections-schemas'
  * not a latency or memory guarantee.
  */
 export const limits = Object.freeze({
-  entities: 250_000,
-  relationships: 500_000,
-  extractionDepth: 50,
-  extractionBytes: 128 * 1024 * 1024,
-  artifactBytes: 320 * 1024 * 1024,
-  requestBytes: 641 * 1024 * 1024,
-  responseBytes: 384 * 1024 * 1024,
-  comparatorInputBytes: 320 * 1024 * 1024,
+  entities: countLimits.entities,
+  relationships: countLimits.relationships,
+  extractionDepth: countLimits.extractionDepth,
+  extractionBytes: byteLimitsMib.extraction * bytesPerMebibyte,
+  artifactBytes: byteLimitsMib.artifact * bytesPerMebibyte,
+  requestBytes: byteLimitsMib.request * bytesPerMebibyte,
+  responseBytes: byteLimitsMib.response * bytesPerMebibyte,
+  comparatorInputBytes: byteLimitsMib.comparatorInput * bytesPerMebibyte,
 })
 
 /** `bytes` in whole mebibytes, for messages: `128 MiB`. */
 export function mib(bytes: number): string {
-  return `${bytes / (1024 * 1024)} MiB`
+  return `${bytes / bytesPerMebibyte} MiB`
 }
 
 /**
@@ -68,13 +69,17 @@ export interface DefaultComparator {
 export async function sha256(bytes: BufferSource): Promise<string> {
   const subtle = (globalThis.crypto as Partial<Crypto> | undefined)?.subtle
   const digest = subtle ? new Uint8Array(await subtle.digest('SHA-256', bytes)) : sha256Bytes(bytesOf(bytes))
-  return `sha256:${[...digest].map(byte => byte.toString(16).padStart(2, '0')).join('')}`
+  return `sha256:${[...digest].map(byte => byte.toString(hexRadix).padStart(2, '0')).join('')}`
 }
 
 function bytesOf(data: BufferSource) {
   return data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
 }
 
+// The SHA-256 fallback below is FIPS 180-4 written out: its round constants (§4.2.2), initial hash value (§5.3.3),
+// rotation and shift amounts (§4.1.2), and block, schedule and padding sizes (§5.1.1, §6.2.2). Its numbers are the
+// standard's, read side by side with it, so they stay literal rather than each being named.
+/* eslint-disable constants/no-bare-numbers -- FIPS 180-4's SHA-256 constants, kept as the standard writes them. */
 const roundConstants = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
   0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
@@ -83,6 +88,24 @@ const roundConstants = new Uint32Array([
   0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
   0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ])
+
+/** A word the algorithm wrote before reading it: one that isn't there is a bug in it, not in the input. */
+function word(value: number | undefined): number {
+  if (value === undefined) throw new RangeError('SHA-256 read a word it never wrote')
+  return value
+}
+
+/** The hash state's eight words, a to h. */
+const state = (hash: Uint32Array): [number, number, number, number, number, number, number, number] => [
+  word(hash[0]),
+  word(hash[1]),
+  word(hash[2]),
+  word(hash[3]),
+  word(hash[4]),
+  word(hash[5]),
+  word(hash[6]),
+  word(hash[7]),
+]
 
 const rotate = (value: number, bits: number) => (value >>> bits) | (value << (32 - bits))
 
@@ -101,23 +124,23 @@ export function sha256Bytes(bytes: Uint8Array): Uint8Array {
   for (let block = 0; block < length; block += 64) {
     for (let t = 0; t < 16; t++) w[t] = view.getUint32(block + t * 4)
     for (let t = 16; t < 64; t++) {
-      const a = w[t - 15]!
-      const b = w[t - 2]!
-      w[t] = (w[t - 16]! + (rotate(a, 7) ^ rotate(a, 18) ^ (a >>> 3)) + w[t - 7]! + (rotate(b, 17) ^ rotate(b, 19) ^ (b >>> 10))) | 0
+      const a = word(w[t - 15])
+      const b = word(w[t - 2])
+      w[t] =
+        (word(w[t - 16]) + (rotate(a, 7) ^ rotate(a, 18) ^ (a >>> 3)) + word(w[t - 7]) + (rotate(b, 17) ^ rotate(b, 19) ^ (b >>> 10))) | 0
     }
-    const v = Array.from(hash)
+    // The working variables a to h, each round shifting them along and mixing in T1 and T2.
+    let [a, b, c, d, e, f, g, h] = state(hash)
     for (let t = 0; t < 64; t++) {
-      const [a, b, c, , e, f, g, h] = v as [number, number, number, number, number, number, number, number]
-      const t1 = (h + (rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)) + ((e & f) ^ (~e & g)) + roundConstants[t]! + w[t]!) | 0
+      const t1 = (h + (rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)) + ((e & f) ^ (~e & g)) + word(roundConstants[t]) + word(w[t])) | 0
       const t2 = ((rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0
-      v.pop()
-      v.unshift((t1 + t2) | 0)
-      v[4] = (v[4]! + t1) | 0
+      ;[a, b, c, d, e, f, g, h] = [(t1 + t2) | 0, a, b, c, (d + t1) | 0, e, f, g]
     }
-    for (let index = 0; index < 8; index++) hash[index] = (hash[index]! + v[index]!) | 0
+    for (const [index, value] of [a, b, c, d, e, f, g, h].entries()) hash[index] = (word(hash[index]) + value) | 0
   }
   const digest = new Uint8Array(32)
   const out = new DataView(digest.buffer)
-  for (let index = 0; index < 8; index++) out.setUint32(index * 4, hash[index]!)
+  for (const [index, value] of hash.entries()) out.setUint32(index * 4, value)
   return digest
 }
+/* eslint-enable constants/no-bare-numbers */

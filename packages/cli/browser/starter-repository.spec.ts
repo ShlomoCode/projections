@@ -1,13 +1,15 @@
 import {expect, test} from '@playwright/test'
 import {execFileSync, spawn} from 'node:child_process'
-import {mkdtempSync, rmSync} from 'node:fs'
+import {mkdtempSync, readdirSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline'
 import {startHarness} from '../../host/inspector/browser/harness.js'
 import {repository} from './starter.js'
+import {cliPath, isRecord, stop} from './support.js'
+import {controlHeaders} from './viewer-control.js'
 
-const cli = process.env.PROJECTIONS_CLI!
+const cli = cliPath()
 const git = (...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=Starter', '-c', 'user.email=starter@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
     cwd: repository,
@@ -71,8 +73,9 @@ test('the viewer opens on a renderer package scenario', async ({page}) => {
       createInterface({input: viewer.stdout}).once('line', resolve)
     })
     const shown = async () => {
-      const response = await fetch(new URL('control/state', url))
-      return ((await response.json()) as {page?: {summary?: {scenario?: string; source?: string}}}).page?.summary
+      const response = await fetch(new URL('control/state', url), {headers: controlHeaders(cache)})
+      const state: unknown = await response.json()
+      return isRecord(state) && isRecord(state.page) ? state.page.summary : undefined
     }
     await page.goto(url)
     await expect.poll(shown, {timeout: 30_000}).toMatchObject({scenario: 'split', source: 'artifact'})
@@ -81,12 +84,23 @@ test('the viewer opens on a renderer package scenario', async ({page}) => {
 
     // The agent shows the other scenario.
     const show = (body: unknown) =>
-      fetch(new URL('control/show', url), {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)})
+      fetch(new URL('control/show', url), {
+        method: 'POST',
+        headers: {...controlHeaders(cache), 'content-type': 'application/json'},
+        body: JSON.stringify(body),
+      })
     expect((await show({projection: 'service-map', scenario: 'single'})).status).toBe(200)
     await expect.poll(shown, {timeout: 15_000}).toMatchObject({scenario: 'single', source: 'artifact'})
     await expect(page.locator('.ph[data-mode="extraction"]')).toBeVisible()
+
+    // Stopped, it removes its record from the cache as it shuts down: the cache is removed only once it has exited
+    // (`stop`). Not on Windows, where `kill` terminates it without its shutdown.
+    await stop(viewer)
+    if (process.platform !== 'win32') {
+      expect(readdirSync(join(cache, 'views')).filter(name => name.endsWith('.json') && !name.endsWith('.address.json'))).toEqual([])
+    }
   } finally {
-    viewer.kill()
-    rmSync(cache, {recursive: true, force: true})
+    await stop(viewer)
+    rmSync(cache, {recursive: true, force: true, maxRetries: 10, retryDelay: 200})
   }
 })

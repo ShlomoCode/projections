@@ -11,6 +11,12 @@ Discovery precedence:
    precedence over runtime conditions), or `types`/`typings` when `exports` is
    absent.
 
+A subpath a wildcard matches belongs to the key Node resolves it through (an
+exact key, else the pattern with the longest text before its `*`, then the
+longest), so `"./types/internal/*": null` beside `"./types/*"` excludes the
+internal modules. `inputs.entrypoints` takes `null` for a subpath with the same
+meaning.
+
 Format conditions (`import`, `require`, `module`, `module-sync`, `default`) and
 type conditions (`types`, `types@<range>`) never label an entry; their sources
 are combined under the subpath. Any other condition (`react-server`, `node`,
@@ -89,10 +95,14 @@ matched text, which may span directories as in Node's subpath patterns, into the
 public subpath. Tests (`*.test.*`, `*.spec.*`), files in tests or tooling
 directories under the pattern (`__tests__`, `fixtures`, `scripts` and the like)
 and declaration files a pattern of sources (`*.ts`) catches aren't the package's
-API, so they are left out. A wildcard reaches a declaration through every module
-that re-exports it, but reports it once: under a subpath of its own when one
-exports it, else under the wildcard subpath of the module declaring it, else
-under the first that re-exports it. `inputs.entrypoints` takes a pattern too
+API, so they are left out. A pattern of modules reaches a declaration file
+through the module it declares, as TypeScript resolves it: `./types/*` to
+`./types/*` exposes `types/payload.d.ts` as `./types/payload.js`, and `./*` to
+`./lib/*.js` exposes `lib/one.d.ts` as `./one`, in place of `lib/one.js`. A
+wildcard reaches a declaration through every module that re-exports it, but
+reports it once: under a subpath of its own when one exports it, else under the
+wildcard subpath of the module declaring it, else under the first that
+re-exports it. `inputs.entrypoints` takes a pattern too
 (`{"./*": "packages/client/src/*.ts"}`), expanded the same way, so a package
 exposing every module is one entry rather than one per file, beside any fixed
 subpaths. A revision where such a pattern matches no files records it as a
@@ -201,10 +211,111 @@ checker's text and its union constituents (each literal with the primitive it
 widens to). Only `contract.native.nominalBrand` and `staticNominalBrand` are
 TypeScript's own: a class with private (static) members, which TypeScript
 compares nominally. The extraction declares `metadata.ecosystem: "typescript"`.
-The [`api-compatibility` comparator](../../comparators/api-compatibility)
-classifies changes from them; see
+The built-in
+[`api-compatibility` comparator](../../comparators/api-compatibility), which
+explore proposes it with, classifies changes from them; see
 [API compatibility](../../../docs/models/api-compatibility.md#typescript-assignability-over-the-checkers-types).
 
 The shared TypeScript input contract and runtime requirements (Node.js and the
 repository's own `typescript`) are described in
 [TypeScript support](../typescript-support/README.md).
+
+## Extending
+
+typescript-public-api is built from its public, typed library,
+`@githubnext/projections-sdk/extractors/typescript-public-api`, which composes
+named passes with the SDK's
+[pass primitives](../../sdk/README.md#composing-extractor-libraries). The
+built-in is `defaults()` run over `analyze()`: its entry,
+[`src/typescript.ts`](src/typescript.ts), which the TypeScript helper runs,
+imports only that library. A team composes its own conventions about its API on
+top in a custom extractor, without forking or patching the built-in.
+
+- **Facts.** `analyze(context)` loads the project's programs with its own
+  compiler, as described above (`analysis.project`, with its packages, programs
+  and errors). The passes share an `Api` (`flow.analysis`): the entry points
+  (`api.entries`), each name they export (`api.exports`, with its entry, ID,
+  resolved symbol and declaration), and the entities drawn from them
+  (`api.declarations()`, `api.members()`).
+- **Passes.** `defaults(options)` is `entries` (`PASS_ENTRIES`, the entry
+  points), then `exports` (`PASS_EXPORTS`, what they export, without reading a
+  declaration yet), then `declarations` (`PASS_DECLARATIONS`, each export's
+  signature and contract facts), then `members` (`PASS_MEMBERS`, each class's
+  and interface's public members). Put a pass of your own before or after one of
+  them, or replace or remove one, with `before`, `after`, `replace` and
+  `without`.
+- **Changing the API.** A pass after `exports` can filter `api.exports`: an
+  export left out there is never read, so an unresolved type or an error in its
+  file no longer fails the extraction (an error outside the API's declarations
+  is a warning, as for the built-in). After `declarations` or `members`, a pass
+  annotates an entity's `data` or leaves one out with `api.remove(id)` (an
+  export with its members).
+- **Utilities.** `tagsOf(symbol)` and `hasTag(symbol, 'internal')` read JSDoc
+  tags; `generatedSource(file)` tells whether a file says it is generated
+  (`@generated`, `DO NOT EDIT`, `auto-generated`); `reexported(item)` tells
+  whether an entry point re-exports an export from another module, and
+  `declaredIn(api, node)` gives the file declaring it. `declare`, `drawMembers`
+  and `exportsOf` are the built-in's own steps.
+- **Identity.** The built-in's entities are in the `ts-api` namespace: an
+  export's ID is `exportId(package, subpath, name)`, a member's is below it, and
+  each `contains` relationship goes from an export to a member. Draw your own
+  items in a namespace of your own with `flow.graph.draw`; the library rejects
+  the built-in's.
+
+Here a team's conventions hide what isn't its API and mark what is unstable:
+generated clients, `@internal` exports and members, and a subpath's repeat of
+what the package's barrel exports; a `@beta` export says so in its data.
+
+```ts
+import {
+  defaults,
+  generatedSource,
+  hasTag,
+  main,
+  PASS_EXPORTS,
+  PASS_MEMBERS,
+  type ApiPass,
+  type Export,
+} from '@githubnext/projections-sdk/extractors/typescript-public-api'
+
+const published: ApiPass = {
+  name: 'published',
+  run(flow) {
+    const key = (item: Export) => `${item.entry.pkg.name}\0${item.declaration?.getSourceFile().fileName}\0${item.declaration?.pos}`
+    const barrel = new Set(flow.analysis.exports.filter(item => item.entry.subpath === '.').map(key))
+    flow.analysis.exports = flow.analysis.exports.filter(
+      item =>
+        !hasTag(item.symbol, 'internal') &&
+        !(item.declaration && generatedSource(item.declaration.getSourceFile())) &&
+        (item.entry.subpath === '.' || !barrel.has(key(item))),
+    )
+  },
+}
+
+const releases: ApiPass = {
+  name: 'releases',
+  run(flow) {
+    for (const member of flow.analysis.members()) if (hasTag(member.symbol, 'internal')) flow.analysis.remove(member.entity.id)
+    for (const {exported, entity} of flow.analysis.declarations()) {
+      if (hasTag(exported.symbol, 'beta')) entity.data = {...entity.data, release: 'beta'}
+    }
+  },
+}
+
+await main(options => defaults(options).after(PASS_EXPORTS, published).after(PASS_MEMBERS, releases))
+```
+
+Declare the script and its sources as a custom extractor run with `node`, with
+the SDK installed: like the built-in, it reads the project with the repository's
+own `typescript` and takes the same inputs. `main` returns an empty, absent
+extraction when none of the declared tsconfigs and entry points is in the
+examined revision. Unlike the built-in, it neither leaves out the ones a
+revision lacks of several nor reads a group that runs out of memory one package
+at a time.
+
+Every item the extension keeps is the built-in's, under the same ID, so
+`api-compatibility` and the `api` renderer read it as they read the built-in's.
+[`conventions.ts`](../../sdk/test/typescript-public-api/conventions.ts) is the
+same set of conventions as separate passes, and
+[`typescript-public-api.test.ts`](../../sdk/test/typescript-public-api.test.ts)
+checks that they hide only what they mean to, on a sample package.

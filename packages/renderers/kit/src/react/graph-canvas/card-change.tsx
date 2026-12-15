@@ -4,9 +4,19 @@ import {SvgChangeStatus} from '../components.js'
 import type {ChangeClassification, StatusPart} from '../../emphasis.js'
 import {cardFooterHeight} from '../../layout.js'
 import {surfaceMark} from '../../surfaces.js'
-import {cardCornerRadius} from '../../constants.js'
+import {bandMetrics, cardCornerRadius} from '../../constants.js'
 import {isDrawn} from '../../policy/emphasis.js'
 export {cardCornerRadius} from '../../constants.js'
+
+/**
+ * The attributes of a card's plain border (its surface's stroke) under its change marks: a removed card's edge is
+ * dashed, and its gaps show the card's surface, so the plain border fades out as the dashed edge fades in rather than
+ * showing between its dashes. Other changes draw a solid edge over it, and keep it. An attribute, not a style, so a
+ * card that stops fading leaves no trace in its markup.
+ */
+export function plainBorderProps(classification: ChangeClassification | undefined, emphasis: number): {strokeOpacity?: number} {
+  return classification === 'removed' && isDrawn(emphasis) ? {strokeOpacity: 1 - Math.min(1, emphasis)} : {}
+}
 
 /**
  * A changed card's marks, as every kit card draws them: the card filled with its change's soft hue under a strong
@@ -14,7 +24,7 @@ export {cardCornerRadius} from '../../constants.js'
  * the card's border), and a footer band `footer` tall across its bottom, ruled off from the body, holding the status
  * words centred (see `SvgChangeStatus`), each marked as its band for the renderer checks (`surfaceMark`). The band is clipped to the card's shape (`node-card-shape`, rounded as the
  * card's surface is), so its corners follow the card's, and the edge is drawn again over it, so the band never covers
- * the border or pokes outside its corners. Draw it over the card's surface and under its text;
+ * the border or pokes outside its corners. Draw it over the card's surface (its stroke given `plainBorderProps`) and under its text;
  * everything fades with `emphasis`, and nothing is drawn at zero. `fill: false` leaves the body's fill to the
  * caller, for a card whose parts tint their own slices of it.
  *
@@ -46,15 +56,18 @@ export function CardChangeMarks({
   height: number
   /** How far the change edge is inset, so its outer edge is the plain border's (see `emphasisInset`). */
   inset: number
-  footer?: number
+  footer?: number | undefined
   fill?: boolean
 }) {
-  if (!isDrawn(emphasis)) return null
+  if (!isDrawn(emphasis) || footer === 0) return null
   // Named by its geometry, not by render order (`useId`), so a frame's markup is the same however it was reached. Cards
   // of one size share it: a clip path is in the user space of what uses it, so theirs are the same shape.
   const shape = `pk-card-shape-${[x, y, width, height].map(value => String(Math.round(value * 100) / 100).replaceAll(/[^0-9-]/gu, '_')).join('-')}`
   const bottom = y + height
+  const available = width - 2 * cardTextMetrics.footerInset
+  const room = parts?.some(part => part.explainsChange) ? Math.min(available, bandMetrics.width - 2 * cardTextMetrics.inset) : available
   const rule = bottom - footer
+  const reveal = footer < cardFooterHeight ? `${shape}-footer-${footer}` : undefined
   const edge = {x: x + inset, y: y + inset, width: width - 2 * inset, height: height - 2 * inset, rx: Math.max(0, cardCornerRadius - inset)}
   return (
     <>
@@ -88,17 +101,14 @@ export function CardChangeMarks({
         opacity={emphasis}
         style={{fill: 'none'}}
       />
-      <g className="node-status" {...surfaceMark('band')}>
+      {reveal && (
+        <clipPath id={reveal}>
+          <rect x={x} y={rule} width={width} height={footer} />
+        </clipPath>
+      )}
+      <g className="node-status" {...surfaceMark('band')} clipPath={reveal ? `url(#${reveal})` : undefined}>
         {/* Centred in its band, at every size the card is drawn, and cut short only when wider than it. */}
-        <SvgChangeStatus
-          change={change}
-          emphasis={emphasis}
-          parts={parts}
-          x={x + width / 2}
-          y={bottom - 5.5}
-          anchor="middle"
-          room={width - 2 * cardTextMetrics.footerInset}
-        />
+        <SvgChangeStatus change={change} emphasis={emphasis} parts={parts} x={x + width / 2} y={bottom - 5.5} anchor="middle" room={room} />
       </g>
     </>
   )

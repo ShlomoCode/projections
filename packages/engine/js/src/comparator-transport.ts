@@ -1,4 +1,5 @@
 import {EngineTransportError, limits, mib, sha256, type DefaultComparator} from './transport.js'
+import {packedHalfBits, packedLowMask, packedResultBits} from './constants/worker.js'
 
 /** The default comparator module: bytes or a URL, never a precompiled module, so its digest is known. */
 export type ComparatorModuleOptions = {module: BufferSource; url?: never} | {url?: URL | string; module?: never}
@@ -7,6 +8,15 @@ interface ComparatorExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory
   projections_alloc: (length: number) => number
   projections_compare: (pointer: number, length: number) => bigint
+}
+
+/** Whether an instance exports the comparator module ABI: its memory and the two functions. */
+function isComparatorExports(exports: WebAssembly.Exports): exports is ComparatorExports {
+  return (
+    exports.memory instanceof WebAssembly.Memory &&
+    typeof exports.projections_alloc === 'function' &&
+    typeof exports.projections_compare === 'function'
+  )
 }
 
 export async function loadComparatorBytes(options: ComparatorModuleOptions = {}): Promise<ArrayBuffer> {
@@ -40,20 +50,14 @@ export async function createComparatorTransport(options: ComparatorModuleOptions
       }
       try {
         const instance = await WebAssembly.instantiate(module, {})
-        const exports = instance.exports as ComparatorExports
-        if (
-          !(exports.memory instanceof WebAssembly.Memory) ||
-          typeof exports.projections_alloc !== 'function' ||
-          typeof exports.projections_compare !== 'function'
-        ) {
-          throw new EngineTransportError('Wasm module does not implement the comparator module ABI')
-        }
+        const exports = instance.exports
+        if (!isComparatorExports(exports)) throw new EngineTransportError('Wasm module does not implement the comparator module ABI')
         const pointer = exports.projections_alloc(input.length) >>> 0
         if (!pointer) throw new EngineTransportError('Comparator input allocation failed')
         new Uint8Array(exports.memory.buffer, pointer, input.length).set(input)
-        const packed = BigInt.asUintN(64, exports.projections_compare(pointer, input.length))
-        const outputPointer = Number(packed >> 32n)
-        const outputLength = Number(packed & 0xffff_ffffn)
+        const packed = BigInt.asUintN(packedResultBits, exports.projections_compare(pointer, input.length))
+        const outputPointer = Number(packed >> packedHalfBits)
+        const outputLength = Number(packed & packedLowMask)
         if (!outputPointer || outputLength > limits.responseBytes || outputPointer + outputLength > exports.memory.buffer.byteLength) {
           throw new EngineTransportError('Comparator output violated its byte limit')
         }

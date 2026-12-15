@@ -14,6 +14,8 @@ import {
   fieldPointer,
   cardChanges,
   fieldWords,
+  metricFields,
+  shownMetrics,
   parallelKinds,
   pointerField,
   unknownIconFacts,
@@ -153,6 +155,40 @@ test('a numeric field sizes cards and a text field is their subtitle', () => {
   assert.deepEqual(facts.legend, {title: 'Cards', items: [{label: 'Number on each card: code'}]})
 })
 
+test('header metrics replace size by, keeping zero and precision and leaving nonnumeric changes to the diff', () => {
+  const row = {
+    before: entity('api', 'service', {lines: 1.8e12, 'test/count': 0, jobs: 'unknown'}),
+    after: entity('api', 'service', {lines: 1.83e12, jobs: 'pending'}),
+  }
+  const metrics = metricFields([
+    {field: '/data/lines', unit: 'lines', icon: 'unknown-icon'},
+    {field: '/data/test~1count', unit: 'tests', icon: 'flask-conical'},
+    {field: '/data/jobs', unit: 'jobs'},
+    {field: 'invalid', unit: 'ignored'},
+    null,
+  ])
+  const facts = cardFacts(
+    {...model, entities: [row]},
+    {
+      badges: 'none',
+      colorBy: 'none',
+      kinds: [],
+      colorMode: 'light',
+      locale: 'en',
+      sizeBy: '/data/lines',
+      metrics,
+    },
+  )
+  assert.equal(facts.detail, undefined)
+  assert.equal(facts.legend, undefined)
+  assert.deepEqual(facts.metrics(row.before), [
+    {path: '/data/lines', unit: 'lines', value: '1.8T'},
+    {path: '/data/test~1count', unit: 'tests', value: '0', icon: 'flask-conical'},
+  ])
+  assert.deepEqual(facts.metrics(row.after), [{path: '/data/lines', unit: 'lines', value: '1.83T'}])
+  assert.deepEqual(shownMetrics(row, metrics), ['lines', 'test/count'])
+})
+
 test('labels are worded badges, before the code badges', () => {
   const facts = cardFacts(one, {badges: '/data/runs', labels: '/data/traits', colorBy: 'none', kinds: [], colorMode: 'light'})
   assert.deepEqual(facts.badges(sized.entities[0]), [{text: 'property tests', prose: true}, 'cli'])
@@ -209,6 +245,17 @@ test('relationships of different kinds between two cards start in their colors, 
   // Different kinds between different cards, or opposite ways, are told apart by their ends.
   const apart = await modelOf([link('api', 'queue', 'calls'), link('queue', 'api', 'publishes'), link('api', 'db', 'publishes')])
   assert.equal(colorsDefault(apart, drawnKinds(apart, 'graph')), false)
+  // Kinds a declared vocabulary names are drawn as one labelled arrow instead, which tells them apart.
+  const declared = {
+    ...parallel,
+    before: {...parallel.before, vocabularies: ['aspire/v0']},
+    after: {...parallel.after, vocabularies: ['aspire/v0']},
+  }
+  assert.equal(parallelKinds(declared, ['calls', 'publishes']), true, 'calls and publishes have no declared label')
+  const aspire = await modelOf([link('api', 'queue', 'references'), link('api', 'queue', 'waits-for')])
+  const named = {...aspire, before: {...aspire.before, vocabularies: ['aspire/v0']}, after: {...aspire.after, vocabularies: ['aspire/v0']}}
+  assert.equal(parallelKinds(aspire, ['references', 'waits-for']), true)
+  assert.equal(parallelKinds(named, ['references', 'waits-for']), false)
 })
 
 test('highlights come first and tags last, each in its own tone', () => {
@@ -262,12 +309,12 @@ test("a modified card names the data changes it doesn't mark itself in plain wor
   )
   const listed = comparisonModel(listBefore, listAfter, await engine.compare(listBefore, listAfter)).entities[0]
   assert.deepEqual(cardChanges(listed, [], 'en'), [
-    {key: 'args', before: '["a","b"]', after: '["c","d","e"]', prose: true, members: {added: ['c', 'd', 'e'], removed: ['a', 'b']}},
+    {key: 'args', before: '["a", "b"]', after: '["c", "d", "e"]', prose: true, members: {added: ['c', 'd', 'e'], removed: ['a', 'b']}},
     {key: 'payload[1].type', before: 'string', after: 'number'},
     {
       key: 'suggests',
-      before: JSON.stringify(suggests),
-      after: JSON.stringify(suggests.toSpliced(1, 0, 'illuminate/image')),
+      before: '["illuminate/http", "league/flysystem", "symfony/mime"]',
+      after: '["illuminate/http", "illuminate/image", "league/flysystem", "symfony/mime"]',
       prose: true,
       members: {added: ['illuminate/image'], removed: []},
     },
@@ -277,6 +324,17 @@ test("a modified card names the data changes it doesn't mark itself in plain wor
   const typedAfter = extraction([unit({payload: [1]})], [])
   const typed = comparisonModel(typedBefore, typedAfter, await engine.compare(typedBefore, typedAfter)).entities[0]
   assert.deepEqual(cardChanges(typed, [], 'en'), [{key: 'payload', before: '["1"]', after: '[1]', prose: true}])
+  // A leading field comes first, however many changes come before it otherwise.
+  const resource = (n, condition) => extraction([unit({build: n, calls: n, command: n, condition})], [])
+  const conditioned = comparisonModel(
+    resource(1, 'A && B'),
+    resource(2, 'B'),
+    await engine.compare(resource(1, 'A && B'), resource(2, 'B')),
+  )
+  assert.deepEqual(
+    cardChanges(conditioned.entities[0], [], 'en', ['condition']).map(line => line.key),
+    ['condition', 'build', 'calls', 'command'],
+  )
   assert.equal(fieldWords('provedFunctions'), 'proved functions')
   assert.equal(fieldWords('max_retry-count'), 'max retry count')
   assert.equal(fieldWords('HTTPStatus'), 'http status')
@@ -305,6 +363,32 @@ test('a changed large number reads as precisely as it takes to differ, never `1.
   const facts = cardFacts(sizedModel, {badges: 'none', colorBy: 'none', sizeBy: '/data/bytes', kinds: [], colorMode: 'light', locale: 'en'})
   assert.deepEqual([facts.detail(sizedBefore.entities[0]), facts.detail(sizedAfter.entities[0])], ['1.8T', '1.83T'])
   assert.deepEqual([facts.detail(sizedBefore.entities[1]), facts.detail(sizedAfter.entities[1])], ['1.8T', '1.8T'])
+  // A card the canvas draws for items that changed alike, under an ID of its own, writes their values as they do.
+  const group = side => ({...side.entities[0], id: 'pk-same:u'})
+  assert.deepEqual([facts.detail(group(sizedBefore)), facts.detail(group(sizedAfter))], ['1.8T', '1.83T'])
+  // However other items changed from or to those values.
+  const others = [
+    {id: 'v', before: 1.8e12, after: 5e12},
+    {id: 'w', before: 1.83e12, after: 6e12},
+  ]
+  const sizedAll = values =>
+    extraction(
+      ['u', ...others.map(changed => changed.id)].map(id => entity(id, 'service', {bytes: values[id]})),
+      [],
+    )
+  const widerBefore = sizedAll({u: 1.8e12, v: 1.8e12, w: 1.83e12})
+  const widerAfter = sizedAll({u: 1.83e12, v: 5e12, w: 6e12})
+  const wider = cardFacts(comparisonModel(widerBefore, widerAfter, await engine.compare(widerBefore, widerAfter)), {
+    badges: 'none',
+    colorBy: 'none',
+    sizeBy: '/data/bytes',
+    kinds: [],
+    colorMode: 'light',
+    locale: 'en',
+  })
+  const card = side => ({...side.entities[0], id: 'pk-same:u'})
+  const [was, now] = [wider.detail(card(widerBefore)), wider.detail(card(widerAfter))]
+  assert.notEqual(was, now)
 })
 
 test("a field naming icons picks each card's icon; an unknown name draws none and the summary warns of it", async () => {

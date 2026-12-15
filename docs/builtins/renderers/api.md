@@ -2,9 +2,9 @@
 
 This renderer lists a library's exported declarations one per row, with each
 name beside its signature. Across a pull request, it shows which declarations
-were added, removed, or altered and exactly how each signature changed. Pair it
-with the `api-compatibility` comparator file and it also tells you which of
-those changes break consumers.
+were added, removed, or altered and exactly how each signature changed. With the
+built-in `api-compatibility` comparator, which explore proposes for public APIs,
+it also tells you which of those changes break consumers.
 
 <!-- generated: facts -->
 
@@ -23,10 +23,10 @@ than a diagram, it stays readable even across hundreds of changes. It works the
 same way for TypeScript, Rust, Go, Swift, and .NET public APIs, as well as Rails
 and Phoenix routes ([`rails-routes`](../extractors/rails-routes.md),
 [`phoenix-routes`](../extractors/phoenix-routes.md)) and OpenAPI documents
-([`openapi-spec`](../extractors/openapi-spec.md)). Pair it with the
+([`openapi-spec`](../extractors/openapi-spec.md)). Name the built-in
 [`api-compatibility`](../../../packages/comparators/api-compatibility/README.md)
-comparator file to classify each change using that ecosystem's compatibility
-rules.
+comparator (`"comparator": "api-compatibility"`) to classify each change using
+that ecosystem's compatibility rules.
 
 It doesn't show relationships between declarations such as inheritance or module
 imports; use [`graph`](graph.md) when you need that view.
@@ -83,26 +83,37 @@ as an HTTP operation's security or a vendor extension, each a muted name and its
 value; quiet ones, such as a type's `format` or `pattern`, are muted whole so
 they never outweigh the row.
 
-Names and signatures are rendered in monospace. Labels are set in the format the
-extraction declares, run by run: an OpenAPI operation's method in words and its
-path as code, for instance, and monospace when nothing declares one (see
-[label formats](../../contracts/extractions.md#label-formats)). Long labels
-truncate with an ellipsis only when the column runs out of room, with the full
-label in a tooltip. Signatures wrap between their parameters, so each moves to
-the next line whole. Containment relationships aren't drawn. A list of more than
-30 rows is compact: rows sit closer, and a nested declaration is named by its
-qualified name alone instead of its label with the qualified name underneath.
-Where a row is taller than a line anyway (its signature wraps, or sits under the
-name in a narrow frame), the name wraps too, after `.` and `, ` and before an
-argument list, so the part that tells overloads apart is never hidden. Only a
-row that would otherwise be one line keeps its name to one line, cut with an
-ellipsis and whole in the tooltip. The list caps at 500 declarations with a
-notice, but always draws every change with the declarations containing it, so
-truncation only drops unchanged rows.
+Labels, names, and signatures are rendered in monospace. Long labels truncate
+with an ellipsis only when the column runs out of room, with the full label in a
+tooltip. Signatures wrap between their parameters, so each moves to the next
+line whole. Containment relationships aren't drawn. A list of more than 30 rows
+is compact: rows sit closer, and a nested declaration is named by its qualified
+name alone instead of its label with the qualified name underneath. That name
+starts from the declaration's package (`dynamic.RequestMirror.DeepCopyInto`, not
+`github.com/traefik/traefik/v3/pkg/config/dynamic.RequestMirror.DeepCopyInto`),
+since the package's own row above it gives the rest. Two packages of the same
+own name are written by as much of their paths as tells them apart
+(`client/dynamic.New`, `server/dynamic.New`). Where a row is taller than a line
+anyway (its signature wraps, or sits under the name in a narrow frame), the name
+wraps too, after `.` and `, ` and before an argument list, so the part that
+tells overloads apart is never hidden. Only a row that would otherwise be one
+line keeps its name to one line, cut at its start
+(`…RequestMirror.DeepCopyInto`) so its end, where names differ, stays. The whole
+name is in the tooltip; the name a screen reader or voice command uses is the
+one the row shows. A path prefix every route shares, such as Rails' optional
+`(/locale/:locale)`, is shown once on the Routes section
+(`Routes under (/locale/:locale)`) instead of on every row. The prefix comes
+from the revision shown (After in the diff), and a removed route outside it
+keeps its whole path and says so (`GET /resource0 (not under /api)`), so it
+doesn't read as one under it. A route or operation leads with its request method
+in the renderer kit's pill (`HttpMethod`), then its path; a cut name never cuts
+the method. The list caps at 500 declarations with a notice, but always draws
+every change with the declarations containing it, so truncation only drops
+unchanged rows.
 
 ## Options
 
-When the comparison comes from the `api-compatibility` comparator file, the host
+When the comparison comes from the `api-compatibility` comparator, the host
 shows one toggle. Set its initial value in `presentation.rendererOptions`:
 
 | Control       | ID             | Values                                       | Default |
@@ -150,7 +161,7 @@ The **summary bar** totals every declaration into one count, regardless of kind
 labels that kind's count instead (`157 tools`), and folds and notices use the
 same noun when all their declarations share it.
 
-**With the `api-compatibility` comparator file**, each change also gets a
+**With the `api-compatibility` comparator**, each change also gets a
 compatibility level:
 
 - The summary bar breaks changes down by level, breaking first, with each count
@@ -181,6 +192,7 @@ table, where the details panel shows the comparator's summary.
 
 ```json
 {
+  "comparator": "api-compatibility",
   "extractor": "typescript-public-api",
   "id": "typescript-public-api",
   "presentation": {
@@ -207,9 +219,9 @@ their added runs inline.
 
 - It shows declarations, signatures and `data.attributes` only—not doc comments
   or relationships between declarations.
-- Without the `api-compatibility` comparator file (or another comparator that
-  writes `metadata.compatibility`), every change is simply added, removed, or
-  modified, with no indication of whether it is breaking.
+- Without the `api-compatibility` comparator (or another comparator that writes
+  `metadata.compatibility`), every change is simply added, removed, or modified,
+  with no indication of whether it is breaking.
 - At most 500 declarations are shown (every change, with the declarations
   containing it, before any other). Use **Breaking only** to focus a classified
   comparison, or check the host's table for the full list.
@@ -253,10 +265,10 @@ renderer when your team needs to see the API differently:
   flags, or a schema language's native syntax.
 
 Check the lighter options first. If you just want to classify which changes
-matter, use the `api-compatibility` comparator file or write your own comparator
-that outputs `metadata.compatibility`—this renderer already knows how to draw
-levels, reasons, summary counts, and the **Breaking only** toggle. You can also
-set `presentation.mode` to open in Diff or Side by side, or switch to
+matter, use the built-in `api-compatibility` comparator or write your own
+comparator that outputs `metadata.compatibility`—this renderer already knows how
+to draw levels, reasons, summary counts, and the **Breaking only** toggle. You
+can also set `presentation.mode` to open in Diff or Side by side, or switch to
 [`graph`](graph.md) with a `graph/v0` extractor if you want structure rather
 than signatures.
 

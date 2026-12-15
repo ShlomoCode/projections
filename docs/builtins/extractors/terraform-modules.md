@@ -58,7 +58,9 @@ other.
   (`modules/flow-log:aws_flow_log.this`).
 - **Values** are each declaration's arguments as written, one line each, nested
   blocks included (`ingress[0].from_port`), so a comparison names the argument
-  that changed and shows its expression before and after.
+  that changed and shows its expression before and after. A nested block is
+  numbered by its position among the blocks of its type, from `[0]`, even when
+  it's the only one, so adding a block after the others leaves their keys alone.
 - **References** connect a declaration to what its expressions name: variables,
   locals, module calls, data sources and resource attributes, and `depends_on`.
   A call to a module in another directory of the repository (a local `source`
@@ -78,6 +80,18 @@ other.
 
 For example, `"exclude": ["examples/**", "wrappers/**"]` keeps only the modules
 themselves.
+
+## Extending it with your conventions
+
+The built-in is composable: it is composed from the public
+[`terraform-configuration`](../../../packages/extractors/terraform-configuration/README.md)
+library. When your team's secrets go by names that don't sound like secrets,
+such as a database DSN that holds its password, give the library your rule for
+which names hold one; their values written out in full then read
+`(sensitive value)` like the built-in's. You write this in a small typed
+program, run as a custom extractor, without forking the built-in; it keeps every
+module, declaration and reference the built-in draws, under the same IDs. See
+[Extending](../../../packages/extractors/terraform-modules/README.md#extending).
 
 ## What a comparison shows
 
@@ -108,10 +122,17 @@ is planned. Select a resource to bring forward everything that refers to it.
 
 - `count`, `for_each` and conditions aren't evaluated: each block is one entity,
   however many instances (or none) it would make.
+- Nested blocks are known only by their position. Inserting a block before
+  others of its type, removing one from the middle or reordering them shifts the
+  later blocks' numbers, so a comparison shows those blocks as modified (each
+  taking the arguments of the block now in its place) and the last one as added
+  or removed.
 - Values are expressions, not the values Terraform would compute. A string
   written out in full under a secret-sounding argument or local name
   (`password`, `token`, …), and a sensitive variable's default, read
-  `(sensitive value)`; other literals are shown as written.
+  `(sensitive value)`; other literals are shown as written. Names your team uses
+  for secrets are yours to add (see
+  [Extending](#extending-it-with-your-conventions)).
 - References into a module called from the registry or Git stop at the module
   call, since its code isn't in the repository.
 - JSON configuration (`.tf.json`) and override files aren't read; override files

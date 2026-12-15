@@ -148,6 +148,28 @@ export const vocabularies = {
     description:
       'Agentic workflows, such as GitHub Agentic Workflows: what starts each one, what its agent can reach and write, its budgets and imports, and groups of workflows that work together.',
   },
+  'aspire/v0': {
+    schemas: ['architecture/v0'],
+    document: 'docs/models/aspire-model.md',
+    description: 'Aspire app models: the resources an AppHost declares and the references, waits and parent links between them.',
+    relationshipKinds: {
+      references: {
+        label: 'references',
+        description:
+          "The resource is given the other's connection string or service-discovery endpoint at run time (`WithReference`, or a value of the other it is passed).",
+      },
+      'waits-for': {
+        label: 'waits for',
+        description:
+          'The resource starts only once the other is running, healthy or finished (`WaitFor`, `WaitForStart`, `WaitForCompletion`).',
+      },
+      parent: {
+        label: 'child of',
+        description:
+          'The resource belongs to the other: a database its server adds (`AddDatabase`), or one `WithParentRelationship` puts under it.',
+      },
+    },
+  },
   'scenarios/v0': {
     schemas: ['graph/v0'],
     document: 'docs/models/scenarios-model.md',
@@ -156,10 +178,47 @@ export const vocabularies = {
     description:
       'Renderer fixture scenarios (`projections.scenarios` documents) as data: each scenario with the renderer that draws it and its synthetic extraction, or before, after and their comparison.',
   },
-} as const satisfies Record<
-  Vocabulary,
-  {schemas: readonly DomainSchema[]; document: string; description: string; labelFormats?: KindLabelFormats}
->
+} as const satisfies Record<Vocabulary, VocabularyDefinition>
+
+/** A relationship kind a vocabulary names, for renderers that label relationships (edge labels) and its documentation. */
+export interface RelationshipKind {
+  /**
+   * The kind in plain words, as drawn on a relationship where a renderer must tell kinds apart (`waits for`): read
+   * along the arrow, from the relationship's `from` to its `to`. Renderers use it as declared, never words made from
+   * the kind's identifier.
+   */
+  label: string
+  /** What the relationship means. */
+  description: string
+}
+
+/**
+ * What a vocabulary declares: the domain schemas it applies to, its design document, the relationship kinds it names
+ * and the label formats of its kinds.
+ */
+export interface VocabularyDefinition {
+  schemas: readonly DomainSchema[]
+  document: string
+  description: string
+  /** The relationship kinds it names, by kind, each with its label and meaning. */
+  relationshipKinds?: Readonly<Record<string, RelationshipKind>>
+  /** The label format of its kinds whose labels are always one, by collection and kind. */
+  labelFormats?: KindLabelFormats
+}
+
+/**
+ * A relationship kind's label as the vocabularies an extraction declares (`vocabularies`) name it
+ * (`VocabularyDefinition.relationshipKinds`), the first that names it; `undefined` when none does, or a vocabulary is
+ * unknown.
+ */
+export function relationshipKindLabel(declared: readonly string[], kind: string): string | undefined {
+  const definitions: Readonly<Record<string, VocabularyDefinition>> = vocabularies
+  for (const name of declared) {
+    const label = Object.hasOwn(definitions, name) ? definitions[name]?.relationshipKinds?.[kind]?.label : undefined
+    if (label !== undefined) return label
+  }
+  return undefined
+}
 
 /**
  * The label format the vocabularies an extraction declares (`declared`, its `vocabularies`) give items of `kind` in
@@ -172,7 +231,7 @@ export function kindLabelFormat(
   collection: keyof KindLabelFormats,
   kind: string,
 ): LabelFormat | undefined {
-  const table: Readonly<Record<string, {labelFormats?: KindLabelFormats} | undefined>> = vocabularies
+  const table: Readonly<Record<string, VocabularyDefinition>> = vocabularies
   for (const name of declared ?? []) {
     const formats = Object.hasOwn(table, name) ? table[name]?.labelFormats?.[collection] : undefined
     const format = formats && Object.hasOwn(formats, kind) ? formats[kind] : undefined
@@ -299,6 +358,16 @@ export const dataRules = [
           "Registration order, for an extractor that writes it on the registration rather than on the service's `registration` relationship.",
       },
       implementation: {type: 'string', description: 'The implementation type the registration names.'},
+      registrationKind: {
+        type: 'string',
+        description:
+          'How the registration produces its instance, such as `type`, `instance` or `factory` (a function the container calls).',
+      },
+      factory: {
+        type: 'string',
+        description:
+          "A factory registration's factory, as its source names it: a function or method, or the member that declares an anonymous one.",
+      },
       module: {type: 'string', description: 'The module that provides it (NestJS).'},
     },
   },

@@ -59,6 +59,16 @@ comparator only when the order of changes needs explaining.
 
 `projections help authoring` prints this guide for the installed CLI.
 
+**Use the installed CLI.** Before you run `projections` yourself (a command,
+the viewer or an MCP server), check for it on `PATH` (`projections --version`)
+and run that one. When it's missing, install the released CLI by following
+https://github.com/githubnext/projections/blob/main/docs/agents/install.md.
+The VS Code extension's tools run the CLI the extension bundles, so they need
+neither. Never build Projections from source to set up, view or check
+projections: a source build takes many minutes where the installed CLI takes
+seconds. Only when you're working on Projections itself, in its own repository,
+does its `AGENTS.md` say when a source build is needed.
+
 **Use the Projections tools when you have them; otherwise the CLI.** In VS
 Code's agent the Projections extension offers them (`#projections_compare`
 and the others), and any MCP client (GitHub Copilot CLI, Claude Code, Codex)
@@ -71,6 +81,17 @@ MCP the preview returns a `confirm` token: show the person the preview, and
 call again with the token only when they agree. `open_projection`,
 `current_view`, `screenshot` and `refresh` are the view tools ([Show the
 person](#show-the-person)).
+
+**A repository without `.github/projections/` still has projections to
+look at.** Before saying there are none, run `projections list` (or the
+`list_projections` tool): it lists the projections the repository defines and,
+after them, the built-in ones that apply to it but aren't defined yet (in
+`--json`, `projections` holds the defined ones, `source: defined`, or while
+there are none any built-in default, `source: default`; `builtIns` holds the
+rest). While the repository defines none, the viewer shows any of
+them as is (`projections view show -p <id>`), and otherwise
+`projections show -p <id> --png FILE` draws one; `projections adopt <id>`
+keeps one.
 
 Without the tools you work headless: every step below is a `projections`
 command that prints text or JSON, and `projections view show`, `current`,
@@ -113,7 +134,8 @@ separate inspector to start.
   the same options in the repository: it finds the MCP server's viewer). Give
   them the bare link only when you can open neither. Later calls change what
   the open page shows, so don't open it again. The link (with its secret
-  token) stays the same when the viewer restarts; `--port N` on
+  token) changes when the viewer restarts (after its idle exit or a stop), so
+  get the current one with `projections view current`; `--port N` on
   `projections view show` picks its port when it starts one. If
   `current_view` says no page is open although the person has one, it says
   what it saw instead (a page that never connected, a rewritten address, a
@@ -124,18 +146,56 @@ separate inspector to start.
   `projections` canvas, whose input is `open_projection`'s. It shows the same
   viewer in the app's theme, which a page in a browser tab doesn't get.
 - **In Claude Code's Preview pane** (the Claude app), `preview_start` takes
-  only a server named in `.claude/launch.json`, not a URL. Add one entry that
-  runs the viewer in the foreground on a fixed port, in Claude's colors
-  (`--theme claude`; add `--trust` only if the projection runs repository
-  code), keeping any other entries:
-  `{"version": "0.0.1", "configurations": [{"name": "projections-viewer", "runtimeExecutable": "projections", "runtimeArgs": ["view", "--port", "47470", "--theme", "claude"], "port": 47470, "autoPort": false}]}`
-  (any free port; `autoPort: false` keeps Claude from moving it). Start it with
+  only a server named in `.claude/launch.json`, not a URL. Write this file, or
+  if one exists, add or replace only its `projections-viewer` configuration,
+  keeping the others:
+
+  ```json
+  {
+    "version": "0.0.1",
+    "configurations": [
+      {
+        "name": "projections-viewer",
+        "runtimeExecutable": "projections",
+        "runtimeArgs": ["view", "--port", "47470", "--theme", "claude"],
+        "port": 47470,
+        "autoPort": false
+      }
+    ]
+  }
+  ```
+
+  Keep the configuration as it is but for the adjustments below that apply.
+  If 47470 is taken, pick another free port and put it in both `runtimeArgs`
+  and `port`. Never drop `"autoPort": false`: without it
+  Claude may move the server to another port, which the viewer doesn't follow,
+  and the pane shows nothing. Keep `runtimeExecutable` the installed
+  `projections` itself, not a shell (`bash -c`), a version manager or a
+  source-built binary; if the app can't find `projections` on its `PATH`, use
+  the absolute path `command -v projections` prints. A projection that runs
+  repository code needs `"--trust"` in `runtimeArgs`, which lets every later
+  launch of this entry run the repository's code as it is then: add it only
+  once the person has agreed, after you've said what it runs. When you're
+  done, stop the viewer (`projections view stop`), since the running one stays
+  trusted, and take the flag out unless they want it kept. Each project has one
+  viewer, so if one already runs (from `projections view show` or the MCP
+  server), stop it with `projections view stop` first. In a nested project
+  (its `.github/projections` below the repository's root), put
+  `"-C", "<project directory>"` first in `runtimeArgs` and pass the same `-C`
+  to `projections view stop` and `view show`, so they reach that project's
+  viewer. Start it with
   `preview_start`, then navigate the Preview tab to the full link that
   `projections view show --theme claude …` prints for it, path, token and
   `?theme=` included: the bare port only shows a page asking for its full
-  link. The link stays the same when the viewer restarts. Whether
+  link. The port stays the same when the viewer restarts, but the token
+  doesn't: after a restart, navigate to the new link. Whether
   `.claude/launch.json` is committed or ignored is the repository's choice; ask
   before committing it.
+- **In T3 Code's in-app browser**, open the page with
+  `projections view show --theme t3code` (over MCP, add the `?theme=` that
+  command prints to the URL) and navigate the browser to the full link it
+  prints. It follows T3 Code's light or dark appearance by itself; don't ask
+  the person which T3 Code theme they use.
 - **In your own app's browser pane** (a custom harness showing the page beside
   you), when the page's default whites and greys don't match the app around it,
   give it the app's colors: `projections view show --theme SEED` (inline JSON
@@ -205,7 +265,9 @@ adopt.
    candidate once it has finished (`status` `ready`; `trust` when it runs
    repository code and needs `--trust`: ask before passing it; or `timedOut`
    when its extraction timed out on 3 consecutive revisions, so the sweep
-   skipped the rest and says how many in `skipped`); and the last, `summary`,
+   skipped the rest and says how many in `skipped`; one that failed the same
+   way on 3 consecutive revisions has the rest skipped too, each skipped cell
+   saying why); and the last, `summary`,
    is the whole result, as `--json` prints it, with ready rows best first. A
    timed-out projection isn't quiet: it showed nothing because it never
    finished, so raise its `execution.timeoutMs` or leave it out. Each ready
@@ -418,7 +480,11 @@ compared and what you couldn't verify.
    `--definition-revision working-tree` does.
 
 5. **Check it end to end** before you say it works (the `check` tool runs
-   the same checks, and `render: true` adds the renderer checks):
+   the same checks, and `render: true` adds the renderer checks). While editing
+   the definition, extractor, or comparator, use
+   `projections check -p <id> --trust --no-render`. For renderer changes, use
+   `projections check -p <id> --trust --scenario working-tree` to check one
+   scenario. Run the full check before committing:
 
    ```sh
    projections check -p <id> --trust                       # every check, pass/fail/warn/skip
@@ -698,7 +764,8 @@ expect.
 `ContentView` sets its cards and tables in from the frame by the same stage
 padding on all four sides, as every host expects; don't pad or margin around it. The
 checks fail on any color, font size, spacing or radius that isn't a theme
-token, and name the token to use. `/renderer` is the host protocol client
+token (spacing with text on one side excepted: text has no hard edge), and name
+the token to use. `/renderer` is the host protocol client
 underneath it (`/renderer/react` its React hooks), `/vite` the build,
 `/testing` the checks and `/schemas` the document types. It needs Node and npm,
 like any front end. (npm 11 may warn that esbuild's install script isn't covered by
@@ -917,14 +984,20 @@ them in the kit's shell, along with that module's `options` (`nouns`, `facts`,
   `Text`, `Chip` and `DataTable` rows, or `toneAttributes`, rather than a change color,
   a dashed edge or opacity. No horizontal scrolling at 390 px. No network: the
   sandbox blocks it, so bundle every asset.
-- Never nest change colors: only the innermost changed elements are colored. A
-  modified card, row, table or boundary that shows changes inside it (added and
-  removed pills, an old and a new value, changed cards) stays neutral, with at
-  most a neutral edge and band; never an amber fill or edge around green and
-  red. Its status words (`Added`, `Modified`) keep their change's hue. The kit's components do this when changed parts carry
-  `data-change`; mark anything drawn over an item instead of inside it with
-  `pk-holds-changes`. The `nested-accents` check fails any change or accent
-  color drawn inside another.
+- Change hues never stack: green, red, amber and violet are never drawn
+  directly on one another. Text, a mark, a line, a fill or a border in one
+  change hue sits on a neutral surface (or a tint of its own hue), never on a
+  fill of another. An edge isn't a surface, so a modified card, row or
+  declaration that shows changes inside it (an old and a new value, added and
+  removed pills) keeps its amber edge, an amber rule above its status band and
+  a light amber band behind its `Modified`, and draws the red and green inside
+  it on its neutral body; never on an amber fill. Added and removed items, a
+  group or boundary around changed items, and an item changed two ways (its
+  status words in different hues) stay neutral when they hold changes. The
+  kit's components do this when changed parts carry `data-change`; mark
+  anything drawn over an item instead of inside it with `pk-holds-changes`.
+  The `nested-accents` check fails any change or accent color drawn directly
+  on a background of another.
 
 ### Visual craft
 
@@ -990,6 +1063,13 @@ tokens, but they can't tell whether it reads well:
   word like "Job" or "Service") above it and at most one muted line below.
   Everything else in the card is quieter. A count or note belongs beside a
   label, never alone on a line.
+- **Wrap before you cut.** A title or value that doesn't fit its line wraps
+  between its words and its box grows (up to three lines for a title); cut it
+  with an ellipsis only past that, keeping the part that tells it apart (the
+  kit's `BreakableText`, `cardLabelLines` and `cutKeepingEnd`; see
+  [wrap before truncating](https://github.com/githubnext/projections/blob/main/docs/guides/renderer-kit-type.md#wrap-before-truncating)).
+  Never cut text on one line with CSS (`text-overflow: ellipsis`) where its row
+  could take another line; `wrap-before-cut` fails it.
 - **An icon says what kind of thing, and only that.** A projection is mostly
   text, so a small icon lets the eye land on what kind of thing changed before
   reading. Use the SDK's subjects (`subjectIconNames`: `route`, `command`,
@@ -1018,19 +1098,25 @@ width and in dark mode, and check:
 4. Does any line mix more than two treatments (font, color, weight)?
 5. Does any cell, row or label repeat what a heading already says?
 6. Does anything touch, overlap or sit alone on a line without a label?
-7. In the diff, is change color only on what changed?
+7. In the diff, is change color only on what changed, and does no change hue
+   sit on another's fill?
 8. In the diff, does every modified item show the old and new value of each
-   field that changed, not only that it changed?
+   field that changed, not only that it changed, and never as JSON?
 9. Is every icon before a group's title or a card's kind word, never in a row?
 
 Fix what fails, redraw and check again before showing the person.
 `projections check` catches some of these: `touching`, `repeated-headers`,
-`status-bands`, `unchecked-surfaces`, `changes-shown` and `subject-icons` fail, and `chip-density`, `mixed-treatments` and `code-font` (code such as a path, `Class@method`, a `--flag`, a `snake_case` or dotted name, a `key:value` expression or a version in the sans font, or several words of prose in monospace) report craft notes as warnings (`code-font` only for a renderer of the definition's own, and never inside a font it declared with `font` or `valueFont`). Fix each note, or tell the person why you kept it.
+`status-bands`, `unchecked-surfaces`, `changes-shown`, `change-values` and `subject-icons` fail, and `chip-density`, `mixed-treatments` and `code-font` (code such as a path, `Class@method`, a `--flag`, a `snake_case` or dotted name, a `key:value` expression or a version in the sans font, or several words of prose in monospace) report craft notes as warnings (`code-font` only for a renderer of the definition's own, and never inside a font it declared with `font` or `valueFont`). Fix each note, or tell the person why you kept it.
 
 ## Comparator
 
 Leave `comparator` out of the definition unless the default comparison
-misses what a change means. Configure the default one first for order:
+misses what a change means, or a built-in comparator fits: a public-API
+projection (`go-public-api`, `dotnet-public-api`, `typescript-public-api`,
+`rust-public-api`, with the `api` renderer) names `"comparator":
+"api-compatibility"`, which ships with the CLI and classifies each change as
+breaking, additive or compatible for review (never as a CI gate); explore
+proposes it, so keep it when adopting. Configure the default one first for order:
 `{"comparator": {"options": {"order": {"by": "dependents", "direction": "descending"}}}}`.
 Write a custom one when the domain knows something about change that the
 extraction can't say alone, because only the comparator sees both revisions:

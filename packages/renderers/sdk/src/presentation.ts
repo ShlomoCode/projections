@@ -16,6 +16,7 @@ export * from './presentation/filter.js'
 export * from './presentation/context.js'
 export * from './presentation/keys.js'
 export * from './presentation/review.js'
+export * from './presentation/no-changes.js'
 export * from './presentation/presence.js'
 export * from './presentation/code-text.js'
 export * from './presentation/label-runs.js'
@@ -76,6 +77,13 @@ export const kindNoteAttribute = 'data-projections-kind-note'
  */
 export const contextAttribute = 'data-projections-context'
 /**
+ * Marks an item whose surface alternates with its place in a list: a striped table's row, drawn on one surface or
+ * another as every other row is. Its place differs between views of one revision as what they show differs, so the
+ * renderer checks that compare an item across views (neutral endpoints, unchanged items neutral in the diff) read its
+ * surface, wherever it or its parts paint it, as the stripe it is rather than as emphasis. Its other paint still counts.
+ */
+export const stripeAttribute = 'data-projections-stripe'
+/**
  * Marks an element whose font its renderer declared (`font="text"` or `font="code"` on a kit component), with that
  * font: the renderer says what the text is, words or code, so the `code-font` check doesn't second-guess it there (a
  * message set in words that quotes `v0.32.0` is still words).
@@ -95,6 +103,16 @@ export const labelRunAttribute = 'data-projections-label-run'
 
 /** The attribute a label run's element carries (`labelRunAttribute`), with its format. */
 export const labelRun = (format: 'text' | 'code'): Record<string, string> => ({[labelRunAttribute]: format})
+
+/**
+ * Marks an element that draws text cut short (ending in an ellipsis) with its whole text, which its renderer read to
+ * choose its font: the `code-font` check judges the whole text, not the part that shows, so a label of words that ends
+ * in code (`Refresh upcoming and missing episodes (The MovieDb)`), set in monospace, isn't read as words from its start.
+ */
+export const wholeTextAttribute = 'data-projections-whole-text'
+
+/** The attribute that marks text drawn as `shown` with its `whole` text (`wholeTextAttribute`), or none when it shows whole. */
+export const wholeText = (shown: string, whole: string): Record<string, string> => (shown === whole ? {} : {[wholeTextAttribute]: whole})
 
 /** Relationship kinds too generic to add anything to a label. */
 const genericKinds = new Set(['', 'relationship', 'relation', 'edge', 'link', 'reference'])

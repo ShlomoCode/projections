@@ -36,9 +36,9 @@ three groups of fields:
     `added`, `removed`, and `modified` counts (`summaryFigures`). Wording,
     ordering, and included kinds come from the renderer's `summary` message (the
     after pane's in two-pane modes); renderers that send none (such as version 0
-    bundles) fall back to `humanizeKind` (`depends-on` → dependencies,
-    `devDependencies` → dev dependencies), merging kinds with identical names
-    into one figure. Any renderer facts follow as sent, complete with deltas and
+    bundles) count every kind without words, which `figureText` writes as
+    written (`service (3)`); kinds a renderer names alike are merged into one
+    figure. Any renderer facts follow as sent, complete with deltas and
     `description`. `figuresSentence` formats the whole bar into one line, such
     as `12 workspaces +1 −1 · 18 dependencies +2 · 18 major upgrades`, and each
     row preserves its change's `varied` volatile diffs. `presence`
@@ -117,12 +117,12 @@ display only `availableModes` in the renderer's order, hide the mode switch when
 only one mode exists, and show playback, loop, and speed controls only in
 animated mode.
 
-To avoid unnecessary reloads, the after pane stays mounted across mode switches
-(becoming the animated frame and back), so switching modes loads at most the
-before frame. Switching revision pairs reuses the existing frames and sends a
-fresh `init`. Each frame stays transparent behind its loading status until its
-first `rendered` message (`PaneState.status` transitions to `ready`), preventing
-unthemed flashes.
+To avoid reloads, the after pane stays mounted across mode switches (becoming
+the animated frame and back), and once opened the before pane is kept (hidden,
+inert, at its last size and still updated) while animated or diff shows; hosts
+that measure frames skip it (`keptPaneSelector`). New pairs reuse the frames
+with a new `init`. A frame stays transparent behind its loading status until its
+first `rendered` message (`PaneState.status` `ready`): no unthemed flash.
 
 **Legend.** Renderers can emit a `legend` (`legend {title?, items}`) instead of
 drawing one inside each pane. The controller surfaces it as `legend` (from the
@@ -520,9 +520,9 @@ renderer-specific controls—unified into one menu model:
   Declared ranges open in a separate widget from their menu item ("Depth…").
 - **Definition defaults.** Projection definitions can provide
   `presentation: {highlighting?, changesOnly?, mode?, durationMs?, rendererOptions?}`
-  as initial values that viewers can still override. `rendererOptions` are
-  validated against declared controls, ignoring unknown IDs or invalid values
-  with a notice.
+  as viewer defaults. The host checks scalar options against declared controls
+  and reports invalid presets. It forwards `rendererOptions.metrics` arrays
+  directly to the renderer.
 
 ## Planned bars
 

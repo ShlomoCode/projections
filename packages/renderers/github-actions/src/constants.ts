@@ -63,3 +63,13 @@ export const crossfadeStart = 0.3
 export const crossfadeEnd = 0.7
 /** Where in the swap the Before content has faded out of the card and the After content starts to fade in. */
 export const swapPoint = 0.5
+
+// anchored.ts
+
+/**
+ * How far apart, across a card's face, arrows drawn differently leave or enter it (a change beside a plain need), at
+ * their change's full emphasis: as the kit spreads a face's ports, so neither line hides the other.
+ */
+export const facePortSpacing = 16
+/** How far apart, along the flow, arrows drawn differently cross one gap between stages, at full emphasis. */
+export const gapTrackSpacing = 8

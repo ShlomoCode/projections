@@ -58,6 +58,7 @@ export function layoutGraph(
     options.hints && [...options.hints],
     options.layerGap,
     options.alignment,
+    options.columns,
   ])
   let result = recent.get(key)
   if (result) recent.delete(key)

@@ -73,8 +73,19 @@ export function boxesIn(unit: Element, hues: ReturnType<typeof familyHues>): Box
   return found
 }
 
-/** Pairs of boxes that face each other with less than a hairline between them, or overlap. */
-export function touching(boxes: readonly Box[]): {a: string; b: string; gap: number}[] {
+/**
+ * How much smaller (or larger) a unit is drawn than it is laid out: a zoomed or fitted canvas around it scales its
+ * boxes, so gaps are judged at the size the unit is designed at, not at the size a view happens to draw it.
+ */
+export function drawnScale(unit: Element): number {
+  return unit instanceof HTMLElement && unit.offsetWidth > 0 ? unit.getBoundingClientRect().width / unit.offsetWidth : 1
+}
+
+/**
+ * Pairs of boxes that face each other with less than a hairline between them, or overlap, at the size their unit is
+ * laid out at (`scale`, its drawn scale): a view fitted below full size draws every gap smaller alike.
+ */
+export function touching(boxes: readonly Box[], scale = 1): {a: string; b: string; gap: number}[] {
   const pairs: {a: string; b: string; gap: number}[] = []
   // Word highlights may abut; changed chips and pills are boxes like any other.
   const candidates = boxes.filter(box => !box.highlight)
@@ -93,7 +104,7 @@ export function touching(boxes: readonly Box[]): {a: string; b: string; gap: num
         if (across > facingOverlap) return sideways
         return along > facingOverlap ? upright : Number.POSITIVE_INFINITY
       }
-      const gap = facingGap()
+      const gap = facingGap() / scale
       if (gap < touchingGap) {
         pairs.push({a: describe(first.element), b: describe(second.element), gap: Math.round(gap * roughPxQuoteScale) / roughPxQuoteScale})
       }
@@ -111,7 +122,7 @@ export function edgeTouching(unit: Element, boxes: readonly Box[]): {box: string
   const style = getComputedStyle(unit)
   const rect = unit.getBoundingClientRect()
   // The rectangles are drawn, scaled with any zoomed or fitted canvas around the unit; its computed lengths aren't.
-  const scale = unit.offsetWidth > 0 ? rect.width / unit.offsetWidth : 1
+  const scale = drawnScale(unit)
   const length = (value: string) => px(value) * scale
   if (!frameOf(unit, style) || rect.height <= length(style.fontSize) * pillLines) return []
   const inside = {
@@ -132,8 +143,10 @@ export function edgeTouching(unit: Element, boxes: readonly Box[]): {box: string
       left: box.left - inside.left,
     }
     const nearest = Object.entries(gaps).toSorted((a, b) => a[1] - b[1])[0]
-    if (nearest && nearest[1] < touchingGap) {
-      found.push({box: describe(element), side: nearest[0], gap: Math.round(nearest[1] * roughPxQuoteScale) / roughPxQuoteScale})
+    // Judged at the size the unit is laid out at, as `touching` judges gaps.
+    if (nearest && nearest[1] / scale < touchingGap) {
+      const gap = nearest[1] / scale
+      found.push({box: describe(element), side: nearest[0], gap: Math.round(gap * roughPxQuoteScale) / roughPxQuoteScale})
     }
   }
   return found

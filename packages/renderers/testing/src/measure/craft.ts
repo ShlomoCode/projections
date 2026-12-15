@@ -4,7 +4,7 @@
 import type {CraftReport} from '../types.js'
 import {familyHues} from './accents/hues.js'
 import {describe} from './paint.js'
-import {boxesIn, edgeTouching, touching} from './craft/boxes.js'
+import {boxesIn, edgeTouching, touching, drawnScale} from './craft/boxes.js'
 import {mixedLines} from './craft/lines.js'
 import {repeatedHeadings} from './craft/tables.js'
 import {looseStatuses} from './craft/bands.js'
@@ -44,7 +44,7 @@ export function craft(root: Element = document.body): CraftReport {
           .filter(box => !box.changed)
           .slice(0, craftExamples)
           .map(box => describe(box.element)),
-        touching: touching(boxes),
+        touching: touching(boxes, drawnScale(unit)),
         edges: edgeTouching(unit, boxes),
         mixed: mixedLines(unit, hues),
       }

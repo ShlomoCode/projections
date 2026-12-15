@@ -354,7 +354,7 @@ test('both sides of a comparison run the same way, chosen by its diff', async ({
   expect(new Set(ways).size, `the diff, Before, After and the panes run ${ways.join(', ')}`).toBe(1)
 })
 
-test('a 22-job workflow opens at a readable size, every column in view, and grows down rather than past the right edge', async ({page}) => {
+test('a 22-job workflow opens fitted, every job in view with nothing to scroll, and zooms in to read', async ({page}) => {
   await page.setViewportSize({width: 1440, height: 900})
   const before = fixture('many/before'),
     after = fixture('many/after')
@@ -367,20 +367,20 @@ test('a 22-job workflow opens at a readable size, every column in view, and grow
     height: 900,
   })
   await layout(renderer)
-  const read = await renderer.frame.locator('.gha-scroll').evaluate(scroller => {
-    const scale = Number(scroller.querySelector<HTMLElement>('.gha-canvas')?.dataset.scale)
-    const sizes = [...scroller.querySelectorAll<HTMLElement>('.gha-node *')]
-      .filter(element => [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== ''))
-      .map(element => Number.parseFloat(getComputedStyle(element).fontSize))
-    return {
-      smallest: Math.min(...sizes) * scale,
+  const read = () =>
+    renderer.frame.locator('.gha-scroll').evaluate(scroller => ({
+      scale: Number(scroller.querySelector<HTMLElement>('.gha-canvas')?.dataset.scale),
       across: scroller.scrollWidth - scroller.clientWidth,
       down: scroller.scrollHeight - scroller.clientHeight,
-    }
-  })
-  expect(read.smallest, 'no text below the 8px floor').toBeGreaterThanOrEqual(7.95)
-  expect(read.across, 'every column fits across').toBeLessThanOrEqual(1)
-  expect(read.down, 'the stacked jobs scroll down').toBeGreaterThan(0)
+    }))
+  const opened = await read()
+  // A person's view opens on the whole workflow, however small its text; a picture of it keeps a readable size (the
+  // CLI's snapshot tests).
+  expect(opened.across, 'every column fits across').toBeLessThanOrEqual(1)
+  expect(opened.down, 'every job fits down').toBeLessThanOrEqual(1)
+  expect((await staged(renderer)).outOfView).toEqual([])
+  await renderer.action('zoom-in')
+  await expect.poll(async () => (await read()).scale, 'zooming in enlarges it').toBeGreaterThan(opened.scale)
 })
 
 test('the Changes scope of a job added beside many others draws that job and its trigger, not every job', async ({page}) => {
@@ -519,11 +519,22 @@ async function staged(renderer: RendererHandle) {
     const emphasized = [...canvas.querySelectorAll<HTMLElement | SVGElement>('[style*="--emphasis"]')].filter(
       element => opacity(element) > 0.01 && Number.parseFloat(element.style.getPropertyValue('--emphasis')) > 0,
     ).length
-    return {cards, arrows, emphasized, outOfView, unreachable, size: `${canvas.style.width}×${canvas.style.height}@${canvas.dataset.scale}`}
+    return {
+      cards,
+      arrows,
+      emphasized,
+      outOfView,
+      unreachable,
+      scale: Number(canvas.dataset.scale ?? 1),
+      size: `${canvas.style.width}×${canvas.style.height}@${canvas.dataset.scale}`,
+    }
   })
 }
 
 type Staged = Awaited<ReturnType<typeof staged>>
+
+/** How far, in layout units, an arrow's end may sit from its face's middle: one port spacing, beside arrows drawn otherwise. */
+const attachmentReach = 16
 
 /** What every frame of the animation must hold: cards apart, every arrowhead on its card's border, every end at a face's middle. */
 function frameIssues(frame: Staged, progress: number): string[] {
@@ -539,8 +550,9 @@ function frameIssues(frame: Staged, progress: number): string[] {
   if (frame.unreachable.length) issues.push(`${progress}: beyond what the stage scrolls to: ${frame.unreachable.join(', ')}`)
   for (const arrow of frame.arrows) {
     if (arrow.gap > 2) issues.push(`${progress}: the arrow to ${arrow.to} is ${arrow.gap}px off its card`)
-    // Each end sits at the middle of its card's face, as the frame draws the card: nothing slides along a card.
-    if (arrow.leaves > 1 || arrow.enters > 1) {
+    // Each end sits at the middle of its card's face as the frame draws the card, or, beside an arrow drawn otherwise,
+    // a port's spacing from it (16 layout units): nothing slides along a card.
+    if (arrow.leaves > attachmentReach * frame.scale + 1 || arrow.enters > attachmentReach * frame.scale + 1) {
       issues.push(`${progress}: the arrow to ${arrow.to} attaches ${arrow.leaves}px and ${arrow.enters}px off its cards' middles`)
     }
   }

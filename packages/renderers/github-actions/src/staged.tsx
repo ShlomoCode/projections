@@ -29,7 +29,7 @@ import {JobCard} from './job.js'
 import type {Size, Style} from './stage.js'
 import type {Graph} from './graph.js'
 import type {Orientation} from './direction.js'
-import {anchoredRoute} from './anchored.js'
+import {stagedRoutes} from './anchored.js'
 import {crossfadeEnd, crossfadeStart, endedRoutePoints, swapPoint} from './constants.js'
 
 interface Laid {
@@ -190,17 +190,26 @@ export function StagedArrows({
 }) {
   const nodes = new Map(drawn.nodes.map(node => [node.id, node]))
   const cards: RouteObstacle[] = drawn.nodes.map(node => ({id: node.id, x: node.x, y: node.y, width: node.width, height: node.height}))
+  // How each arrow is drawn now: its hue while its step emphasizes it, else plain.
+  const shown = drawn.edges.flatMap(edge => {
+    const source = nodes.get(edge.fromId),
+      target = nodes.get(edge.toId)
+    if (!source || !target || edge.points.length < endedRoutePoints) return []
+    const emphasis = strength(edge)
+    const change = isChanged(edge) && isDrawn(emphasis) ? classifyChange(edge) : undefined
+    const look = change ?? 'unchanged'
+    return [{edge, emphasis, change, course: {key: edge.key, source, target, laid: edge.points, look, emphasis: change ? emphasis : 0}}]
+  })
+  const routes = stagedRoutes(
+    shown.map(({course}) => course),
+    drawn.nodes,
+    orientation,
+  )
   return (
     <svg className="gha-arrows" width={width} height={height} aria-hidden="true">
-      {drawn.edges.map(edge => {
-        const source = nodes.get(edge.fromId),
-          target = nodes.get(edge.toId)
-        if (!source || !target || edge.points.length < endedRoutePoints) return null
-        const others = drawn.nodes.filter(node => node !== source && node !== target)
-        const route = anchoredRoute(edge.points, source, target, others, orientation)
-        const ending = arrowEnding(route, boxOf(target))
-        const emphasis = strength(edge)
-        const change = isChanged(edge) && isDrawn(emphasis) ? classifyChange(edge) : undefined
+      {shown.map(({edge, emphasis, change, course}) => {
+        const route = routes.get(edge.key) ?? edge.points
+        const ending = arrowEnding(route, boxOf(course.target))
         const style: Style = {'--emphasis': emphasis}
         return (
           <g

@@ -4,7 +4,7 @@
 import type {CraftReport} from '../types.js'
 import {familyHues} from './accents/hues.js'
 import {describe} from './paint.js'
-import {boxesIn, edgeTouching, touching, drawnScale} from './craft/boxes.js'
+import {atLaidOutSize, boxesIn, edgeTouching, touching} from './craft/boxes.js'
 import {mixedLines} from './craft/lines.js'
 import {repeatedHeadings} from './craft/tables.js'
 import {looseStatuses} from './craft/bands.js'
@@ -34,21 +34,23 @@ export function craft(root: Element = document.body): CraftReport {
   const units = [...root.querySelectorAll(unitSelector)].filter(unit => !unit.parentElement?.closest(unitSelector) && shown(unit))
   const hues = familyHues()
   return {
-    units: units.map(unit => {
-      const boxes = boxesIn(unit, hues)
-      return {
-        unit: describe(unit),
-        text: textLength(unit),
-        boxes: boxes.filter(box => !box.changed).reduce((sum, box) => sum + (box.selectable ? selectableBoxWeight : 1), 0),
-        examples: boxes
-          .filter(box => !box.changed)
-          .slice(0, craftExamples)
-          .map(box => describe(box.element)),
-        touching: touching(boxes, drawnScale(unit)),
-        edges: edgeTouching(unit, boxes),
-        mixed: mixedLines(unit, hues),
-      }
-    }),
+    units: units.map(unit =>
+      atLaidOutSize(unit, () => {
+        const boxes = boxesIn(unit, hues)
+        return {
+          unit: describe(unit),
+          text: textLength(unit),
+          boxes: boxes.filter(box => !box.changed).reduce((sum, box) => sum + (box.selectable ? selectableBoxWeight : 1), 0),
+          examples: boxes
+            .filter(box => !box.changed)
+            .slice(0, craftExamples)
+            .map(box => describe(box.element)),
+          touching: touching(boxes),
+          edges: edgeTouching(unit, boxes),
+          mixed: mixedLines(unit, hues),
+        }
+      }),
+    ),
     tables: repeatedHeadings(root),
     bands: looseStatuses(root),
     fonts: codeFonts(root),

@@ -205,16 +205,18 @@ test('two relationships drawn as one arrow keep their own routes when its label 
     ['r'],
   )
   assert.deepEqual(apart.links, links)
-  // Routes round opposite sides of a card between them would average through it: they keep their own.
+  // Routes round opposite sides of a card between them: the arrow takes the carrier's route, round its side, never an
+  // average of the two through the card.
   const between = node('between', 225)
   const around = [link('r', 'references', 30), link('w', 'waits-for', 170)]
   const cards = [web, api, between]
   const kept = labelLinks(around, {...canvas, nodes: cards, nodeById: new Map(cards.map(each => [each.id, each]))})
-  assert.deepEqual(kept.links, around)
-  assert.deepEqual(
-    kept.hidden.map(left => left.key),
-    ['r'],
-  )
+  assert.equal(kept.placed.length, 1)
+  assert.deepEqual(kept.links.find(drawn => drawn.members)?.edge.points, around[0].edge.points)
+  // Half way through the carrier arriving, the arrow runs between them, through the card: they keep their own routes.
+  const arriving = [{...around[0], edge: {...around[0].edge, opacity: 0.5}}, around[1]]
+  const midway = labelLinks(arriving, {...canvas, nodes: cards, nodeById: new Map(cards.map(each => [each.id, each]))})
+  assert.deepEqual(midway.links, arriving)
 })
 
 test("the labels left out at a transition's ends are placed once for it, not every frame it plays", async () => {

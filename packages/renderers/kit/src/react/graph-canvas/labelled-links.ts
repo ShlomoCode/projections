@@ -67,16 +67,14 @@ function drawnKindsBetween(links: readonly DrawnLink[]): Map<string, Set<string>
 }
 
 /**
- * Routes averaged, each weighted by how present its relationship is: relationships merged into one route run between
- * where each ran, and one arriving or leaving draws the route toward its own as it does, never with a jump.
+ * One route for relationships merged into one arrow: each route in turn drawn toward by how present its relationship
+ * is, so with every relationship present it is the last route (the carrier's), as the kit drew it, and one arriving or
+ * leaving draws the route toward or away from its own as it does, never with a jump. An average of two routes in full
+ * would be neither: its turns no quarter turns.
  */
 function weightedRoute(routes: readonly {points: Spline; weight: number}[]): Spline | undefined {
   let route: Spline | undefined
-  let total = 0
-  for (const {points, weight} of routes) {
-    total += weight
-    route = route === undefined ? points : interpolateSpline(route, points, total > 0 ? weight / total : 0)
-  }
+  for (const {points, weight} of routes) route = route === undefined ? points : interpolateSpline(route, points, weight)
   return route
 }
 
@@ -91,7 +89,9 @@ function mergedLinks(label: EdgeLabel, byKey: ReadonlyMap<string, DrawnLink>, co
   const from = link && nodeById.get(link.edge.fromId)
   const to = link && nodeById.get(link.edge.toId)
   const members = label.members.flatMap(member => byKey.get(member) ?? [])
-  const points = weightedRoute(members.map(member => ({points: member.edge.points, weight: member.edge.opacity})))
+  // The carrier last, so the arrow takes its route.
+  const ordered = [...members.filter(member => member !== link), ...members.filter(member => member === link)]
+  const points = weightedRoute(ordered.map(member => ({points: member.edge.points, weight: member.edge.opacity})))
   if (!link || !from || !to || !points) return []
   const crossed = new Set(members.flatMap(member => member.crosses))
   const obstacles = context.nodes.filter(node => !node.group && node.opacity > obstacleOpacity)

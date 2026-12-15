@@ -83,6 +83,12 @@ test("a route's label is measured with its method's pill room in place of its me
     line => line.className === 'node-label',
   )
   assert.equal(sharedLine?.method, undefined)
+  // A label that only starts with the method's letters (`GETTER`) doesn't lead with it: no pill, nothing cut from it.
+  const getter = diffCardText({after: {id: 'getter', kind: 'route', label: 'GETTER /x'}, method: () => 'GET'}).lines.find(
+    line => line.className === 'node-label',
+  )
+  assert.equal(getter?.method, undefined)
+  assert.equal(getter?.spans.map(span => span.text).join(''), 'GETTER /x')
   // A card sizes and lays out the label as it is drawn: a pilled label needs a character more than its text.
   const route = {after: {id: 'route:GET /api/orders/{id}/items/{itemId}', kind: 'route', label: 'GET /api/orders/{id}/items/{itemId}'}}
   const plain = graphCardWidth(route)

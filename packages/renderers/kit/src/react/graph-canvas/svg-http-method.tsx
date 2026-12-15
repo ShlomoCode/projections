@@ -39,9 +39,9 @@ export function SvgHttpMethod({
   )
 }
 
-/** Whether a label's first line leads with `method`'s pill room (`methodLabel`). */
+/** Whether a label's first line leads with `method`'s pill room (`methodLabel`): the method, then a space. */
 export function leadsWithMethod(lines: readonly string[], method: string | undefined): method is string {
-  return method !== undefined && (lines[0]?.startsWith(method) ?? false)
+  return method !== undefined && (lines[0]?.startsWith(`${method} `) ?? false)
 }
 
 /** A label's lines as they read whole: where its first line leads with the method's pill room, the method, a space, then the rest. */

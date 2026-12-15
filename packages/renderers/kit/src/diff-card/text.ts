@@ -117,7 +117,9 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   // A route's label leads with its method's pill room (`methodLabel`), a file's never.
   const labelOf = (side: Entity, tone?: 'was' | 'now'): Label => {
     const method = file ? undefined : pillMethod(input.method?.(side))
-    return {text: methodLabel(side.label, method, scale), ...(tone ? {tone} : {}), method}
+    const text = methodLabel(side.label, method, scale)
+    // A method only where the label was laid out with its pill's room: `GETTER /x` doesn't lead with `GET`.
+    return {text, ...(tone ? {tone} : {}), ...(text === side.label ? {} : {method})}
   }
   const labels: Label[] =
     input.before && input.after && input.before.label !== input.after.label
@@ -172,7 +174,7 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
     )
     parts.forEach((part, line) => {
       // The first line of a route's label is its method's pill, then the rest after the pill's room.
-      const method = line === 0 && label.method !== undefined && part.startsWith(label.method) ? label.method : undefined
+      const method = line === 0 && label.method !== undefined && part.startsWith(`${label.method} `) ? label.method : undefined
       const text = method === undefined ? part : part.slice(method.length).trimStart()
       card.lines.push({
         ...(parts.length > 1 ? {wrap: `label-${index}`} : {}),

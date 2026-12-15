@@ -47,6 +47,8 @@ export interface CardLinesLayout {
   labels: string[][]
   /** The request method each revision's label leads with, drawn as a pill (`GraphCanvasProps.method`), Before then After. */
   methods: (string | undefined)[]
+  /** The method of the revision `shown` lays out (`entity`'s), whose pill leads it. */
+  method: string | undefined
   /** The text's scale (`GraphCanvasProps.textScale`), which the pill's room is measured in. */
   textScale: number
   /** The baseline of the label's last line, in the revision with the most. */
@@ -155,6 +157,7 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
     shown,
     labels,
     methods,
+    method,
     textScale,
     labelBottom,
     details,
@@ -178,6 +181,7 @@ export function CardLines({node, text, reducedMotion = false}: {node: Transition
     shown,
     labels,
     methods,
+    method,
     textScale,
     kindLine,
     kindShown,
@@ -185,7 +189,6 @@ export function CardLines({node, text, reducedMotion = false}: {node: Transition
     noteContext,
   } = text
   const relabeled = node.before && node.after && node.before.label !== node.after.label
-  const method = methods[1] ?? methods[0]
   return (
     <>
       {!fileNode && <KindLine kind={kindLine} text={kindShown} note={note} context={noteContext} x={kindLeft} y={kindY} />}

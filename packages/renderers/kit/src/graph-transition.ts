@@ -116,7 +116,7 @@ export interface GraphTransitionOptions {
    * Each row's heading width were it a boundary (see `boundaryHeadingWidth`): routes keep off boundaries' headings.
    * Its card width for a row without one.
    */
-  headings?: ReadonlyMap<string, number>
+  headings?: ReadonlyMap<string, number> | undefined
   /**
    * Whether cards reserve a status footer (`cardFooterHeight`): a comparison's do; one revision's have no status, so
    * by default an extraction's don't.

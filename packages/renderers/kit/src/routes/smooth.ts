@@ -21,7 +21,8 @@ export function smoothRoute(polyline: readonly Point[], axis: Point, options: Ro
   const f = frame(axis)
   const points = cleanPolyline(polyline)
   if (points.length < 2) return undefined
-  const isAlong = (a: Point, b: Point) => Math.abs(f.across(b) - f.across(a)) < positionTolerance && f.along(b) - f.along(a) > positionTolerance
+  const isAlong = (a: Point, b: Point) =>
+    Math.abs(f.across(b) - f.across(a)) < positionTolerance && f.along(b) - f.along(a) > positionTolerance
   const isAcross = (a: Point, b: Point) => Math.abs(f.along(b) - f.along(a)) < positionTolerance
   // Legs alternate along, across, along, …, along.
   if (points.length % 2) return undefined

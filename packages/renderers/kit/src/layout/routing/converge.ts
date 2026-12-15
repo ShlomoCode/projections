@@ -5,7 +5,7 @@ import {routeCrossings, routesCross} from '../../routes/crossings.js'
 import {trackSpacing} from '../../routes/tracks.js'
 import type {Point} from '../../edge-arrows.js'
 import type {RoutingContext, Segment} from './context.js'
-import {build, roundBoundaries, turns} from './build.js'
+import {build, roundEither, turns} from './build.js'
 import {keepsPort} from './kept-ports.js'
 import {assign, byLeaving} from './ports.js'
 import {swapTrunks} from './trunk-swaps.js'
@@ -93,7 +93,7 @@ function stagger(ctx: RoutingContext, a: Segment, b: Segment): boolean {
     }
   }
   // Among boundaries, where a corridor beside them crosses the other: the course round them on their grid.
-  return ctx.boundaries.length > 0 && [a, b].some(segment => roundBoundaries(ctx, segment, fixed))
+  return roundEither(ctx, [a, b], fixed)
 }
 
 /** `segment`'s run moved early or late in its band, keeping full turns; whether that untangled the pair (else it's put back). */

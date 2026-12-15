@@ -196,5 +196,10 @@ export function roundBoundaries(ctx: RoutingContext, segment: Segment, fixed: ()
   return false
 }
 
+/** Among boundaries, the first of `segments` whose course round them on their grid untangles the pair (`roundBoundaries`). */
+export function roundEither(ctx: RoutingContext, segments: readonly Segment[], fixed: () => boolean): boolean {
+  return ctx.boundaries.length > 0 && segments.some(segment => roundBoundaries(ctx, segment, fixed))
+}
+
 /** Whether a segment's route is one S, turning on a band (it is rebuilt in place, so read it afresh). */
 export const turns = (segment: Segment): boolean => segment.band !== undefined

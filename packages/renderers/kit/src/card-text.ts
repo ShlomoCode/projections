@@ -276,6 +276,19 @@ export function graphCardWidth(row: EntityChange<Entity>, text: GraphCardText = 
 }
 
 /**
+ * How wide each row's heading is drawn were it a boundary (`boundaryHeadingWidth`), by ID, for routes to keep off
+ * (`GraphTransitionOptions.headings`); none where the graph draws no boundaries (`compound` is false).
+ */
+export function boundaryHeadingWidths(
+  rows: readonly EntityChange<Entity>[],
+  compound: boolean | readonly string[],
+  text: Pick<GraphCardText, 'kindLine' | 'icon' | 'textScale'>,
+): ReadonlyMap<string, number> | undefined {
+  if (compound === false) return undefined
+  return new Map(rows.map(row => [row.id, boundaryHeadingWidth(row, text)] as const))
+}
+
+/**
  * How wide a boundary's heading is drawn (`GroupNode`): its icon, its kind line (whole, as the diff draws it, or cut to
  * `kindLineLength`) and its label, on one line after the boundary's inset, the wider of its revisions. Routes keep off
  * it (`LayoutNode.heading`).

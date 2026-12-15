@@ -2110,7 +2110,45 @@ test('brief S shapes the kit draws pass link-shape, however their path data roun
   assert.equal(routeShapeOf('unseen-jog', unseenJog), undefined)
   // A jog of a pixel and a half drawn as straight pieces is seen: diagonal, with a kink at each end.
   const seen = routeShapeOf('seen-jog', 'M0,0 L0,30 L0.75,31 L1.5,32 L1.5,100')
-  assert.deepEqual([seen?.diagonal, seen?.kinks], [[1.3, 1.3], 2])
+  assert.deepEqual([seen?.diagonal, seen?.kinks], [[2.5], 2])
+})
+
+test('link-shape reads a turn cut into pieces, as a morph aligns two routes, as the one turn it draws', async () => {
+  const {routeShapeOf} = await import('../dist/src/measure/route-shape.js')
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+  // A cubic cut at `t` (de Casteljau): the curve it draws is unchanged.
+  const cut = ([p0, p1, p2, p3], t) => {
+    const [a, b, c] = [lerp(p0, p1, t), lerp(p1, p2, t), lerp(p2, p3, t)]
+    const [d, e] = [lerp(a, b, t), lerp(b, c, t)]
+    const f = lerp(d, e, t)
+    return [
+      [p0, a, d, f],
+      [f, e, c, p3],
+    ]
+  }
+  const cubic = ([, c1, c2, end]) => `C${[c1, c2, end].map(point => point.map(value => value.toFixed(2)).join(',')).join(' ')}`
+  const k = 20 * 0.5523
+  const quarter = [
+    [0, 30],
+    [0, 30 + k],
+    [20 - k, 50],
+    [20, 50],
+  ]
+  const [head, rest] = cut(quarter, 0.3)
+  const [middle, tail] = cut(rest, 0.5)
+  const pieces = [head, middle, tail].map(cubic).join(' ')
+  assert.equal(routeShapeOf('cut-turn', `M0,0 L0,30 ${pieces} L80,50`), undefined)
+  // Cut pieces of a curve that isn't one arc stay as they are: a swoop is still a swoop.
+  const [a, b] = cut(
+    [
+      [0, 0],
+      [0, 60],
+      [80, 40],
+      [80, 100],
+    ],
+    0.5,
+  )
+  assert.ok(routeShapeOf('cut-swoop', `M0,0 ${cubic(a)} ${cubic(b)}`)?.curves?.length)
 })
 
 test('a small shift drawn as a brief S passes link-shape; stretched into a long swoop, it fails', async () => {

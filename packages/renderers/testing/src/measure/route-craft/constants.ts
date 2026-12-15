@@ -94,5 +94,7 @@ export const routeShapeLimits = {
 export const pathArguments: Readonly<Record<string, number>> = {M: 2, L: 2, H: 1, V: 1, C: 6, Z: 0}
 /** Where a straight command's handles lie along it, as a cubic: its thirds. */
 export const lineHandles = [1 / 3, 2 / 3] as const
+/** A cubic's point halfway along its parameter, as weights of its ends and of its handles: 1/8 and 3/8. */
+export const cubicMiddleWeights = [1 / 8, 3 / 8] as const
 /** Degrees in half a turn, for reading angles in degrees. */
 export const halfTurnDegrees = 180

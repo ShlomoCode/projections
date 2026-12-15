@@ -3,7 +3,7 @@ import type {RouteShape} from '../types.js'
 import {routeShapeLimits} from './route-craft/constants.js'
 import {distance, pathCubics} from './route-shape/path.js'
 import {briefAt, unseenJogAt, type Brief} from './route-shape/jogs.js'
-import {sameWay, squareToPage, stretchOf, type Stretch} from './route-shape/stretches.js'
+import {mergeArcs, sameWay, squareToPage, stretchOf, type Stretch} from './route-shape/stretches.js'
 export {pathCubics} from './route-shape/path.js'
 
 /**
@@ -19,7 +19,7 @@ export {pathCubics} from './route-shape/path.js'
 export function routeShapeOf(id: string, d: string): RouteShape | undefined {
   const cubics = pathCubics(d)
   if (!cubics) return undefined
-  const parts = cubics.flatMap(cubic => stretchOf(cubic) ?? [])
+  const parts = mergeArcs(cubics.flatMap(cubic => stretchOf(cubic) ?? []))
   const report: RouteShape = {id}
   const diagonal: number[] = [],
     curves: {degrees: number; radius: number}[] = [],

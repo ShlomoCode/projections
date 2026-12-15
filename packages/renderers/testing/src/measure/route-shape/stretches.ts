@@ -1,5 +1,5 @@
 // A route's path data read as stretches (straight runs and turns), and the way each leaves and arrives.
-import {halfTurnDegrees, routeShapeLimits} from '../route-craft/constants.js'
+import {cubicMiddleWeights, halfTurnDegrees, routeShapeLimits} from '../route-craft/constants.js'
 import {distance, type Cubic, type Point} from './path.js'
 
 /** One stretch of a route as drafted: a straight run, or a turn with its radius, how far it turns and whether it is round. */
@@ -99,4 +99,107 @@ export const sameWay = (a: Stretch, b: Stretch) => oneWay(arrivingOf(a), leaving
 /** The way across or along the page nearest a direction (a unit vector). */
 export function pageAxis(direction: Point): Point {
   return Math.abs(direction.x) >= Math.abs(direction.y) ? {x: Math.sign(direction.x), y: 0} : {x: 0, y: Math.sign(direction.y)}
+}
+
+/** Whether straight piece `b` runs on from `a` along one line: it starts where `a` ends, on the line through both. */
+function continues(a: Extract<Stretch, {kind: 'straight'}>, b: Extract<Stretch, {kind: 'straight'}>): boolean {
+  const {tolerance} = routeShapeLimits
+  return distance(a.to, b.from) <= tolerance && offLine(a.to, a.from, b.to) <= tolerance && sameWay(a, b)
+}
+
+/** The point halfway along a cubic's parameter. */
+function cubicMiddle([p0, p1, p2, p3]: Cubic): Point {
+  const weights = cubicMiddleWeights
+  return {
+    x: weights[0] * p0.x + weights[1] * p1.x + weights[1] * p2.x + weights[0] * p3.x,
+    y: weights[0] * p0.y + weights[1] * p1.y + weights[1] * p2.y + weights[0] * p3.y,
+  }
+}
+
+/** The circle a turn's arc lies on, from its ends and the way it leaves (a circle tangent there through its end). */
+function circleOf(from: Point, leaving: Point, to: Point): {centre: Point; radius: number} | undefined {
+  const chord = {x: to.x - from.x, y: to.y - from.y}
+  // The side it turns to, and the normal toward the centre.
+  const side = Math.sign(leaving.x * chord.y - leaving.y * chord.x)
+  const along = leaving.x * chord.x + leaving.y * chord.y,
+    across = Math.abs(leaving.x * chord.y - leaving.y * chord.x)
+  if (!side || across < routeShapeLimits.tolerance) return undefined
+  const radius = (along * along + across * across) / (2 * across)
+  return {centre: {x: from.x - side * leaving.y * radius, y: from.y + side * leaving.x * radius}, radius}
+}
+
+/**
+ * The stretches with each run of turns that draw one circular arc between them merged into that arc: pieces that
+ * don't each read as a quarter turn, joined without a kink, turning the same way and at most a quarter turn together,
+ * every end on one circle (within `routeShapeLimits.tolerance`). A chain split into
+ * pieces where a morph's two routes are cut to correspond (the kit's spline alignment) draws the same curve, so it is
+ * read as the turn it is; so is a straight run cut in pieces, merged into one run.
+ */
+export function mergeArcs(parts: readonly Stretch[]): Stretch[] {
+  const merged: Stretch[] = []
+  // The turn pieces of the arc being read, and the arc they make so far.
+  let run: Stretch[] = []
+  let arc: Stretch | undefined
+  const close = () => {
+    if (arc) merged.push(arc)
+    else merged.push(...run)
+    run = []
+    arc = undefined
+  }
+  for (const part of parts) {
+    const previous = run.at(-1)
+    // A cut inside a turn: every turn the kit draws starts and ends square to the page, so pieces that meet heading
+    // square to it are turns of their own.
+    const joins =
+      part.kind === 'turn' && previous !== undefined && sameWay(previous, part) && !squareToPage({x: 0, y: 0}, leavingOf(part).direction)
+    const longer = joins ? arcFrom([...run, part]) : undefined
+    if (longer) {
+      run.push(part)
+      arc = longer
+      continue
+    }
+    close()
+    const before = merged.at(-1)
+    // A straight run cut in pieces is one run.
+    if (part.kind === 'straight' && before?.kind === 'straight' && continues(before, part)) {
+      merged[merged.length - 1] = {kind: 'straight', from: before.from, to: part.to, length: distance(before.from, part.to)}
+    } else if (part.kind === 'turn') run = [part]
+    else merged.push(part)
+  }
+  close()
+  return merged
+}
+
+/**
+ * The one arc a run of turn pieces draws, if they lie on one circle (each piece's end and middle, within
+ * `routeShapeLimits.tolerance`), turn one way and together turn at most a quarter: as a single cubic stretch.
+ */
+function arcFrom(pieces: readonly Stretch[]): Stretch | undefined {
+  const first = pieces[0],
+    last = pieces.at(-1)
+  if (!first || !last) return undefined
+  const leaving = leavingOf(first).direction,
+    arriving = arrivingOf(last).direction
+  const circle = circleOf(first.from, leaving, last.to)
+  if (!circle) return undefined
+  const onCircle = (point: Point) => Math.abs(distance(point, circle.centre) - circle.radius) <= routeShapeLimits.tolerance
+  const sense = (piece: Stretch) => {
+    const out = leavingOf(piece).direction,
+      into = arrivingOf(piece).direction
+    return Math.sign(out.x * into.y - out.y * into.x)
+  }
+  // Pieces of a quarter turn at most, each on the circle at its end and its middle: a whole quarter turn is read as it
+  // is, and two that meet are two turns.
+  const piece = (part: Stretch) =>
+    part.kind === 'turn' && !part.quarter && onCircle(part.to) && onCircle(cubicMiddle(part.cubic)) && sense(part) === sense(first)
+  if (!pieces.every(piece)) return undefined
+  const angle = Math.acos(Math.max(-1, Math.min(1, leaving.x * arriving.x + leaving.y * arriving.y)))
+  if ((angle * halfTurnDegrees) / Math.PI > halfTurnDegrees / 2 + routeShapeLimits.degrees) return undefined
+  const handle = routeShapeLimits.arcHandle(angle) * circle.radius
+  return stretchOf([
+    first.from,
+    {x: first.from.x + leaving.x * handle, y: first.from.y + leaving.y * handle},
+    {x: last.to.x - arriving.x * handle, y: last.to.y - arriving.y * handle},
+    last.to,
+  ])
 }

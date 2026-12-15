@@ -114,6 +114,14 @@ revisions), so nothing resizes while you scrub. **Swipe** overlays the
 animation's two ends, so the jobs both revisions share line up under the
 divider.
 
+In the viewer and the Inspector, a comparison opens fitted: every job of both
+revisions is in view in every mode and at every point of the animation, however
+small that draws its text, and zooming in enlarges it. Images of a comparison
+from the CLI (and so a pull request's) keep a readable text size instead and
+widen to fit. A job lines up by its middle with the job it needs, so the arrow
+between them runs straight, and every arrow starts and ends at the middle of its
+jobs' edges as they are drawn.
+
 The summary bar counts jobs and needs, plus the runs those jobs start whenever a
 matrix results in more than one run per job (`2 jobs · 7 runs`).
 

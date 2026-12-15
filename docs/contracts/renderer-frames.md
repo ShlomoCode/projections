@@ -39,8 +39,9 @@ handshake by sending `ready`.
   the `init`). It also includes `projection {id, title, renderer}`,
   `theme {colorMode, tokens}`, `reducedMotion`, `locale`, and optional `pane`
   (`before` or `after`), `sizing` (`content` or `fill`), `selectable`,
-  `generation`, a number the host gives each `init` it sends, and `paintSize`
-  (`true` when the host reads the size each paint was made at; see `rendered`).
+  `capture`, `generation`, a number the host gives each `init` it sends, and
+  `paintSize` (`true` when the host reads the size each paint was made at; see
+  `rendered`).
 - `progress` drives animated playback with `progress` (0–1), `highlighting`
   (0–1), and `direction` (±1).
 - `select` sets the active selection to `id` or `null`, with an optional `path`
@@ -49,10 +50,13 @@ handshake by sending `ready`.
   settings.
 - `viewport` reports the frame's `width` and `height`.
 - `environment` updates `theme`, `reducedMotion`, `locale`, and optional `pane`,
-  `sizing` and `selectable`. `selectable: false` disables selection for
-  read-only views such as embeds or static images. The host sets it for the
+  `sizing`, `selectable` and `capture`. `selectable: false` disables selection
+  for read-only views such as embeds or static images. The host sets it for the
   whole view so every pane receives the same value, and sends no `select` or
-  `hover` messages.
+  `hover` messages. `capture: true` says the frame is drawn into an image or
+  recording (the CLI's `--png`, `--apng` and `--frames`) rather than shown to a
+  person, so a renderer whose interactive view opens fitted below its readable
+  text size opens a capture at that size instead.
 - `hover` * relays the hovered entity (`id` or `null`) from any pane.
 - `scroll` * asks a container to scroll to `x`, `y` (CSS px), with an optional
   `key`, to mirror another pane.

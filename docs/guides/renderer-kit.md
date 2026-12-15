@@ -274,7 +274,7 @@ The timeline API exposes these building blocks:
 ## Staged motion
 
 For graph renderers,
-`await createGraphTransition(model, schedule, {orientation, compound, include, junctions, layering, blocks})`
+`await createGraphTransition(model, schedule, {orientation, compound, include, junctions, layering, blocks, columns})`
 asynchronously computes the layouts and returns a pure function
 `(progress) => GraphFrame {nodes, edges, junctions, width, height}` along with
 `layouts` (every layout the transition interpolates between, for framing).

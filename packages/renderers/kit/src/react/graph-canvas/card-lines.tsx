@@ -15,7 +15,6 @@ import {
   methodLabel,
   methodLabelLines,
   methodRoom,
-  pillMethod,
   type KindLineText,
 } from '../../card-text.js'
 import {cardIconRoom, hasIcon} from '../../card-icons.js'
@@ -127,13 +126,16 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
     ((fileNode ? textRight : labelRight) - textLeft - besideLabel) / cardTextWidth('x', prose ? 'label' : 'mono', textScale),
   )
   const lineLimit = fileNode ? 1 : props.labelLines
-  // A route's label is laid out with its method's pill in place of its method (`methodLabel`).
-  const method = fileNode ? undefined : pillMethod(props.method?.(entity))
-  const methods = [node.before, node.after].map(side => (side && !fileNode ? pillMethod(props.method?.(side)) : method))
-  const shown = methodLabelLines(entity.label, method, labelRoom, lineLimit, textScale)
-  const labels = [node.before, node.after].map((side, index) =>
-    side ? methodLabelLines(side.label, methods[index], labelRoom, lineLimit, textScale) : shown,
+  // A route's label is laid out with its method's pill in place of its method (`methodLabelLines`), where it fits.
+  const methodOf = (side: Entity) => (fileNode ? undefined : props.method?.(side))
+  const own = methodLabelLines(entity.label, methodOf(entity), labelRoom, lineLimit, textScale)
+  const sides = [node.before, node.after].map(side =>
+    side ? methodLabelLines(side.label, methodOf(side), labelRoom, lineLimit, textScale) : own,
   )
+  const shown = own.lines
+  const method = own.method
+  const labels = sides.map(side => side.lines)
+  const methods = sides.map(side => side.method)
   const labelBottom = labelY + (Math.max(...labels.map(lines => lines.length)) - 1) * cardTextMetrics.labelLine
   const cutDetails = details.filter((text, index) => text !== undefined && fileDetails[index] !== shownDetails[index])
   const whole = [

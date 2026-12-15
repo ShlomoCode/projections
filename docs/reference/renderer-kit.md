@@ -3981,11 +3981,13 @@ one whose method stays text, is itself.
 ### `methodLabelLines`
 
 ```ts
-methodLabelLines(label: string, method: string | undefined, room: number, max?: number, textScale?: number): Array<string>
+methodLabelLines(label: string, method: string | undefined, room: number, max?: number, textScale?: number): { lines: Array<string>; method: string | undefined }
 ```
 
-A label on its lines as `cardLabelLines` lays it out, with its method's pill room (`methodLabel`) kept whole: where
-the label is cut on its first line (a card of one label line), only the path after the room is cut.
+A label on its lines as `cardLabelLines` lays it out, with its method's pill room (`methodLabel`) kept whole, and the
+method its first line leads with as a pill: where the label is cut on its first line (a card of one label line), only
+the path after the room is cut. On a line with too little room for the pill and some of its path
+(`svgMethodMetrics.pathLeast`), the label is laid out as text, its method too, and no method is drawn as a pill.
 
 ### `methodRoom`
 

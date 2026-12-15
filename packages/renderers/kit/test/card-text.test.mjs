@@ -71,14 +71,21 @@ test("a route's label is measured with its method's pill room in place of its me
   assert.equal(methodLabel('GETTER /x', 'GET'), 'GETTER /x')
   // A label cut to one line keeps its pill's room whole, and cuts only its path in what the room leaves.
   const room = labelRoom(cardWidthRange.max, false)
-  const [cut] = methodLabelLines('OPTIONS /api/representations/{representationId}', 'OPTIONS', room, 1)
+  const {
+    lines: [cut],
+    method: drawn,
+  } = methodLabelLines('OPTIONS /api/representations/{representationId}', 'OPTIONS', room, 1)
   assert.ok(cut.startsWith('OPTIONS'.padEnd(methodRoom('OPTIONS'))))
   assert.ok(cut.length <= room && cut.includes('…'), cut)
-  assert.deepEqual(methodLabelLines('GET /a', 'GET', room, 1), ['GET  /a'])
+  assert.equal(drawn, 'OPTIONS')
+  assert.deepEqual(methodLabelLines('GET /a', 'GET', room, 1), {lines: ['GET  /a'], method: 'GET'})
   // A method too long for a pill (a route many methods share) stays text: no room is reserved, nothing is drawn over it.
   const many = 'GET|HEAD|POST|PUT|PATCH|DELETE'
   assert.equal(methodLabel(`${many} /orders`, many), `${many} /orders`)
-  assert.deepEqual(methodLabelLines(`${many} /orders`, many, room, 1), cardLabelLines(`${many} /orders`, room, 1))
+  assert.deepEqual(methodLabelLines(`${many} /orders`, many, room, 1), {
+    lines: cardLabelLines(`${many} /orders`, room, 1),
+    method: undefined,
+  })
   const sharedLine = diffCardText({after: {id: 'route', kind: 'route', label: `${many} /orders`}, method: () => many}).lines.find(
     line => line.className === 'node-label',
   )
@@ -95,7 +102,15 @@ test("a route's label is measured with its method's pill room in place of its me
     line => line.className === 'node-label',
   )
   assert.equal(scaled?.method?.name, 'GET')
-  assert.deepEqual(methodLabelLines('GET /api/representations/{representationId}', 'GET', 12, 1, 2)[0].slice(0, 4), 'GET ')
+  assert.equal(methodLabelLines('GET /api/representations/{representationId}', 'GET', 12, 1, 2).lines[0]?.slice(0, 4), 'GET ')
+  // Where the pill would leave its path too little room, the label is text, method and all, and no pill is drawn: it
+  // never runs past its line.
+  const narrow = methodLabelLines('OPTIONS|HEAD /a', 'OPTIONS|HEAD', 12, 1, 2)
+  assert.equal(narrow.method, undefined)
+  assert.ok(
+    narrow.lines.every(line => line.length <= 12),
+    JSON.stringify(narrow),
+  )
   // A card sizes and lays out the label as it is drawn: a pilled label needs a character more than its text.
   const route = {after: {id: 'route:GET /api/orders/{id}/items/{itemId}', kind: 'route', label: 'GET /api/orders/{id}/items/{itemId}'}}
   const plain = graphCardWidth(route)
@@ -141,6 +156,10 @@ test("a card band item that leads with a request method draws its pill, then the
   const [plain] = cardSection({after: [`GET ${path}`]}, long, 200, 1, false).after.lines
   const [pilled] = cardSection({after: [`GET ${path}`]}, band, 200, 1, false).after.lines
   assert.ok(pilled.text.length < plain.text.length - 'GET '.length + 1)
+  // A pill that would leave its text too little room stays text too.
+  const [tight] = cardSection({after: ['OPTIONS /a']}, band, 100, 1, false).after.lines
+  assert.equal(tight.method, undefined)
+  assert.ok(tight.text.startsWith('OPTIONS') || tight.text.startsWith('OPTI'), tight.text)
   // A method too long for a pill stays in the item's text.
   const [shared] = cardSection({after: ['GET|HEAD|POST|PUT|PATCH /orders']}, band, 320, 1, false).after.lines
   assert.equal(shared.method, undefined)

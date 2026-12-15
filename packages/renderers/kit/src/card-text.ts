@@ -106,8 +106,10 @@ export function labelMethod(label: string, method: string | undefined): string |
 }
 
 /**
- * A label on its lines as `cardLabelLines` lays it out, with its method's pill room (`methodLabel`) kept whole: where
- * the label is cut on its first line (a card of one label line), only the path after the room is cut.
+ * A label on its lines as `cardLabelLines` lays it out, with its method's pill room (`methodLabel`) kept whole, and the
+ * method its first line leads with as a pill: where the label is cut on its first line (a card of one label line), only
+ * the path after the room is cut. On a line with too little room for the pill and some of its path
+ * (`svgMethodMetrics.pathLeast`), the label is laid out as text, its method too, and no method is drawn as a pill.
  */
 export function methodLabelLines(
   label: string,
@@ -115,14 +117,16 @@ export function methodLabelLines(
   room: number,
   max: number = titleLines,
   textScale = 1,
-): string[] {
-  const measured = methodLabel(label, method, textScale)
-  const lines = cardLabelLines(measured, room, max)
+): {lines: string[]; method: string | undefined} {
   const pilled = labelMethod(label, method)
-  if (pilled === undefined) return lines
+  if (pilled === undefined || room - methodRoom(pilled, textScale) < svgMethodMetrics.pathLeast) {
+    return {lines: cardLabelLines(label, room, max), method: undefined}
+  }
+  const measured = methodLabel(label, pilled, textScale)
+  const lines = cardLabelLines(measured, room, max)
   const lead = pilled.padEnd(methodRoom(pilled, textScale))
-  if (lines[0]?.startsWith(lead)) return lines
-  return [lead + cutKeepingEnd(measured.slice(lead.length), room - lead.length)]
+  if (lines[0]?.startsWith(lead)) return {lines, method: pilled}
+  return {lines: [lead + cutKeepingEnd(measured.slice(lead.length), room - lead.length)], method: pilled}
 }
 
 /** `text` cut to at most `room` characters: whole when it fits, else its start and an ellipsis. */

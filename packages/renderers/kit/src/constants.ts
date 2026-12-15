@@ -132,9 +132,10 @@ export const cardWidthRange = {min: 112, max: 216} as const
  * gap before the path after it, and its height, centred on the capitals of the line it leads: two less than a diff
  * card's line (`diffCardMetrics.line`), so a relabeled route's old and new pills, a line apart, keep a gap. `longest` is
  * the most characters a pill holds (`OPTIONS|HEAD`): a longer method, such as a route many methods share, stays text, so
- * no pill is wider than a card can hold.
+ * no pill is wider than a card can hold. `pathLeast` is the fewest characters a line must keep for the path after its
+ * pill (an ellipsis and a character); a line with less room draws its method as text.
  */
-export const svgMethodMetrics = {padding: 4, gap: 4, height: 12, longest: 12} as const
+export const svgMethodMetrics = {padding: 4, gap: 4, height: 12, longest: 12, pathLeast: 2} as const
 /** A recessed card section: room for a leading icon, rows, and overlapping system discs. */
 export const bandMetrics = {
   width: 320,

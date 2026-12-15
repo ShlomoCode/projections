@@ -94,7 +94,7 @@ export function labelGrowth(
       1,
       ...sides.map(side => {
         const room = labelRoom(widths.get(row.id) ?? 0, props.prose?.(side) ?? false, textScale, reserve(row))
-        return methodLabelLines(side.label, props.method?.(side), room, max, textScale).length
+        return methodLabelLines(side.label, props.method?.(side), room, max, textScale).lines.length
       }),
     )
     if (lines > 1) growth.set(row.id, (lines - 1) * cardTextMetrics.labelLine)

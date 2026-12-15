@@ -12,6 +12,7 @@ import {
   methodRoom,
 } from '../card-text.js'
 import {cardIconRoom} from '../card-icons.js'
+import {svgMethodMetrics} from '../constants.js'
 import {metricLayout} from '../card-metrics.js'
 import {svgStatusWidth} from '../svg-status.js'
 import {cardFooterHeight, cardHeight} from '../layout.js'
@@ -27,6 +28,8 @@ interface Label {
   tone?: 'was' | 'now'
   /** The request method it leads with, laid out as its pill's room (`methodLabel`). */
   method?: string | undefined
+  /** The label as written, for a line with too little room for its pill (`svgMethodMetrics.pathLeast`). */
+  plain?: string
 }
 
 /** The kind line of a card that isn't a file's: the kind, its note and its detail per revision. */
@@ -118,9 +121,13 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   const labelOf = (side: Entity, tone?: 'was' | 'now'): Label => {
     // A method only where the label leads with it and a space (`labelMethod`): `GETTER /x` doesn't lead with `GET`.
     const method = file ? undefined : labelMethod(side.label, input.method?.(side))
-    return {text: methodLabel(side.label, method, scale), ...(tone ? {tone} : {}), ...(method === undefined ? {} : {method})}
+    return {
+      text: methodLabel(side.label, method, scale),
+      ...(tone ? {tone} : {}),
+      ...(method === undefined ? {} : {method, plain: side.label}),
+    }
   }
-  const labels: Label[] =
+  const pilledLabels: Label[] =
     input.before && input.after && input.before.label !== input.after.label
       ? [labelOf(input.before, 'was'), labelOf(input.after, 'now')]
       : [labelOf(entity)]
@@ -132,6 +139,12 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   // then wraps to that width.
   const labelLeft = file ? left + reserve : left
   const labelRoom = labelRoomOn(input, widest, labelLeft)
+  // A line with too little room for a method's pill and some of its path draws the label as written, its method too.
+  const labels = pilledLabels.map(label =>
+    label.method !== undefined && labelRoom - methodRoom(label.method, scale) < svgMethodMetrics.pathLeast
+      ? {text: label.plain ?? label.text, ...(label.tone ? {tone: label.tone} : {})}
+      : label,
+  )
   const natural = naturalWidth(input, kind, labels, left, labelRoom, reserve)
   const cardWidth = input.width ?? Math.min(widest, Math.max(cardWidthRange.min, Math.ceil(natural / 4) * 4))
   const width = cardWidth - m.textInset - left

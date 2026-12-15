@@ -157,6 +157,18 @@ function rowContent(
   return {icon: first.icon ?? icon, parts}
 }
 
+/**
+ * A part as its row draws it: with its method's pill where the pill leaves its text some room
+ * (`svgMethodMetrics.pathLeast`), else with its method as part of its text.
+ */
+function pilledPart(part: Part, room: number, scale: number): Part {
+  if (part.method === undefined) return part
+  const pill = svgMethodWidth(part.method, scale) + svgMethodMetrics.gap
+  if (room - pill >= svgMethodMetrics.pathLeast * cardTextWidth('x', 'mono', scale)) return part
+  const {method, ...rest} = part
+  return {...rest, text: `${method} ${part.text}`}
+}
+
 /** Lay out complete bands for a diff or one revision. Each line reserves the same leading icon column. */
 export function layoutBand(
   before: readonly CardBandRow[],
@@ -182,7 +194,8 @@ export function layoutBand(
     const content = rowContent(row, prior, compare, locale)
     let x = 0
     let leading = true
-    for (const part of content.parts) {
+    for (const given of content.parts) {
+      const part = pilledPart(given, room, scale)
       const style = part.note || part.discs ? 'prose' : 'mono'
       const advance = cardTextWidth('x', style, scale)
       // A request method's pill leads its text, and takes its room (`SvgHttpMethod`).

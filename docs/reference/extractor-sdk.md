@@ -322,6 +322,25 @@ The JSON pointer of the value `keys` lead to from a document's top: `["dependenc
 pub fn key(parts: &[&str]) -> String
 ```
 
+### `label_format`
+
+```rust
+pub fn label_format(item: Value, format: LabelFormat) -> Value
+```
+
+Declares what an item's whole label is (`labelFormat`), and returns it.
+
+### `label_parts`
+
+```rust
+pub fn label_parts(item: Value, parts: &[(LabelFormat, &str)]) -> Value
+```
+
+Sets an item's label from runs of code and text (`labelParts`), and
+returns it: the label is the runs joined. Empty runs are dropped and
+neighbours in one format joined; a label of one format is declared whole
+(`labelFormat`) instead, and an empty one not at all.
+
 ### `main`
 
 ```rust
@@ -1262,6 +1281,23 @@ replays have no line of their own, and neither do array items.
 | `line` | `pub fn line(&self, pointer: &str) -> Option<usize>` | The line of the key naming the value at `pointer`, if the document writes one. |
 | `nearest` | `pub fn nearest(&self, pointer: &str) -> Option<usize>` | The line of the nearest key on `pointer`: its own, else its closest enclosing key's. For a value the document doesn't write where the pointer says (one a `$ref` or a merge brings in), the line of what holds it. |
 | `yaml` | `pub fn yaml(source: &str) -> Self` | The keys of a YAML document (the first, of a stream with several). |
+
+### `LabelFormat`
+
+```rust
+pub enum LabelFormat
+```
+
+What a label, or a run of one, is: code (an identifier, a path, a route),
+which renderers set in the code font, or text (words people wrote: a
+display name, a task name, a schedule), set in the UI font. A label that
+declares neither is code.
+
+| Member | Signature | Description |
+|---|---|---|
+| `Code` | `Code` |  |
+| `name` | `pub fn name(self) -> &'static str` | The format as an extraction writes it. |
+| `Text` | `Text` |  |
 
 ### `Output`
 

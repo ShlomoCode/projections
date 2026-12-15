@@ -3514,6 +3514,14 @@ What `edgeLabels` reads from a drawn relationship.
 | `kind` | `kind: string` | Its kind as drawn (its After revision's, else its Before's). |
 | `toId` | `toId: string` | The card it ends at, as an entity row. |
 
+### `labelMethod`
+
+```ts
+labelMethod(label: string, method: string | undefined): string | undefined
+```
+
+The method a label's pill draws: `method`, where a pill holds it (`pillMethod`) and the label leads with it and a space.
+
 ### `LabelPart`
 
 ```ts

@@ -94,9 +94,15 @@ export function pillMethod(method: string | undefined): string | undefined {
  * one whose method stays text, is itself.
  */
 export function methodLabel(label: string, method: string | undefined, textScale = 1): string {
-  const pilled = pillMethod(method)
-  if (pilled === undefined || !label.startsWith(`${pilled} `)) return label
+  const pilled = labelMethod(label, method)
+  if (pilled === undefined) return label
   return pilled.padEnd(methodRoom(pilled, textScale)) + label.slice(pilled.length + 1)
+}
+
+/** The method a label's pill draws: `method`, where a pill holds it (`pillMethod`) and the label leads with it and a space. */
+export function labelMethod(label: string, method: string | undefined): string | undefined {
+  const pilled = pillMethod(method)
+  return pilled !== undefined && label.startsWith(`${pilled} `) ? pilled : undefined
 }
 
 /**
@@ -112,8 +118,8 @@ export function methodLabelLines(
 ): string[] {
   const measured = methodLabel(label, method, textScale)
   const lines = cardLabelLines(measured, room, max)
-  const pilled = pillMethod(method)
-  if (pilled === undefined || measured === label) return lines
+  const pilled = labelMethod(label, method)
+  if (pilled === undefined) return lines
   const lead = pilled.padEnd(methodRoom(pilled, textScale))
   if (lines[0]?.startsWith(lead)) return lines
   return [lead + cutKeepingEnd(measured.slice(lead.length), room - lead.length)]

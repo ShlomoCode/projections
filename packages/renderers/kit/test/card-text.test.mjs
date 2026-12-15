@@ -89,6 +89,13 @@ test("a route's label is measured with its method's pill room in place of its me
   )
   assert.equal(getter?.method, undefined)
   assert.equal(getter?.spans.map(span => span.text).join(''), 'GETTER /x')
+  // At a larger text scale the pill's room can be the method and one space: the pill is drawn all the same.
+  assert.equal(methodLabel('GET /a', 'GET', 2), 'GET /a')
+  const scaled = diffCardText({after: {id: 'scaled', kind: 'route', label: 'GET /a'}, method: () => 'GET', textScale: 2}).lines.find(
+    line => line.className === 'node-label',
+  )
+  assert.equal(scaled?.method?.name, 'GET')
+  assert.deepEqual(methodLabelLines('GET /api/representations/{representationId}', 'GET', 12, 1, 2)[0].slice(0, 4), 'GET ')
   // A card sizes and lays out the label as it is drawn: a pilled label needs a character more than its text.
   const route = {after: {id: 'route:GET /api/orders/{id}/items/{itemId}', kind: 'route', label: 'GET /api/orders/{id}/items/{itemId}'}}
   const plain = graphCardWidth(route)

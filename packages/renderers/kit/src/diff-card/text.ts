@@ -7,9 +7,9 @@ import {
   cardTextWidth,
   cardWidthRange,
   contextLength,
+  labelMethod,
   methodLabel,
   methodRoom,
-  pillMethod,
 } from '../card-text.js'
 import {cardIconRoom} from '../card-icons.js'
 import {metricLayout} from '../card-metrics.js'
@@ -116,10 +116,9 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   const kind = file ? undefined : kindLine(input)
   // A route's label leads with its method's pill room (`methodLabel`), a file's never.
   const labelOf = (side: Entity, tone?: 'was' | 'now'): Label => {
-    const method = file ? undefined : pillMethod(input.method?.(side))
-    const text = methodLabel(side.label, method, scale)
-    // A method only where the label was laid out with its pill's room: `GETTER /x` doesn't lead with `GET`.
-    return {text, ...(tone ? {tone} : {}), ...(text === side.label ? {} : {method})}
+    // A method only where the label leads with it and a space (`labelMethod`): `GETTER /x` doesn't lead with `GET`.
+    const method = file ? undefined : labelMethod(side.label, input.method?.(side))
+    return {text: methodLabel(side.label, method, scale), ...(tone ? {tone} : {}), ...(method === undefined ? {} : {method})}
   }
   const labels: Label[] =
     input.before && input.after && input.before.label !== input.after.label

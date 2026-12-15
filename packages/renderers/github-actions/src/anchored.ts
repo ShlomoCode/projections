@@ -14,10 +14,13 @@ export interface Course {
   target: Card & {id: string}
   /** The layouts' course, which runs round the cards between its ends. */
   laid: Spline
-  /** How it is drawn: `unchanged`, or the change its hue shows. Arrows drawn alike may share a port and a track. */
+  /**
+   * How it is drawn: `unchanged`, or its change, whose hue it shows while its step emphasizes it. Arrows drawn alike
+   * may share a port and a track; a change keeps its own whether its hue shows now or not, so highlighting moves nothing.
+   */
   look: string
-  /** How strongly its hue shows, 0 to 1: how far it keeps from the arrows drawn otherwise. */
-  emphasis: number
+  /** How present it is, 0 to 1, as its cards bring it: how far it keeps from the arrows drawn otherwise. */
+  presence: number
 }
 
 /** Where an arrow leaves its source and enters its target: the middles of the faces the flow crosses. */
@@ -81,16 +84,20 @@ export function anchoredRoute(
 }
 
 /**
- * Offsets, centred on 0 and `spacing` apart at full emphasis, for the looks `items` are drawn in, ordered by `order`
- * (where each look's arrows go), each item taking its look's: none where they all look alike. They scale with the
- * strongest emphasis among them, so arrows draw apart as their colors part and meet again as they fade.
+ * Offsets, centred on 0 and `spacing` apart, for the looks `items` are drawn in, ordered by `order` (where each look's
+ * arrows go), each item taking its look's: none where they all look alike. They scale with how present the second
+ * look is (each look as present as its most present arrow), so arrows part as one drawn otherwise arrives beside them
+ * and meet again as it leaves, never jumping.
  */
-function spread<T extends {look: string; emphasis: number}>(items: readonly T[], order: (item: T) => number, spacing: number) {
+function spread<T extends {look: string; presence: number}>(items: readonly T[], order: (item: T) => number, spacing: number) {
   const offsets = new Map<T, number>()
   const looks = new Map<string, number[]>()
   for (const item of items) looks.set(item.look, [...(looks.get(item.look) ?? []), order(item)])
   if (looks.size < 2) return offsets
-  const strength = Math.max(...items.map(item => item.emphasis))
+  const present = [...looks.keys()]
+    .map(look => Math.max(...items.filter(item => item.look === look).map(item => item.presence)))
+    .toSorted((a, b) => b - a)
+  const strength = present[1] ?? 0
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
   const ranked = [...looks].toSorted(([a, at], [b, bt]) => mean(at) - mean(bt) || a.localeCompare(b)).map(([look]) => look)
   for (const item of items) offsets.set(item, (ranked.indexOf(item.look) - (ranked.length - 1) / 2) * spacing * strength)

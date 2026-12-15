@@ -856,16 +856,16 @@ test('a staged arrow runs between the middles of its cards as drawn: straight wh
   assert.equal(around.length, laid.length, 'keeps the laid course round the card between, rather than one S through it')
 })
 
-test('arrows drawn differently leave one card apart, as far as their colors differ, and meet as they fade', () => {
+test('arrows drawn differently leave one card apart, parting as one arrives and meeting as it leaves', () => {
   const source = {id: 'job:build', x: 300, y: 100, width: 300, height: 100}
   const left = {id: 'job:lint', x: 100, y: 400, width: 160, height: 80}
   const right = {id: 'job:sign', x: 500, y: 400, width: 160, height: 80}
-  const course = (target, look, emphasis) => ({key: target.id, source, target, laid: [], look, emphasis})
+  const course = (target, look, presence) => ({key: target.id, source, target, laid: [], look, presence})
   const leaving = (routes, id) => routes.get(id)[0].x - source.x
-  const apart = stagedRoutes([course(left, 'unchanged', 0), course(right, 'added', 1)], [source, left, right], 'vertical')
+  const apart = stagedRoutes([course(left, 'unchanged', 1), course(right, 'added', 1)], [source, left, right], 'vertical')
   assert.deepEqual([leaving(apart, 'job:lint'), leaving(apart, 'job:sign')], [-8, 8], 'apart, each toward where it goes')
-  const fading = stagedRoutes([course(left, 'unchanged', 0), course(right, 'added', 0.25)], [source, left, right], 'vertical')
+  const fading = stagedRoutes([course(left, 'unchanged', 1), course(right, 'added', 0.25)], [source, left, right], 'vertical')
   assert.deepEqual([leaving(fading, 'job:lint'), leaving(fading, 'job:sign')], [-2, 2])
-  const alike = stagedRoutes([course(left, 'unchanged', 0), course(right, 'unchanged', 0)], [source, left, right], 'vertical')
+  const alike = stagedRoutes([course(left, 'unchanged', 1), course(right, 'unchanged', 1)], [source, left, right], 'vertical')
   assert.deepEqual([leaving(alike, 'job:lint'), leaving(alike, 'job:sign')], [0, 0], 'alike, from the middle as one line')
 })

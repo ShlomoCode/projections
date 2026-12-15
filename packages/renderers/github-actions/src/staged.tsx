@@ -190,15 +190,15 @@ export function StagedArrows({
 }) {
   const nodes = new Map(drawn.nodes.map(node => [node.id, node]))
   const cards: RouteObstacle[] = drawn.nodes.map(node => ({id: node.id, x: node.x, y: node.y, width: node.width, height: node.height}))
-  // How each arrow is drawn now: its hue while its step emphasizes it, else plain.
+  // How each arrow is drawn now (its hue while its step emphasizes it, else plain), and how it is routed: by its change.
   const shown = drawn.edges.flatMap(edge => {
     const source = nodes.get(edge.fromId),
       target = nodes.get(edge.toId)
     if (!source || !target || edge.points.length < endedRoutePoints) return []
     const emphasis = strength(edge)
     const change = isChanged(edge) && isDrawn(emphasis) ? classifyChange(edge) : undefined
-    const look = change ?? 'unchanged'
-    return [{edge, emphasis, change, course: {key: edge.key, source, target, laid: edge.points, look, emphasis: change ? emphasis : 0}}]
+    const look = isChanged(edge) ? classifyChange(edge) : 'unchanged'
+    return [{edge, emphasis, change, course: {key: edge.key, source, target, laid: edge.points, look, presence: edge.opacity}}]
   })
   const routes = stagedRoutes(
     shown.map(({course}) => course),

@@ -1,0 +1,140 @@
+//! Failures as they are shared: what a CI artifact, a pull request comment, a job summary, annotations and SARIF say
+//! of a failed process, and where the rest is.
+
+use super::reasons::structured;
+
+/// Why a process failed, as it may be said where others read it (a CI artifact and its manifest, a pull request
+/// comment, a job summary, annotations, SARIF): the failure the extractor reported, as its envelope (its summary, and
+/// its first error's location and code, [`projections_extractor_sdk::Failed::envelope`]); for one stopped at its
+/// timeout, the runner's message; else how it exited. Never a line of what the process, or a tool it ran, wrote: that
+/// is the payload [`process_reason`] picks for the run's log, which it names, linked when CI says where it is
+/// ([`run_log`]).
+pub fn shared_reason(failure: &super::ProcessFailure) -> String {
+    shared_reason_in(failure, run_log(|name| std::env::var(name).ok()).as_deref())
+}
+
+/// [`shared_reason`], for a run whose log is at `log`, when it is known.
+pub(crate) fn shared_reason_in(failure: &super::ProcessFailure, log: Option<&str>) -> String {
+    let place = log.map_or_else(|| "the run's log".to_owned(), |url| format!("the run's log ({url})"));
+    if let Some(failed) = structured(failure) {
+        let envelope = failed.envelope();
+        let withheld = failed.first.is_some() || !failure.stderr.is_empty();
+        return if withheld {
+            sentence(&envelope, &format!("What the tool said is in {place}."))
+        } else {
+            envelope
+        };
+    }
+    if failure.timed_out() {
+        return failure.message().to_owned();
+    }
+    sentence(
+        failure.message(),
+        &format!(
+            "It didn't report why: its stderr is in {place}. An extractor that reports its failure with a summary (an SDK's `fail`) is named here by it."
+        ),
+    )
+}
+
+/// Where the run's log is, when CI says: a GitHub Actions run's attempt, from the variables every job has
+/// (`GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`), each checked for its form so
+/// a value that isn't one names no place.
+pub(crate) fn run_log(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let server = variable("GITHUB_SERVER_URL")?;
+    let repository = variable("GITHUB_REPOSITORY")?;
+    let run = variable("GITHUB_RUN_ID")?;
+    let attempt = variable("GITHUB_RUN_ATTEMPT").unwrap_or_else(|| "1".to_owned());
+    let host = server.strip_prefix("https://")?;
+    let named = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    let number = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
+    let (owner, name) = repository.split_once('/')?;
+    let valid = !host.is_empty()
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || "-.:".contains(c))
+        && named(owner)
+        && named(name)
+        && number(&run)
+        && number(&attempt);
+    valid.then(|| format!("https://{host}/{owner}/{name}/actions/runs/{run}/attempts/{attempt}"))
+}
+
+/// `first`, then `then`, as two sentences.
+fn sentence(first: &str, then: &str) -> String {
+    let stop = if first.ends_with(['.', '!', '?']) { "" } else { "." };
+    format!("{first}{stop} {then}")
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    /// How a shared diagnostic names the run's log where these tests run: linked in a GitHub Actions job.
+    pub(crate) fn log_place() -> String {
+        super::run_log(|name| std::env::var(name).ok()).map_or_else(|| "the run's log".to_owned(), |url| format!("the run's log ({url})"))
+    }
+
+    #[test]
+    fn the_run_s_log_is_linked_where_ci_says_where_it_is() {
+        let job = |name: &str| {
+            [
+                ("GITHUB_SERVER_URL", "https://github.com"),
+                ("GITHUB_REPOSITORY", "example/shop"),
+                ("GITHUB_RUN_ID", "4242"),
+                ("GITHUB_RUN_ATTEMPT", "2"),
+            ]
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned())
+        };
+        let url = super::run_log(job).unwrap();
+        assert_eq!(url, "https://github.com/example/shop/actions/runs/4242/attempts/2");
+        let failure = super::super::ProcessFailure::exited("python3", "python3 exited with exit status: 1", "boom\n", false);
+        assert!(super::shared_reason_in(&failure, Some(&url)).contains(&format!("its stderr is in the run's log ({url})")));
+        // Outside CI, or with a value that isn't of its form, no place is named.
+        assert_eq!(super::run_log(|_| None), None);
+        let odd = |name: &str| {
+            if name == "GITHUB_RUN_ID" {
+                Some("1; rm".to_owned())
+            } else {
+                job(name)
+            }
+        };
+        assert_eq!(super::run_log(odd), None);
+    }
+
+    #[test]
+    fn a_shared_diagnostic_never_quotes_what_a_process_or_its_tool_wrote() {
+        let marker = "pj-canary-diagnostic-4c1e";
+        let reported = format!(
+            r#"{{"protocolVersion":0,"failure":{{"summary":"The build of App.csproj failed with 1 error","first":{{"message":"{marker}","path":"src/App.cs","line":12,"code":"CS0103"}}}}}}"#
+        );
+        let structured = anyhow::Error::from(super::super::ProcessFailure {
+            stdout: reported.into_bytes(),
+            ..super::super::ProcessFailure::exited("projections", "projections exited with 1", &format!("error: {marker}\n"), false)
+        });
+        let unreported = anyhow::Error::from(super::super::ProcessFailure::exited(
+            "python3",
+            "python3 exited with exit status: 1",
+            &format!("Traceback (most recent call last):\nValueError: https://user:{marker}@db.example.test/{marker}\n"),
+            false,
+        ));
+        let place = log_place();
+        for (error, shared) in [
+            (
+                &structured,
+                format!("The build of App.csproj failed with 1 error. First: src/App.cs:12 CS0103. What the tool said is in {place}."),
+            ),
+            (
+                &unreported,
+                format!(
+                    "python3 exited with exit status: 1. It didn't report why: its stderr is in {place}. An extractor that reports its failure with a summary (an SDK's `fail`) is named here by it."
+                ),
+            ),
+        ] {
+            assert_eq!(super::super::diagnostic(error)["message"], shared);
+        }
+        // The run's log says what the tool said, without the credentials in its URLs.
+        assert!(super::super::detail(&structured).contains(&format!("CS0103: {marker}")));
+        assert_eq!(
+            super::super::detail(&unreported),
+            format!("ValueError: https://db.example.test/{marker}")
+        );
+    }
+}

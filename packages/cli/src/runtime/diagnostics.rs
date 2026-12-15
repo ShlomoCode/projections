@@ -83,10 +83,10 @@ pub fn diagnostic_code(error: &anyhow::Error) -> &'static str {
 }
 
 /// A failure as a diagnostic, the form that is shared (a batch, a CI artifact's manifest, a pull request comment, a
-/// job summary, annotations, SARIF): for a process that failed, its envelope ([`super::reasons::shared_reason`]),
+/// job summary, annotations, SARIF): for a process that failed, its envelope ([`super::shared::shared_reason`]),
 /// never what it or a tool it ran wrote, which [`detail`] says in the run's log.
 pub fn diagnostic(error: &anyhow::Error) -> Value {
-    let message = diagnostic_message(error, super::reasons::shared_reason);
+    let message = diagnostic_message(error, super::shared::shared_reason);
     // A backstop for what else a message quotes, such as a failed Git command's remote.
     let message = projections_extractor_sdk::redaction::without_credentials(&message);
     json!({"severity":"error","code":diagnostic_code(error),"path":"","message":message})

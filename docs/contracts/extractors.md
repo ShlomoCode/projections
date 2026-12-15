@@ -297,12 +297,18 @@ hold the commit.
 
 An extractor that doesn't report one is said, where others read it, by how it
 exited (`python3 exited with exit status: 1`), with a note that its stderr is in
-the run's log. The run's log names its stderr's line that says why: its first
-error line, else the first line naming a file and line with a message
-(`src/a.ts:3: …`, `App.cs(12,7): error CS0103: …`, never a warning), never just
-the last line when one names a file. The Rust SDK's `main` writes a failure
-report for every error, not only `fail`'s: one that isn't is reported by its own
-messages, where a tool that failed says only that it failed.
+the run's log, linked to the run in GitHub Actions. **If you write a custom
+extractor and want a pull request or a CI artifact to say why it failed, report
+the failure with `fail` and a summary a person can act on, in your own words**
+(`fail("No flags file at config/flags.yaml: add one or set inputs.path")`);
+whatever you only print to stderr stays in the run's log. Put a tool's or an
+application's own text in `first.message`, never in the summary. The run's log
+names its stderr's line that says why: its first error line, else the first line
+naming a file and line with a message (`src/a.ts:3: …`,
+`App.cs(12,7): error CS0103: …`, never a warning), never just the last line when
+one names a file. The Rust SDK's `main` writes a failure report for every error,
+not only `fail`'s: one that isn't is reported by its own messages, where a tool
+that failed says only that it failed.
 
 A warning is something about the revision that doesn't fail the extraction, such
 as errors in files outside what it reads. It is a diagnostic like `first`,

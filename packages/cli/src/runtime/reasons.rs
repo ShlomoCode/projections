@@ -18,35 +18,6 @@ pub fn process_reason(failure: &super::ProcessFailure) -> String {
     reported(&projections_extractor_sdk::apart::without_announcements(&failure.stderr())).unwrap_or_else(|| failure.message().to_owned())
 }
 
-/// What a shared diagnostic adds when it leaves out what a tool said.
-const IN_THE_LOG: &str = "What the tool said is in the run's log.";
-
-/// What a shared diagnostic says of an extractor that didn't report why it failed.
-const UNREPORTED: &str = "It didn't report why: its stderr is in the run's log. An extractor that reports its failure (an SDK's `fail`) is named here by its summary.";
-
-/// Why a process failed, as it may be said where others read it (a CI artifact and its manifest, a pull request
-/// comment, a job summary, annotations, SARIF): the failure the extractor reported, as its envelope (its summary, and
-/// its first error's location and code, [`projections_extractor_sdk::Failed::envelope`]); for one stopped at its
-/// timeout, the runner's message; else how it exited. Never a line of what the process, or a tool it ran, wrote: that
-/// is the payload [`process_reason`] picks for the run's log.
-pub fn shared_reason(failure: &super::ProcessFailure) -> String {
-    if let Some(failed) = structured(failure) {
-        let envelope = failed.envelope();
-        let withheld = failed.first.is_some() || !failure.stderr.is_empty();
-        return if withheld { sentence(&envelope, IN_THE_LOG) } else { envelope };
-    }
-    if failure.timed_out() {
-        return failure.message().to_owned();
-    }
-    sentence(failure.message(), UNREPORTED)
-}
-
-/// `first`, then `then`, as two sentences.
-fn sentence(first: &str, then: &str) -> String {
-    let stop = if first.ends_with(['.', '!', '?']) { "" } else { "." };
-    format!("{first}{stop} {then}")
-}
-
 /// The failure an extractor reported on stdout, in the protocol's failure report (an SDK's `fail`), when it did.
 pub fn structured(failure: &super::ProcessFailure) -> Option<projections_extractor_sdk::Failed> {
     projections_extractor_sdk::read_failure_report(&failure.stdout).map(|(failed, _)| failed)
@@ -428,42 +399,6 @@ done";
     }
 
     #[test]
-    fn a_shared_diagnostic_never_quotes_what_a_process_or_its_tool_wrote() {
-        let marker = "pj-canary-diagnostic-4c1e";
-        let reported = format!(
-            r#"{{"protocolVersion":0,"failure":{{"summary":"The build of App.csproj failed with 1 error","first":{{"message":"{marker}","path":"src/App.cs","line":12,"code":"CS0103"}}}}}}"#
-        );
-        let structured = anyhow::Error::from(super::super::ProcessFailure {
-            stdout: reported.into_bytes(),
-            ..super::super::ProcessFailure::exited("projections", "projections exited with 1", &format!("error: {marker}\n"), false)
-        });
-        let unreported = anyhow::Error::from(super::super::ProcessFailure::exited(
-            "python3",
-            "python3 exited with exit status: 1",
-            &format!("Traceback (most recent call last):\nValueError: https://user:{marker}@db.example.test/{marker}\n"),
-            false,
-        ));
-        for (error, shared) in [
-            (
-                &structured,
-                "The build of App.csproj failed with 1 error. First: src/App.cs:12 CS0103. What the tool said is in the run's log.",
-            ),
-            (
-                &unreported,
-                "python3 exited with exit status: 1. It didn't report why: its stderr is in the run's log. An extractor that reports its failure (an SDK's `fail`) is named here by its summary.",
-            ),
-        ] {
-            assert_eq!(super::super::diagnostic(error)["message"], shared);
-        }
-        // The run's log says what the tool said, without the credentials in its URLs.
-        assert!(super::super::detail(&structured).contains(&format!("CS0103: {marker}")));
-        assert_eq!(
-            super::super::detail(&unreported),
-            format!("ValueError: https://db.example.test/{marker}")
-        );
-    }
-
-    #[test]
     fn an_extractors_failure_report_is_its_reason_with_what_the_runner_knows() {
         let report = br#"{"protocolVersion":0,"failure":{"summary":"TypeScript reported 2 errors in the sources the public API reads","first":{"message":"Object literal may only specify known properties","path":"src/build.ts","line":924,"code":"TS2353"}}}"#;
         let failure = super::super::ProcessFailure {
@@ -482,7 +417,10 @@ done";
         // Shared, the reason leaves out the tool's message: it is in the run's log.
         assert_eq!(
             super::super::diagnostic(&error)["message"],
-            "TypeScript reported 2 errors in the sources the public API reads. First: src/build.ts:924 TS2353. What the tool said is in the run's log. This commit's lockfiles differ from the working tree's (package-lock.json), and it used the working tree's packages."
+            format!(
+                "TypeScript reported 2 errors in the sources the public API reads. First: src/build.ts:924 TS2353. What the tool said is in {}. This commit's lockfiles differ from the working tree's (package-lock.json), and it used the working tree's packages.",
+                super::super::shared::tests::log_place()
+            )
         );
         assert_eq!(
             super::super::detail(&error),

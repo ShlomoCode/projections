@@ -158,16 +158,28 @@ function elkCourse(ctx: RoutingContext, segment: Segment, own: readonly string[]
   return (ctx.boundaries.length ? aroundBoundaries(ctx, segment) : undefined) ?? (moved && clear(moved, own) ? moved : elk)
 }
 
-/** A segment's route round the cards on their grid, keeping to the boundaries round them (see `boundaryRoute`). */
-export function aroundBoundaries(ctx: RoutingContext, segment: Segment) {
+/**
+ * A segment's route round the cards on their grid, keeping to the boundaries round them (see `boundaryRoute`): down the
+ * middle of the gaps between them, or `offset` across from it.
+ */
+export function aroundBoundaries(ctx: RoutingContext, segment: Segment, offset = 0) {
   const {end} = segment
   if (!end) return undefined
-  const key = `${segment.start.x},${segment.start.y},${end.x},${end.y},${segment.lead},${segment.from},${segment.to}`
+  const key = `${segment.start.x},${segment.start.y},${end.x},${end.y},${segment.lead},${segment.from},${segment.to},${offset}`
   if (ctx.gridRoutes.has(key)) return ctx.gridRoutes.get(key)
   routingWork.boundaryRoutes++
   const cards = [...ctx.cards].map(id => ctx.cornerBox(id))
   const facing = {x: -ctx.axis.x, y: -ctx.axis.y}
-  const route = boundaryRoute(segment.start, end, {leaving: ctx.axis, facing}, cards, ctx.boundaries, ctx.ownOf(segment), segment.lead)
+  const route = boundaryRoute(
+    segment.start,
+    end,
+    {leaving: ctx.axis, facing},
+    cards,
+    ctx.boundaries,
+    ctx.ownOf(segment),
+    segment.lead,
+    offset,
+  )
   ctx.gridRoutes.set(key, route)
   return route
 }

@@ -78,7 +78,8 @@ export function keepsTo(route: Spline, boundaries: readonly ArrowBoundary[], own
  * A route from `start` to `end` round `cards` that keeps to `boundaries`, leaving along `leaving` and arriving into the
  * face at `end` that looks out along `facing`: the cheapest course on the grid the cards' and boundaries' edges make
  * (see `routeAroundCards`), down the middle of the gaps between boundaries where it can, drawn as every route is
- * (`orthogonalSpline`) and ending with the arrowhead's lead-in when `lead`. Undefined when no course keeps to them.
+ * (`orthogonalSpline`) and ending with the arrowhead's lead-in when `lead`; `offset` across from each gap's middle, where
+ * it must keep off another route there. Undefined when no course keeps to them.
  */
 export function boundaryRoute(
   start: Point,
@@ -88,8 +89,10 @@ export function boundaryRoute(
   boundaries: readonly ArrowBoundary[],
   own: ReadonlySet<ArrowBoundary>,
   lead: boolean,
+  offset = 0,
 ): Spline | undefined {
-  const centring = {gaps: boundaryGaps(boundaries), lanes: new Map<string, number>()}
+  const gaps = boundaryGaps(boundaries)
+  const centring = {gaps, lanes: new Map(offset ? gaps.map(gap => [gap.id, offset] as const) : [])}
   const course =
     routeAroundCards(start, end, leaving, facing, cards, boundaries, own, centring) ??
     routeAroundCards(start, end, leaving, facing, cards, boundaries, own)
@@ -161,6 +164,15 @@ export function keepBackRoutes(
   }
 }
 
+/** The parts of the stretch from `low` to `high` that the stretch from `left` to `right` leaves clear. */
+function clearOf([low, high]: readonly [number, number], left: number, right: number): [number, number][] {
+  if (right <= low || left >= high) return [[low, high]]
+  const parts: [number, number][] = []
+  if (left > low) parts.push([low, left])
+  if (right < high) parts.push([right, high])
+  return parts
+}
+
 /**
  * The stretch of a card's in face (from `low` to `high` across the layers, top to bottom only) that `count` routes may
  * enter by without crossing a heading above it: the face less the headings of the boundaries holding the card that
@@ -179,12 +191,7 @@ export function enterable(
   for (const boundary of holding(boundaries, card)) {
     const {heading} = boundary
     if (!heading || heading.y + heading.height > card.y) continue
-    const [left, right] = [heading.x - beside, heading.x + heading.width + beside]
-    parts = parts.flatMap(([a, b]): [number, number][] =>
-      right <= a || left >= b
-        ? [[a, b]]
-        : [...(left > a ? [[a, left] as [number, number]] : []), ...(right < b ? [[right, b] as [number, number]] : [])],
-    )
+    parts = parts.flatMap(part => clearOf(part, heading.x - beside, heading.x + heading.width + beside))
   }
   const widest = parts.reduce<[number, number] | undefined>(
     (best, part) => (!best || part[1] - part[0] > best[1] - best[0] ? part : best),

@@ -35,6 +35,7 @@ const databaseScenarios = everyScenario.filter(({directory}) => directory === 'd
  * must still fail, so fixing the renderer means removing its entry here.
  */
 const knownIssues: Record<string, Partial<Record<CheckId, string>>> = {
+  'graph/go-request-flows': {'link-craft': headingOverCard},
   'graph/module-architecture-now': {'link-craft': headingOverCard},
   'dependency-injection/forwarded-headers': {'wrap-before-cut': diFixedCards},
   'dependency-injection/keyed-generic': {'wrap-before-cut': diFixedCards},

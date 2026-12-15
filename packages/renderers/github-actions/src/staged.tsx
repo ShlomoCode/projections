@@ -32,48 +32,52 @@ import type {Orientation} from './direction.js'
 import {crossfadeEnd, crossfadeStart, endedRoutePoints, swapPoint} from './constants.js'
 
 interface Laid {
-  transition: GraphTransition
+  transitions: Record<Orientation, GraphTransition>
   model: ComparisonModel
   schedule: readonly ScheduledStep[]
   graph: Graph
   sizes: Map<string, Size>
-  orientation: Orientation
 }
 
 /**
- * The comparison's staged transition (the kit's `createGraphTransition`), laid out once its cards are measured and its
- * way chosen: every job in the layer of its longest chain of needs, as the side-by-side panes lay them out, each its
- * own card with its own arrows, at the size `sizes` gives it in every layout. Undefined while it is laid out, or when
- * `active` is false; only one laid out for this graph, these sizes and this way is returned, so a new graph never draws
- * with the last one's places.
+ * The comparison's staged transitions (the kit's `createGraphTransition`), laid out both ways once its cards are
+ * measured, so a stage that turns (narrowed past the readable width, or a page that grows to its content) draws the
+ * other way at once rather than nothing while it is laid out: every job in the layer of its longest chain of needs, as
+ * the side-by-side panes lay them out, each its own card with its own arrows, at the size `sizes` gives it in every
+ * layout. Undefined while they are laid out, or when `active` is false; only those laid out for this graph and these
+ * sizes are returned, so a new graph never draws with the last one's places.
  */
-export function useStagedTransition(
+export function useStagedTransitions(
   active: boolean,
   model: ComparisonModel,
   schedule: readonly ScheduledStep[],
   graph: Graph,
   sizes: Map<string, Size> | undefined,
-  orientation: Orientation | undefined,
-): GraphTransition | undefined {
+): Record<Orientation, GraphTransition> | undefined {
   const [laid, setLaid] = useState<Laid>()
   useEffect(() => {
-    if (!active || !sizes || !orientation || sizes.size !== graph.nodes.length) return undefined
+    if (!active || sizes?.size !== graph.nodes.length) return undefined
     let live = true
     const widths = new Map([...sizes].map(([id, size]) => [id, size.width]))
     const heights = new Map([...sizes].map(([id, size]) => [id, size.height]))
     const include = new Set(graph.nodes.map(row => row.id))
-    void createGraphTransition(model, schedule, {orientation, include, widths, heights, layering: 'depth', blocks: false}).then(
-      transition => {
-        if (live) setLaid({transition, model, schedule, graph, sizes, orientation})
-      },
-    )
+    const layOut = (way: Orientation) =>
+      createGraphTransition(model, schedule, {orientation: way, include, widths, heights, layering: 'depth', blocks: false})
+    void Promise.all([layOut('horizontal'), layOut('vertical')]).then(([horizontal, vertical]) => {
+      if (live) setLaid({transitions: {horizontal, vertical}, model, schedule, graph, sizes})
+    })
     return () => {
       live = false
     }
-  }, [active, model, schedule, graph, sizes, orientation])
+  }, [active, model, schedule, graph, sizes])
   // A schedule for the other direction (`DirectionLatch`) mirrors the same frames: the last one draws while it is laid out.
-  const current = laid?.model === model && laid.graph === graph && laid.sizes === sizes && laid.orientation === orientation
-  return active && current ? laid.transition : undefined
+  const current = laid?.model === model && laid.graph === graph && laid.sizes === sizes
+  return active && current ? laid.transitions : undefined
+}
+
+/** How wide the workflow draws each way, as its union of both revisions lays it out: what the way it runs is chosen by. */
+export function stagedWidths(transitions: Record<Orientation, GraphTransition>): Record<Orientation, number> {
+  return {horizontal: transitions.horizontal.diff.width, vertical: transitions.vertical.diff.width}
 }
 
 /** The drawing's size across every layout the transition moves between, so the view never zooms while it plays. */

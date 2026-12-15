@@ -30,7 +30,7 @@ import {comparisonSide} from '@githubnext/projections-renderer-sdk/crossover'
 import {centredAcross, openingMargin} from './constants.js'
 import {hiddenNeeds} from './scope.js'
 import {useRevisionSizes} from './revision-sizes.js'
-import {boxOf, StagedArrows, StagedCards, stagedBounds, useStagedTransition} from './staged.js'
+import {boxOf, StagedArrows, StagedCards, stagedBounds, stagedWidths, useStagedTransitions} from './staged.js'
 
 /** What the projection describes, for a revision without it (`AbsentDomain`). */
 export const subjectNoun = 'workflow'
@@ -93,12 +93,15 @@ export function WorkflowView(props: RendererProps<typeof accepts>) {
   // The cards' text is the same whichever way they run, so its floor is known once they are measured.
   const ownFloor = useOpeningFloor(scroller, sizes)
   const chosen = useChooser(graph, diffGraph, sizes, ownFloor, frame)
-  const laid = useLayouts(graph, sizes, drawnSide, chosen.chooser)
+  // A staged comparison chooses its way by its own transitions' widths: it lays out none of the panes' layouts.
+  const laid = useLayouts(graph, sizes, drawnSide, staged ? undefined : chosen.chooser)
+  const transitions = useStagedTransitions(staged && chosen.chooser !== undefined, model, props.schedule, graph, sizes)
   const stagePadding = useStagePadding()
   const stageWidth = useStageWidth(scroller, graph.nodes.length > 0)
   const chosenFloor = chosen.floor
-  const orientation = laid ? direction(laid.widths, stageWidth, stagePadding.x, chosenFloor) : 'horizontal'
-  const transition = useStagedTransition(staged, model, props.schedule, graph, sizes, laid ? orientation : undefined)
+  const widths = transitions ? stagedWidths(transitions) : laid?.widths
+  const orientation = widths ? direction(widths, stageWidth, stagePadding.x, chosenFloor) : 'horizontal'
+  const transition = transitions?.[orientation]
   const drawn = transition?.(props.progress)
   const floor = stagedFloor(staged, drawn, chosenFloor, ownFloor)
   const ready = useMemo(() => {

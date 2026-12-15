@@ -100,7 +100,7 @@ interface Brief {
 
 /**
  * The brief S starting at `index`, if one does: a bend leaving square to the page and turning less than a quarter, a
- * straight slant (or none), and a bend of the same radius and angle back to the same direction. It keeps within a
+ * straight slant (or none, and at any angle), and a bend of the same radius and angle back to the same direction. It keeps within a
  * brief S's bounds (the kit's `briefSpline`) when it shifts less than two standard turns, its bends are no wider than
  * a standard turn, its slant is at most `briefSlant` and it reaches no further along than two standard turns.
  */
@@ -110,8 +110,10 @@ function briefAt(parts: readonly Stretch[], index: number): Brief | undefined {
   const [p0, p1] = first.cubic
   const leaving = unit(p0, p1)
   if (!squareToPage(p0, p1)) return undefined
+  // Its slant, if any: a straight piece between the bends, read whatever its angle (a slant across less than
+  // `routeShapeLimits.unseen`, as a bend's room-limited S draws, reads as square to the page).
   const middle = parts[index + 1]
-  const slanted = middle?.kind === 'straight' && !squareToPage(middle.from, middle.to)
+  const slanted = middle?.kind === 'straight'
   const last = index + (slanted ? 2 : 1)
   const second = parts[last]
   if (second?.kind !== 'turn' || second.quarter) return undefined
@@ -142,14 +144,86 @@ function briefAt(parts: readonly Stretch[], index: number): Brief | undefined {
   return brief ? {first: index, last} : {first: index, last, swoop: {shift: round(shift), extent: round(extent), slant: round(slant)}}
 }
 
+/** The direction a piece leaves its start along, or arrives at its end along, and how far apart the points that settle it are. */
+interface Heading {
+  direction: Point
+  length: number
+}
+
+/** The way a piece leaves its start: a turn's first handle off it, or a straight piece's other end. */
+function leavingOf(part: Stretch): Heading {
+  const toward = part.kind === 'turn' ? tangent(part.from, part.cubic[1], part.cubic[2], part.to) : part.to
+  return {direction: unit(part.from, toward), length: distance(part.from, toward)}
+}
+
+/** The way a piece arrives at its end: a turn's last handle off it, or a straight piece's other end. */
+function arrivingOf(part: Stretch): Heading {
+  const from = part.kind === 'turn' ? tangent(part.to, part.cubic[2], part.cubic[1], part.from) : part.from
+  return {direction: unit(from, part.to), length: distance(from, part.to)}
+}
+
+/** How far a direction read between two points `length` apart may be off, in degrees: their rounding, across it. */
+const uncertainty = (length: number) => (Math.atan2(routeShapeLimits.tolerance, length) * halfTurnDegrees) / Math.PI
+
+/**
+ * Whether two headings are one way, within `routeShapeLimits.degrees` and what rounding hides of each (a sliver's
+ * direction is barely known).
+ */
+function oneWay(a: Heading, b: Heading): boolean {
+  const allowed = Math.min(routeShapeLimits.degrees + uncertainty(a.length) + uncertainty(b.length), halfTurnDegrees)
+  return a.direction.x * b.direction.x + a.direction.y * b.direction.y >= Math.cos((allowed * Math.PI) / halfTurnDegrees)
+}
+
+/** Whether the route heads on the same way across the join from `a` to `b`: the tangent arriving and the one leaving. */
+const sameWay = (a: Stretch, b: Stretch) => oneWay(arrivingOf(a), leavingOf(b))
+
+/**
+ * The last piece of an unseen jog starting at `index`, if one does: pieces that shift the route less than
+ * `routeShapeLimits.unseenJog` across the way it runs into them (as the piece before arrives, or at the route's start
+ * as the first leaves, square to the page), reaching no further along than two standard turns, and back onto
+ * that way (or to the route's end). Path data rounded to hundredths draws a brief S that small as short straight
+ * pieces, so their angles say nothing about its shape.
+ */
+function unseenJogAt(parts: readonly Stretch[], index: number): number | undefined {
+  const before = parts[index - 1],
+    start = parts[index]
+  if (!start) return undefined
+  const {standardRadius, radius: leeway, unseenJog, degrees} = routeShapeLimits
+  // Whether a heading runs along `axis`, by no more than the angle two runs that are one may differ by.
+  const along = (axis: Point, heading: Heading) =>
+    axis.x * heading.direction.x + axis.y * heading.direction.y >= Math.cos((degrees * Math.PI) / halfTurnDegrees)
+  for (let last = index; last < parts.length; last++) {
+    const next = parts[last + 1]
+    // At the route's start, the way across or along the page its first piece leaves nearest.
+    const into = before ? arrivingOf(before) : leavingOf(start)
+    if (before && !squareToPage({x: 0, y: 0}, into.direction)) return undefined
+    const axis = pageAxis(into.direction)
+    const span = {x: parts[last]!.to.x - start.from.x, y: parts[last]!.to.y - start.from.y}
+    const reach = span.x * axis.x + span.y * axis.y,
+      across = Math.abs(span.x * axis.y - span.y * axis.x)
+    if (reach > 2 * standardRadius + leeway || across >= unseenJog) return undefined
+    if (next && !along(axis, leavingOf(next))) continue
+    // A jog: some piece in it doesn't run on along the page.
+    const jogs = parts.slice(index, last + 1).some(part => part.kind === 'turn' || !along(axis, leavingOf(part)))
+    return reach > 0 && jogs ? last : undefined
+  }
+  return undefined
+}
+
+/** The way across or along the page nearest a direction (a unit vector). */
+function pageAxis(direction: Point): Point {
+  return Math.abs(direction.x) >= Math.abs(direction.y) ? {x: Math.sign(direction.x), y: 0} : {x: 0, y: Math.sign(direction.y)}
+}
+
 /**
  * How a route's path data breaks the kit's shape: every straight run across or along the page (horizontal or
  * vertical), every turn a quarter circle of `routeShapeLimits.standardRadius`, and a smaller turn only where it uses up
- * a short leg: it meets another turn directly, the route's start, or the straight lead-in into its arrowhead (at most
- * `routeShapeLimits.leadIn`). A corner with no turn is a kink. The one exception is a brief S (`briefAt`): a sideways
- * shift of less than two standard turns drawn as two matching bends and a short slant, reaching no further along than
- * two standard turns; one that reaches further, or slants longer, is a swoop. Undefined when it breaks nothing, or its
- * data isn't read (see `pathCubics`).
+ * a short leg: it meets another turn directly (or a brief S, or an unseen jog), the route's start, or the straight
+ * lead-in into its arrowhead (at most `routeShapeLimits.leadIn`). A join where the route changes direction (the
+ * tangents either side of it differ) is a kink. The exceptions are a brief S (`briefAt`): a sideways shift of less than
+ * two standard turns drawn as two matching bends and a short slant, reaching no further along than two standard turns
+ * (one that reaches further, or slants longer, is a swoop); and a jog too small for path data to draw (`unseenJogAt`).
+ * Undefined when it breaks nothing, or its data isn't read (see `pathCubics`).
  */
 export function routeShapeOf(id: string, d: string): RouteShape | undefined {
   const cubics = pathCubics(d)
@@ -160,24 +234,32 @@ export function routeShapeOf(id: string, d: string): RouteShape | undefined {
     curves: {degrees: number; radius: number}[] = [],
     radii: number[] = [],
     swoops: {shift: number; extent: number; slant: number}[] = []
-  let kinks = 0
+  // The brief S's and unseen jogs, by their first piece: their last, and how a brief one swoops.
+  const jogs = new Map<number, {last: number; swoop?: Brief['swoop']; unseen: boolean}>()
+  for (let index = 0; index < parts.length; index++) {
+    const brief = briefAt(parts, index)
+    const last = brief?.last ?? unseenJogAt(parts, index)
+    if (last === undefined) continue
+    jogs.set(index, {last, unseen: !brief, ...(brief?.swoop ? {swoop: brief.swoop} : {})})
+    index = last
+  }
+  const jogging = new Set([...jogs].flatMap(([first, {last}]) => parts.slice(first, last + 1).map((_, offset) => first + offset)))
+  // The joins (by the index of the piece before them) at and in an unseen jog, which aren't read for kinks.
+  const unseen = new Set<number>()
+  for (const [first, jog] of jogs) for (let join = Math.max(first - 1, 0); jog.unseen && join <= jog.last; join++) unseen.add(join)
   const round = (value: number) => Math.round(value * routeShapeLimits.precision) / routeShapeLimits.precision
   const {standardRadius, radius: leeway, leadIn} = routeShapeLimits
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index]
     if (!part) continue
-    const before = parts[index - 1],
-      after = parts[index + 1]
-    const brief = briefAt(parts, index)
-    if (brief) {
-      if (brief.swoop) swoops.push(brief.swoop)
-      index = brief.last
+    const jog = jogs.get(index)
+    if (jog) {
+      if (jog.swoop) swoops.push(jog.swoop)
+      index = jog.last
       continue
     }
     if (part.kind === 'straight') {
       if (!squareToPage(part.from, part.to)) diagonal.push(round(part.length))
-      // Two straight runs meeting at an angle: a corner drawn without a turn.
-      if (after?.kind === 'straight' && !sameWay(part, after)) kinks++
       continue
     }
     if (!part.quarter) {
@@ -186,10 +268,17 @@ export function routeShapeOf(id: string, d: string): RouteShape | undefined {
     }
     if (part.radius > standardRadius + leeway) radii.push(round(part.radius))
     if (part.radius >= standardRadius - leeway) continue
-    const meetsTurn = before?.kind === 'turn' || after?.kind === 'turn'
-    const meetsLead = after?.kind === 'straight' && index + 2 === parts.length && after.length <= leadIn
+    const bends = (at: number) => parts[at]?.kind === 'turn' || jogging.has(at)
+    const meetsTurn = bends(beside(parts, index, -1)) || bends(beside(parts, index, 1))
+    const after = parts[index + 1]
+    const meetsLead = after?.kind === 'straight' && index + 2 === parts.length && after.length <= leadIn + leeway
     if (!meetsTurn && index > 0 && index + 1 < parts.length && !meetsLead) radii.push(round(part.radius))
   }
+  // A corner drawn without a turn, or a turn entered or left across its tangent.
+  const kinks = parts.filter((part, index) => {
+    const next = parts[index + 1]
+    return next && !unseen.has(index) && distance(part.to, next.from) <= routeShapeLimits.tolerance && !sameWay(part, next)
+  }).length
   if (diagonal.length) report.diagonal = diagonal
   if (curves.length) report.curves = curves
   if (radii.length) report.radii = radii
@@ -198,12 +287,13 @@ export function routeShapeOf(id: string, d: string): RouteShape | undefined {
   return Object.keys(report).length > 1 ? report : undefined
 }
 
-/** Whether two straight runs head the same way, one continuing the other. */
-function sameWay(a: {from: Point; to: Point}, b: {from: Point; to: Point}): boolean {
-  const ax = a.to.x - a.from.x,
-    ay = a.to.y - a.from.y,
-    bx = b.to.x - b.from.x,
-    by = b.to.y - b.from.y
-  const cross = Math.abs(ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1)
-  return cross <= Math.sin((routeShapeLimits.degrees * Math.PI) / halfTurnDegrees) && ax * bx + ay * by > 0
+/**
+ * The index of the piece `step` along from `index` (-1 the one before, 1 the one after), past straight pieces too short
+ * to see (`routeShapeLimits.unseen`): two bends a sliver apart meet.
+ */
+function beside(parts: readonly Stretch[], index: number, step: number): number {
+  let at = index + step
+  const sliver = (part: Stretch | undefined) => part?.kind === 'straight' && part.length < routeShapeLimits.unseen
+  while (sliver(parts[at])) at += step
+  return at
 }

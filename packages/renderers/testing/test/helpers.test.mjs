@@ -2081,6 +2081,38 @@ test('a route is read from its path data: square runs and standard quarter turns
   assert.equal(routeShapeOf('kink', 'M0,0 L0,40 L60,40 L60,100')?.kinks, 2)
 })
 
+test('link-shape reads the tangents either side of every join, so a turn entered or left across its tangent is a kink', async () => {
+  const {routeShapeOf} = await import('../dist/src/measure/route-shape.js')
+  const turn = 'C40,11.05 48.95,20 60,20'
+  assert.equal(routeShapeOf('smooth', `M40,-40 V0 ${turn} H90`), undefined)
+  assert.equal(routeShapeOf('entry-kink', `M0,0 H40 ${turn} H90`)?.kinks, 1)
+  assert.equal(routeShapeOf('exit-kink', `M40,-40 V0 ${turn} V60`)?.kinks, 1)
+  assert.equal(routeShapeOf('opposed', `M40,40 V0 ${turn} H90`)?.kinks, 1)
+  // A last turn collapsed to nothing (a 7-unit last leg with a 12-unit lead-in asked for, before the kit gave it room).
+  const shortLead =
+    'M20.37,29.85 C20.37,28.94 20.37,28.04 20.37,27.13 C20.37,16.08 11.42,7.13 0.37,7.13 C0.37,7.13 0.37,7.13 0.37,7.13 C0.37,4.8 0.37,2.46 0.37,0.13'
+  assert.equal(routeShapeOf('short-lead', shortLead)?.kinks, 1)
+})
+
+test('brief S shapes the kit draws pass link-shape, however their path data rounds them', async () => {
+  const {routeShapeOf} = await import('../dist/src/measure/route-shape.js')
+  // Room for 6 along: bends of about 3 joined by a slant less than a tenth of a unit across, so it reads as square.
+  const nearlySquareSlant =
+    'M0,0 C0,10 0,20 0,30 C0,31.44 1.01,32.68 2.42,32.96 C2.54,32.99 2.67,33.01 2.79,33.04 C4.2,33.32 5.21,34.56 5.21,36 C5.21,49.33 5.21,62.67 5.21,76'
+  assert.equal(routeShapeOf('nearly-square-slant', nearlySquareSlant), undefined)
+  // Bends of 88° a sliver apart: rounded, they read as two quarter turns of 3 that meet across it.
+  const sliver =
+    'M0,0 C0,10 0,20 0,30 C0,31.62 1.28,32.94 2.9,33 C2.92,33 2.94,33 2.96,33 C4.58,33.06 5.86,34.38 5.86,36 C5.86,49.33 5.86,62.67 5.86,76'
+  assert.equal(routeShapeOf('sliver', sliver), undefined)
+  // A quarter-unit shift: rounded to hundredths, its bends are short straight pieces.
+  const unseenJog =
+    'M0,0 C0,10 0,20 0,30 C0,30.53 0.02,31.06 0.06,31.58 C0.1,32.11 0.15,32.63 0.19,33.15 C0.23,33.67 0.25,34.2 0.25,34.73 C0.25,48.07 0.25,61.4 0.25,74.73'
+  assert.equal(routeShapeOf('unseen-jog', unseenJog), undefined)
+  // A jog of a pixel and a half drawn as straight pieces is seen: diagonal, with a kink at each end.
+  const seen = routeShapeOf('seen-jog', 'M0,0 L0,30 L0.75,31 L1.5,32 L1.5,100')
+  assert.deepEqual([seen?.diagonal, seen?.kinks], [[1.3, 1.3], 2])
+})
+
 test('a small shift drawn as a brief S passes link-shape; stretched into a long swoop, it fails', async () => {
   const {routeShapeOf} = await import('../dist/src/measure/route-shape.js')
   // A brief S as the kit draws one (`briefSpline`): down, a bend of 20 turning 30°, a straight slant, a bend back down.
@@ -2098,6 +2130,8 @@ test('a small shift drawn as a brief S passes link-shape; stretched into a long 
     )
   }
   assert.equal(routeShapeOf('brief', briefPath(4)), undefined)
+  assert.equal(routeShapeOf('brief-exit-kink', briefPath(4).replace(/ L[^ ]+,200$/u, ' h40'))?.kinks, 1)
+  // A slant read whatever its angle is still held to a brief S's length.
   const swoop = routeShapeOf('swoop', briefPath(60))
   assert.equal(swoop?.swoops?.length, 1)
   assert.ok(swoop.swoops[0].extent > 40, JSON.stringify(swoop))

@@ -277,8 +277,10 @@ export const checkDescriptions: Record<CheckId, string> = {
     "smaller only where a turn meets the next, the route's start or its straight lead-in. A sideways shift under two " +
     'turns is a brief S: two matching bends and a slant of at most 10px, no longer than two turns (`briefSpline`). ' +
     "Fails for a diagonal run, a swoop (a small shift stretched longer), a curve that isn't a quarter turn square to " +
-    'the page, a turn of any other radius and a corner without a turn. Checked at full width in the diff and at the ' +
-    'end of the animation; skipped for a renderer that routes no links.',
+    'the page, a turn of any other radius and a kink (a join where the tangents either side differ: a corner without ' +
+    'a turn, or a turn entered or left across its tangent). A jog under a pixel across, which path data rounded to ' +
+    'hundredths draws as short straight pieces, passes. Checked at full width in the diff and at the end of the ' +
+    'animation; skipped for a renderer that routes no links.',
   'link-craft':
     'Every link a renderer routes between cards (data-projections-route) runs straight for at least 8px into its ' +
     'arrowhead, so it never bends right behind the head, and keeps clear of the boundaries round cards ' +

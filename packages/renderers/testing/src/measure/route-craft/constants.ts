@@ -59,12 +59,17 @@ export const routeShapeLimits = {
   radius: 0.5,
   /** The longest straight run into an arrowhead after a smaller turn that meets it: the kit's `arrowHeadReach`, and a half. */
   leadIn: 17.5,
-  /** How far two straight runs may differ in direction, in degrees, and still be one run rather than a corner. */
+  /** How far the tangents at a join may turn, in degrees, before the join counts as a kink. */
   degrees: 2,
   /** How far a run may stray from across or along the page, in degrees, and still be square to it. */
   squareDegrees: 0.5,
   /** How far off square a run may stray, in drawing units, too little to see: a tenth of a pixel. */
   unseen: 0.1,
+  /**
+   * The widest sideways jog, in drawing units, whose bends path data rounded to hundredths can't draw: under a pixel
+   * across, they read as short straight pieces. Such a jog between two runs the same way passes as unseen.
+   */
+  unseenJog: 1,
   /** How near a point lies to a line, or to another point, to count as on it: the rounding of path data. */
   tolerance: 0.05,
   /** How far a quarter circle's cubic handles reach along its tangents, as a share of its radius. */

@@ -53,8 +53,10 @@ export function useLayouts(graph: Graph, sizes: Map<string, Size> | undefined, s
     const nodes = nodesOf(graph.nodes, sizes, side)
     // A column (or row) per stage of the needs (each job in the layer of its longest chain of needs from the trigger),
     // every job its own card with its own arrows, as github.com draws a run: no blocks of alike jobs, whose shared arrow
-    // would reach one of them, and no junctions, which would take a layer of their own.
-    const options = (orientation: Orientation) => ({orientation, layering: 'depth', blocks: new Map()}) as const
+    // would reach one of them, and no junctions, which would take a layer of their own. Cards are as wide as what they
+    // hold, so they keep ELK's placement rather than a grid of columns: a job lines up by its middle with the job it
+    // needs, as the animation lays them out, and their arrow runs straight between their middles.
+    const options = (orientation: Orientation) => ({orientation, layering: 'depth', blocks: new Map(), columns: false}) as const
     const laidOut = (orientation: Orientation) =>
       layoutGraph(nodes, graph.edges, options(orientation))
         .then(result => {

@@ -110,6 +110,10 @@ through LaunchDarkly, OpenFeature, Unleash, GrowthBook, Split, ConfigCat,
 Flagsmith or PostHog are `flag` cards, with a `gated-by` arrow from the function
 whose call names the flag's key, also through the module's own wrapper.
 
+A route alone under its prefix has a group of its own, so a route added beside
+it is the only change, never a new group round the route already there. The
+`architecture` presentation draws a group of one without a frame.
+
 A module with a flag system of its own names its checks in `flagChecks`, each by
 its name relative to the module: `internal/flags.(*Flags).Enabled` for a method
 with a pointer receiver, `internal/flags.Flags.Enabled` for a value receiver and
@@ -181,6 +185,9 @@ The [`architecture`](../renderers/graph.md) presentation animates the change:
 
 - **A new route** appears with the handler and functions it brings, and the
   arrows to what they reach.
+- **An edit inside a function, handler or middleware** changes its card even if
+  the arrows stay the same. `data.implementationDigest` tracks that function's
+  own body, ignoring comments, layout and the signature.
 - **A route that reaches something new** shows the one arrow that changed: a
   handler now calling the payments client (with the client and
   `api.payments.example` it brings), or a shared helper that now writes to the

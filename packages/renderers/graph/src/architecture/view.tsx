@@ -1,17 +1,36 @@
-import {useMemo, useState} from 'react'
-import {boundaryNouns, countText, entityKindLine, kindCountText, type SummaryNouns} from '@githubnext/projections-renderer-kit'
-import {useKindLabel, useKindNoun, type GraphAnchor, type RendererProps} from '@githubnext/projections-renderer-kit/react'
+import {use, useMemo, useState} from 'react'
+import {
+  architectureIcon,
+  boundaryNouns,
+  countText,
+  entityKindLine,
+  kindCountText,
+  type SummaryNouns,
+} from '@githubnext/projections-renderer-kit'
+import {
+  DefinedFieldPhrases,
+  useKindLabel,
+  useKindNoun,
+  type GraphAnchor,
+  type RendererProps,
+} from '@githubnext/projections-renderer-kit/react'
 import type {Entity} from '@githubnext/projections-schemas'
 import {defineControls, type SubjectIconName} from '@githubnext/projections-renderer-sdk/protocol'
 import {FactGraph} from '../fact-graph.js'
 import {drawnKinds, withRelationships} from '../facts.js'
 import {architectureBoundaryKinds, architectureView, foldKey} from './collapse.js'
 import {collapseLimit} from './limits.js'
+import {loneAliases, standIn, withoutLoneBoundaries} from './lone-boundaries.js'
 import {aspireSubtitle, conditionFields} from './conditions.js'
 import {replacement} from './replacement.js'
 import {ReachView, useReachTable} from './reach-view.js'
 import {boundaryKind} from './reach.js'
 import {graphKindLabel} from '../kind-labels.js'
+import {useDossier, withSource} from './dossier-view.js'
+import {sourceLine} from './dossier-controls.js'
+import {architectureStatus, comparisonOf} from './reasons.js'
+
+const isSource = (entity: Entity, subtitle: string) => sourceLine(entity) === subtitle
 
 /**
  * Containment is drawn as boundaries, so it is no figure of the summary bar, which counts the components by kind; nor
@@ -22,13 +41,6 @@ export const architectureNouns = (model: RendererProps['model']): SummaryNouns =
   contains: false,
   ...boundaryNouns(model, architectureBoundaryKinds),
 })
-
-/**
- * The subject of each boundary kind the presentation draws (`architectureBoundaryKinds`): a module, a package, and an
- * Aspire AppHost, which hosts the app's resources.
- */
-const boundaryIcons: Readonly<Record<string, SubjectIconName>> = {module: 'module', package: 'package', 'app-host': 'host'}
-const boundaryIcon = (kind: string): SubjectIconName | undefined => (Object.hasOwn(boundaryIcons, kind) ? boundaryIcons[kind] : undefined)
 
 /**
  * The subject of each resource kind of an Aspire app model (`aspire-app-model`, whose kinds name what each `Add*` call
@@ -108,7 +120,7 @@ const componentsControls = defineControls([
  * text floor on the start of a large one.
  */
 export function ArchitectureRenderer(props: RendererProps) {
-  const {model, selectedId, onSelect, locale} = props
+  const {model, onSelect, locale} = props
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   // The card activated last, which the next view keeps in place (see `GraphAnchor`).
   const [anchor, setAnchor] = useState<GraphAnchor>()
@@ -119,16 +131,26 @@ export function ArchitectureRenderer(props: RendererProps) {
     setAnchor(undefined)
   }
   const all = props.controls.components === true
-  const focused = props.focusRequest?.id
-  const pinned = useMemo(() => new Set(focused ? [focused] : []), [focused])
   // Only the relationships the **Relationships** control draws join summary cards.
   const kinds = useMemo(() => drawnKinds(model, 'architecture'), [model])
   const shown = kinds.length > 1 ? String(props.controls.relationships ?? 'all') : 'all'
-  const drawn = useMemo(() => withRelationships(model, shown), [model, shown])
+  // A boundary round one member that already says its name is drawn as that member alone (see `loneBoundaries`), which
+  // stands for it when the host selects or focuses it.
+  const {model: drawn, lone} = useMemo(
+    () => withoutLoneBoundaries(withRelationships(model, shown), architectureBoundaryKinds),
+    [model, shown],
+  )
+  const aliases = useMemo(() => loneAliases(lone), [lone])
+  const selectedId = props.selectedId === null ? null : standIn(lone, props.selectedId)
+  const request = props.focusRequest
+  const focusRequest = useMemo(() => (request?.id ? {...request, id: standIn(lone, request.id)} : request), [request, lone])
+  const focused = focusRequest?.id
+  const pinned = useMemo(() => new Set(focused ? [focused] : []), [focused])
   const noun = useKindNoun()
   // What each entry point reaches is a fact of the whole document, not of the items the Changes scope lays out: the
   // reach view reads every item (`scope.all`), and a comparison lists the entry points whose reach changed.
-  const reach = useReachTable(props.scope?.all ?? model)
+  const whole = props.scope?.all ?? model
+  const reach = useReachTable(whole)
   // What the reach view lists, the overview folds sooner (`listedKindFoldMinimum`).
   const listed = useMemo(() => new Set(reach ? [boundaryKind] : []), [reach])
   const view = useMemo(
@@ -139,10 +161,14 @@ export function ArchitectureRenderer(props: RendererProps) {
   const synthetic = useMemo(() => (id: string) => view.synthetic.has(id), [view])
   const compact = useMemo(() => (row: {id: string}) => view.synthetic.has(row.id), [view])
   const prose = useMemo(() => (entity: Entity) => view.synthetic.has(entity.id), [view])
-  const extraControls = useMemo(
-    () => (reach || view.collapsible ? [...(reach ? viewControls : []), ...(view.collapsible ? componentsControls : [])] : undefined),
-    [reach, view.collapsible],
-  )
+  const dossier = useDossier(whole, model, props.controls, view.synthetic, noun, locale, props.kindIcons)
+  const phrase = use(DefinedFieldPhrases)
+  const comparison = comparisonOf(props.init)
+  const describeStatus = useMemo(() => architectureStatus(phrase, comparison), [phrase, comparison])
+  const extraControls = useMemo(() => {
+    const controls = [...(reach ? viewControls : []), ...(view.collapsible ? componentsControls : []), ...dossier.controls]
+    return controls.length ? controls : undefined
+  }, [reach, view.collapsible, dossier.controls])
   // A component selected elsewhere (the host's table, the other pane) opens the boundary that hides it.
   // Activating a card, or opening the card that hides a component, keeps that card's place on screen.
   const activate = (boundaries: readonly string[]) => {
@@ -196,16 +222,20 @@ export function ArchitectureRenderer(props: RendererProps) {
   const kindIcon = useMemo(
     () => (entity: Entity) => {
       const card = view.cards.get(entity.id)
-      if (!card) return boundaryIcon(entity.kind) ?? (aspire ? aspireIcon(entity) : undefined)
+      if (!card) return architectureIcon(entity.kind, props.kindIcons) ?? (aspire ? aspireIcon(entity) : undefined)
       if (card.rest && !card.open) return undefined
       const boundary = view.model.entities.find(row => row.id === card.boundary) ?? model.entities.find(row => row.id === card.boundary)
-      return boundaryIcon((boundary?.after ?? boundary?.before)?.kind ?? 'module')
+      return architectureIcon((boundary?.after ?? boundary?.before)?.kind ?? 'module', props.kindIcons)
     },
-    [view.cards, view.model, model, aspire],
+    [view.cards, view.model, model, aspire, props.kindIcons],
   )
   // An Aspire resource's card says when it applies, unless the diff lists its condition's change (`aspireSubtitle`).
   const diff = props.diff && props.comparing
-  const kindSubtitle = useMemo(() => (aspire ? aspireSubtitle(model, diff) : undefined), [aspire, model, diff])
+  const source = props.controls.source === true
+  const kindSubtitle = useMemo(
+    () => withSource(aspire ? aspireSubtitle(model, diff) : undefined, source, view.synthetic),
+    [aspire, model, diff, source, view.synthetic],
+  )
   const syntheticAction = (entity: Entity) => {
     const fold = view.folds.get(entity.id)
     if (fold) {
@@ -232,6 +262,9 @@ export function ArchitectureRenderer(props: RendererProps) {
         document={model}
         extraControls={extraControls}
         model={view.model}
+        selectedId={selectedId}
+        focusRequest={focusRequest}
+        aliases={aliases}
         anchor={anchor}
         onSelect={select}
         compound={architectureBoundaryKinds}
@@ -239,6 +272,9 @@ export function ArchitectureRenderer(props: RendererProps) {
         kindLine={kindLine}
         kindIcon={kindIcon}
         kindSubtitle={kindSubtitle}
+        band={dossier.band}
+        describeStatus={describeStatus}
+        sourceSubtitle={source ? isSource : undefined}
         leadingFields={aspire ? conditionFields : undefined}
         prose={prose}
         compact={compact}

@@ -53,7 +53,8 @@ changed relationship, however many routes reach that function.
   and `data.method`, `data.path`, `data.framework`, `data.handler` and
   `data.middleware` (statically visible, in order). A method-less registration
   is `ANY`. Routes sharing their leading path segments (`/api/v1/items`) are
-  grouped in a `module` boundary.
+  grouped in a `module` boundary (`routes:<prefix>`), a route alone under its
+  prefix too, so the group is the same whether it has one route or several.
 - **Functions** (`handler`, `middleware`, `function`, `func:<full name>`): the
   route handlers and middleware, and every function they reach that is called
   from another package or from more than one function, inside a `package`
@@ -62,7 +63,10 @@ changed relationship, however many routes reach that function.
   fold in more than `maxFoldedCallees` (8), a dispatcher whose callees stay
   drawn. Each drawn function lists what it folds in, sorted, in `data.folds`, so
   adding or removing a private helper modifies its owner. Whether a function is
-  drawn never depends on what it reaches.
+  drawn never depends on what it reaches. `data.implementationDigest` tracks the
+  drawn function's own body, not its signature or the bodies of folded helpers.
+  Changing a literal can modify the function even if its calls stay the same.
+  Comments and layout don't count.
 - **Sinks** (`database`, `cache`, `search`, `storage`, `queue`, `web-service`
   for an HTTP API, `service` for a gRPC one, `cloud-service`, `mail`): where
   flows leave the module, named by what they reach (`PostgreSQL`, `Redis`,
@@ -133,7 +137,9 @@ const tools requestflows.Namespace = "tool"
 // its name says so.
 func classify(_, callee *types.Func) (requestflows.Verdict, requestflows.Boundary) {
 	if strings.HasSuffix(callee.Pkg().Path(), "/internal/storage") {
-		return requestflows.Cross, requestflows.Boundary{System: "Storage", Write: strings.HasPrefix(callee.Name(), "Put")}
+		return requestflows.Cross, requestflows.Boundary{
+			System: "Storage", Write: strings.HasPrefix(callee.Name(), "Put"), Category: "storage",
+		}
 	}
 	return requestflows.Follow, requestflows.Boundary{}
 }
@@ -151,6 +157,11 @@ func main() {
 	})
 }
 ```
+
+`BoundaryReach` adds `data.category` to each outside boundary: `http` for web
+services, `database`, `cache` or `storage` for those stores, and `service`
+otherwise. A classifier can specify its own `Category` and optional `Icon`
+(`data.icon`) without changing the boundary's ID or label.
 
 ```json
 {

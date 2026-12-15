@@ -4,7 +4,15 @@ import {readFileSync} from 'node:fs'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {createNativeEngine} from '@githubnext/projections-engine/native'
-import {changesScope, comparisonModel, extractionModel, scopedModel, stepEmphasis} from '@githubnext/projections-renderer-kit'
+import {
+  changesScope,
+  comparisonModel,
+  createGraphTransition,
+  extractionModel,
+  scheduleSteps,
+  scopedModel,
+  stepEmphasis,
+} from '@githubnext/projections-renderer-kit'
 import {summaryCountText} from '@githubnext/projections-renderer-sdk/presentation'
 import {matrixView} from '../node_modules/.cache/test/grid.js'
 import {asText, entries, jobData, mergeOrder} from '../node_modules/.cache/test/model.js'
@@ -17,6 +25,7 @@ import {direction} from '../node_modules/.cache/test/direction.js'
 import {changedLinkEnds} from '../node_modules/.cache/test/arrows.js'
 import {valueText} from '../node_modules/.cache/test/runs.js'
 import {hiddenNeeds} from '../node_modules/.cache/test/scope.js'
+import {shownRevision} from '../node_modules/.cache/test/staged.js'
 
 const engine = createNativeEngine()
 const fixture = name =>
@@ -719,4 +728,84 @@ test("the Changes scope draws a job added to an alls-green job's needs, not the 
   // A pane counts its own revision's needs; without a scope, nothing is hidden.
   assert.deepEqual([...hiddenNeeds({...scope, all: model}, shown, 'before')], [['job:check', 10]])
   assert.equal(hiddenNeeds(undefined, shown, 'diff').size, 0)
+})
+
+/** The pipeline's comparison as the animation lays it out: its trigger and jobs, each at one fixed size. */
+async function stagedPipeline() {
+  const before = fixture('pipeline/before')
+  const after = fixture('pipeline/after')
+  const model = comparisonModel(before, after, await engine.compare(before, after))
+  const cards = model.entities.filter(row => ['trigger', 'job'].includes((row.after ?? row.before).kind))
+  // Cards of different sizes, as their text makes them, the same at every progress.
+  const sizes = new Map(cards.map((row, index) => [row.id, {width: 240 + (index % 3) * 40, height: 120 + (index % 4) * 30}]))
+  const transition = await createGraphTransition(model, scheduleSteps(model), {
+    orientation: 'vertical',
+    include: new Set(sizes.keys()),
+    widths: new Map([...sizes].map(([id, size]) => [id, size.width])),
+    heights: new Map([...sizes].map(([id, size]) => [id, size.height])),
+    layering: 'depth',
+    blocks: false,
+  })
+  return {transition, sizes}
+}
+
+test('the animation keeps each card one size and the cards it shows apart at every progress, both ways', async () => {
+  const {transition, sizes} = await stagedPipeline()
+  const samples = Array.from({length: 401}, (_, index) => index / 400)
+  for (const progress of [...samples, ...samples.toReversed()]) {
+    const frame = transition(progress)
+    const visible = frame.nodes.filter(node => node.opacity > 0.01)
+    for (const node of frame.nodes) {
+      assert.deepEqual({width: node.width, height: node.height}, sizes.get(node.id), `${node.id} at ${progress}`)
+    }
+    for (const [index, a] of visible.entries()) {
+      for (const b of visible.slice(index + 1)) {
+        const apart = Math.abs(a.x - b.x) >= (a.width + b.width) / 2 - 0.5 || Math.abs(a.y - b.y) >= (a.height + b.height) / 2 - 0.5
+        assert.ok(apart, `${a.id} and ${b.id} overlap at ${progress}`)
+      }
+    }
+    // An arrow comes and goes with the cards it joins: never more present than either.
+    const opacity = new Map(frame.nodes.map(node => [node.id, node.opacity]))
+    for (const edge of frame.edges) {
+      assert.ok(edge.opacity <= Math.min(opacity.get(edge.fromId), opacity.get(edge.toId)) + 1e-9, `${edge.key} at ${progress}`)
+    }
+  }
+})
+
+test('the animation takes publish off lint before signing arrives, and lays every job out in its stage of needs', async () => {
+  const {transition} = await stagedPipeline()
+  const samples = Array.from({length: 401}, (_, index) => index / 400)
+  const edge = (frame, from, to) => frame.edges.find(item => item.fromId === from && item.toId === to)
+  const gone = samples.find(progress => !edge(transition(progress), 'job:lint', 'job:publish'))
+  const arrives = samples.find(progress => transition(progress).nodes.some(node => node.id === 'job:sign'))
+  assert.ok(gone !== undefined && arrives !== undefined && gone < arrives, `lint's need leaves (${gone}) before sign arrives (${arrives})`)
+  // Signing arrives with its needs: the frame that first shows it draws its arrows too.
+  const first = transition(arrives)
+  assert.ok(edge(first, 'job:package', 'job:sign') && edge(first, 'job:sign', 'job:publish'), 'sign arrives with its needs')
+  // Top to bottom, each need runs down a stage or more: no job sits beside or above a job it needs.
+  const after = transition(1)
+  const placed = new Map(after.nodes.map(node => [node.id, node]))
+  for (const link of after.edges) {
+    const from = placed.get(link.fromId),
+      to = placed.get(link.toId)
+    assert.ok(to.y - to.height / 2 > from.y + from.height / 2, `${link.key} runs down`)
+  }
+})
+
+test('a changed card swaps its content in place: Before fades out of its frame, then After fades in', () => {
+  const unchanged = {id: 'job:a', status: 'unchanged', before: {}, after: {}}
+  assert.deepEqual(shownRevision(unchanged, 0, 0.2), {side: 'before', content: 1})
+  assert.deepEqual(shownRevision(unchanged, 0, 0.8), {side: 'after', content: 1})
+  assert.deepEqual(shownRevision({id: 'job:b', status: 'added', after: {}}, 0.5, 0.5), {side: 'after', content: 1})
+  const changed = {id: 'job:c', status: 'modified', before: {}, after: {}}
+  assert.deepEqual(shownRevision(changed, 0, 0.5), {side: 'before', content: 1})
+  assert.deepEqual(shownRevision(changed, 1, 0.5), {side: 'after', content: 1})
+  const steps = Array.from({length: 1001}, (_, index) => shownRevision(changed, index / 1000, 0.5))
+  const swap = steps.findIndex(step => step.side === 'after')
+  assert.ok(
+    steps.slice(0, swap).every(step => step.side === 'before'),
+    'Before until the swap, After after it',
+  )
+  assert.ok(steps.slice(swap).every(step => step.side === 'after'))
+  assert.ok(steps[swap - 1].content < 0.02 && steps[swap].content < 0.02, 'the content is gone where the revisions swap')
 })

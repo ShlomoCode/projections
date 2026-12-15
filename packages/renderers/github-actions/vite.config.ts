@@ -11,7 +11,7 @@ export default defineConfig({
     title: 'GitHub Actions',
     nouns: declaredNouns,
     handles: ['github-actions'],
-    comparisonModes: ['side-by-side', 'diff'],
+    comparisonModes: ['side-by-side', 'animated', 'swipe', 'diff'],
   }),
   esbuild: {jsx: 'automatic'},
 })

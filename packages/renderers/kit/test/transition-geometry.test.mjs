@@ -160,3 +160,32 @@ test('Before and After draw their own boundaries, even when components move betw
     }
   }
 })
+
+test('a transition laid out by depth without blocks keeps every card in the stage of its longest chain, on its own', async () => {
+  // A start that runs eight alike jobs, where `lint` gains a need on `build`: by depth, `lint` moves a stage down, and the
+  // six still alike are a block by default.
+  const jobs = ['build', 'lint', 'test', 'docs', 'pack', 'scan', 'audit', 'bench']
+  const side = needsBuild =>
+    extraction(
+      'graph/v0',
+      [entity('start', 'trigger'), ...jobs.map(id => entity(id, 'job'))],
+      [
+        ...jobs.map(id => relationship(`start-${id}`, 'start', id, 'starts')),
+        ...(needsBuild ? [relationship('build-lint', 'build', 'lint', 'precedes')] : []),
+      ],
+    )
+  const model = comparisonModel(side(false), side(true), await compare(side(false), side(true)))
+  const blocked = await createGraphTransition(model, scheduleSteps(model))
+  assert.ok(
+    blocked.layouts.some(layout => layout.blocks.size > 0),
+    'alike siblings make a block by default',
+  )
+  // Left to right, so a stage is a column (a top-to-bottom layer this wide wraps into rows).
+  const options = {orientation: 'horizontal', layering: 'depth', blocks: false}
+  const transition = await createGraphTransition(model, scheduleSteps(model), options)
+  for (const layout of transition.layouts) assert.equal(layout.blocks.size, 0, 'no card is wrapped into a block')
+  const stage = (frame, id) => frame.nodes.find(node => node.id === id).x
+  const after = transition(1)
+  assert.ok(stage(after, 'lint') > stage(after, 'build'), 'lint takes the stage after build')
+  for (const id of jobs.filter(job => job !== 'lint')) assert.equal(stage(after, id), stage(after, 'build'), `${id} stays a stage`)
+})

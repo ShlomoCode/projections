@@ -10,11 +10,21 @@
  * headers) take the kit's change fill. Dashes mean removed and nothing else.
  */
 .gha-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   height: 100%;
   color: var(--text);
+}
+/* A staged frame whose side lacks the workflow says so over the stage, which stays laid out beneath it. */
+.gha-absent {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
 }
 /* The diff's cards, measured and gone before the frame paints (`DiffMeasure`): never seen, never in the way. */
 .gha-measure {
@@ -58,6 +68,18 @@
 }
 .gha-node > .pk-entity-card {
   min-width: 15rem;
+}
+/*
+ * A staged comparison's card keeps one size at every progress (the larger of its two revisions'), its revision's card
+ * filling it. A changed card swaps its content in place (`--gha-content`): the Before content fades out of the frame,
+ * then the After content fades in; the frame and its status stay.
+ */
+.gha-node[data-gha-staged] > .pk-entity-card {
+  position: absolute;
+  inset: 0;
+}
+.gha-node[data-gha-staged] > .pk-entity-card > :not(.pk-entity-card-foot) {
+  opacity: var(--gha-content, 1);
 }
 /* A job's card keeps a roomier inset, top and bottom alike (the kit's `--pk-card-inset-block`). */
 .pk .gha-node > .pk-entity-card {

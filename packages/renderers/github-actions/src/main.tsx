@@ -14,7 +14,7 @@ mountRenderer(WorkflowView, {
   // change context): a one-job change draws that job, not the whole workflow. A shown job's other needs are counted on
   // its card (`hiddenNeeds`); All draws every job.
   scope: {layout: 'subset'},
-  capabilities: {changeHighlighting: 'supported', comparisonModes: ['side-by-side', 'diff']},
+  capabilities: {changeHighlighting: 'supported', comparisonModes: ['side-by-side', 'animated', 'swipe', 'diff']},
   controls: zoomControls,
   // The host's summary bar counts jobs and their needs, and how many runs the matrices start.
   nouns: declaredNouns,

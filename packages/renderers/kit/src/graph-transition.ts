@@ -96,6 +96,16 @@ export interface GraphTransitionOptions {
   /** Join complete shared-prerequisite stages (DAGs); see `GraphLayoutOptions.junctions`. */
   junctions?: boolean
   /**
+   * Which layer each card takes in the union (see `GraphLayoutOptions.layering`); Before and After keep the union's
+   * layers either way. `depth` makes every layer a stage, such as a workflow's jobs by their `needs`.
+   */
+  layering?: 'balanced' | 'depth'
+  /**
+   * Wrap alike sibling cards into blocks (`GraphLayout.blocks`), as `layoutGraph` does by default. `false` draws every
+   * card on its own, with its own relationships, in every layout.
+   */
+  blocks?: boolean
+  /**
    * Lay out only diff mode's union (`GraphTransition.diff`), with cards of
    * the given `heights` (taller for their text, see `diffCardText`); every
    * frame is the diff frame. Leaves the staged layouts out, so it costs one layout.

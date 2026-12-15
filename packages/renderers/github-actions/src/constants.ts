@@ -52,3 +52,14 @@ export const shortShaLength = 7
 
 /** Room kept clear around the cards a view opens on, CSS px: the kit's default. */
 export const openingMargin = 12
+
+// staged.tsx
+
+/**
+ * Where in its own step a changed card that both revisions have swaps its Before content for its After content, as
+ * shares of the step's motion (`TransitionNode.local`): around the middle, once its emphasis has risen.
+ */
+export const crossfadeStart = 0.3
+export const crossfadeEnd = 0.7
+/** Where in the swap the Before content has faded out of the card and the After content starts to fade in. */
+export const swapPoint = 0.5

@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs'
 import {expect, test, type Page} from '@playwright/test'
 import type {Extraction} from '@githubnext/projections-schemas'
 import {openStage} from '@githubnext/projections-renderer-testing/playwright'
-import {compare, harnessInspector, openRenderer, type RendererHandle} from '@githubnext/projections-renderer-harness/playwright'
+import {compare, harnessInspector, openRenderer, samples, type RendererHandle} from '@githubnext/projections-renderer-harness/playwright'
 
 const isExtraction = (value: unknown): value is Extraction =>
   typeof value === 'object' && value !== null && 'entities' in value && 'relationships' in value
@@ -15,18 +15,19 @@ function fixture(name: string): Extraction {
   return value
 }
 
-async function open(page: Page, before: Extraction, after: Extraction, mode: 'diff' | 'before' | 'after' | 'one') {
+/** How a comparison opens: its diff, a side-by-side pane, the animation at Before, or one revision. */
+type Mode = 'diff' | 'before' | 'after' | 'animated' | 'one'
+
+function presentation(mode: Exclude<Mode, 'one'>) {
+  if (mode === 'diff') return {comparisonMode: 'diff' as const}
+  if (mode === 'animated') return {comparisonMode: 'animated' as const, progress: 0}
+  return {comparisonMode: 'side-by-side' as const, progress: mode === 'before' ? 0 : 1}
+}
+
+async function open(page: Page, before: Extraction, after: Extraction, mode: Mode) {
   if (mode === 'one') return openRenderer(page, {renderer: 'github-actions', extraction: after})
   const comparison = await compare(before, after)
-  return openRenderer(page, {
-    renderer: 'github-actions',
-    before,
-    after,
-    comparison,
-    ...(mode === 'diff'
-      ? {comparisonMode: 'diff' as const}
-      : {comparisonMode: 'side-by-side' as const, progress: mode === 'before' ? 0 : 1}),
-  })
+  return openRenderer(page, {renderer: 'github-actions', before, after, comparison, ...presentation(mode)})
 }
 
 /** Every card's box: none overlaps another, and every arrow is drawn. */
@@ -422,4 +423,140 @@ test('the Changes scope of a job added beside many others draws that job and its
     'job:pgsql_19',
     'trigger:on',
   ])
+})
+
+/**
+ * One frame of the animation as drawn: each visible card's box (CSS px from the canvas's corner) and opacity, how far
+ * each arrowhead's tip is from its card's border, the stage's size and scale, and the change emphasis drawn.
+ */
+async function staged(renderer: RendererHandle) {
+  return renderer.frame.locator('.gha-canvas').evaluate((canvas: HTMLElement) => {
+    const origin = canvas.getBoundingClientRect()
+    const opacity = (element: Element) => {
+      let value = 1
+      for (let node: Element | null = element; node && node !== canvas; node = node.parentElement) {
+        value *= Number(node.getAttribute('opacity') ?? getComputedStyle(node).opacity)
+      }
+      return value
+    }
+    const round = (value: number) => Math.round(value * 10) / 10
+    const cards = [...canvas.querySelectorAll<HTMLElement>('.gha-node')]
+      .map(node => {
+        const box = node.getBoundingClientRect()
+        return {
+          id: node.dataset.ghaNode ?? '',
+          opacity: round(opacity(node)),
+          left: round(box.left - origin.left),
+          top: round(box.top - origin.top),
+          right: round(box.right - origin.left),
+          bottom: round(box.bottom - origin.top),
+        }
+      })
+      .filter(card => card.opacity > 0.01)
+    const arrows = [...canvas.querySelectorAll<SVGGElement>('.gha-arrow[data-to]')]
+      .filter(arrow => opacity(arrow) > 0.01)
+      .map(arrow => {
+        const head = arrow.querySelector<SVGPathElement>('.gha-arrow-head')
+        const corner = /(-?[\d.]+)[ ,](-?[\d.]+)/u.exec(head?.getAttribute('d') ?? '')
+        const screen = head?.getScreenCTM()
+        const card = canvas.querySelector(`.gha-node[data-gha-node="${CSS.escape(arrow.dataset.to ?? '')}"] > .pk-entity-card`)
+        if (!card || !corner || !screen) return {to: arrow.dataset.to, gap: Number.POSITIVE_INFINITY}
+        const tip = new DOMPoint(Number(corner[1]), Number(corner[2])).matrixTransform(screen)
+        const box = card.getBoundingClientRect()
+        const outside = Math.hypot(Math.max(box.left - tip.x, 0, tip.x - box.right), Math.max(box.top - tip.y, 0, tip.y - box.bottom))
+        const inside = Math.min(tip.x - box.left, box.right - tip.x, tip.y - box.top, box.bottom - tip.y)
+        return {to: arrow.dataset.to, gap: round(Math.max(outside, inside))}
+      })
+    const emphasized = [...canvas.querySelectorAll<HTMLElement | SVGElement>('[style*="--emphasis"]')].filter(
+      element => opacity(element) > 0.01 && Number.parseFloat(element.style.getPropertyValue('--emphasis')) > 0,
+    ).length
+    return {cards, arrows, emphasized, size: `${canvas.style.width}×${canvas.style.height}@${canvas.dataset.scale}`}
+  })
+}
+
+type Staged = Awaited<ReturnType<typeof staged>>
+
+/** What every frame of the animation must hold: cards apart, every arrowhead on its card's border. */
+function frameIssues(frame: Staged, progress: number): string[] {
+  const issues: string[] = []
+  for (const [index, a] of frame.cards.entries()) {
+    for (const b of frame.cards.slice(index + 1)) {
+      const apart = a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1
+      if (!apart) issues.push(`${progress}: ${a.id} overlaps ${b.id}`)
+    }
+  }
+  for (const arrow of frame.arrows) if (arrow.gap > 2) issues.push(`${progress}: the arrow to ${arrow.to} is ${arrow.gap}px off its card`)
+  return issues
+}
+
+for (const [name, width] of [
+  ['pipeline', null],
+  ['publish', null],
+  ['matrix', null],
+  ['delivery', 390],
+] as const) {
+  test(`the ${name} animation keeps its cards apart and its arrows on them at every progress${width ? ` ${width} px wide` : ''}, alike both ways`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000)
+    const renderer = await open(page, fixture(`${name}/before`), fixture(`${name}/after`), 'animated')
+    if (width) await renderer.setWidth(width)
+    const frames = new Map<string, Staged>()
+    const issues: string[] = []
+    const sizes = new Set<string>()
+    await renderer.scrub(samples(100, {roundTrip: true}), async progress => {
+      const frame = await staged(renderer)
+      issues.push(...frameIssues(frame, progress))
+      sizes.add(frame.size)
+      const drawn = JSON.stringify(frame.cards)
+      const other = frames.get(String(progress))
+      if (other && JSON.stringify(other.cards) !== drawn) issues.push(`${progress} draws differently by direction`)
+      frames.set(String(progress), frame)
+    })
+    expect(issues).toEqual([])
+    expect([...sizes], 'the stage keeps one size and scale while it plays').toHaveLength(1)
+    expect(frames.get('0')?.emphasized, 'Before is neutral').toBe(0)
+    expect(frames.get('1')?.emphasized, 'After is neutral').toBe(0)
+    expect(
+      [...frames.values()].some(frame => frame.emphasized > 0),
+      'changes are emphasized mid-transition',
+    ).toBe(true)
+    // A jump between distant progresses draws what scrubbing there drew.
+    for (const progress of [0.9, 0.1, 0.6, 0.3]) {
+      await renderer.seek(progress)
+      expect(JSON.stringify((await staged(renderer)).cards), `jump to ${progress}`).toBe(
+        JSON.stringify(frames.get(String(progress))?.cards),
+      )
+    }
+  })
+}
+
+test('the animation draws each revision’s jobs at its ends, and signing arrives after lint’s need leaves', async ({page}) => {
+  const renderer = await open(page, fixture('pipeline/before'), fixture('pipeline/after'), 'animated')
+  const ids = async () => (await staged(renderer)).cards.filter(card => card.opacity > 0.999).map(card => card.id)
+  expect(await ids()).not.toContain('job:sign')
+  await renderer.seek(1)
+  expect(await ids()).toEqual(expect.arrayContaining(['job:sign', 'job:notify']))
+  const lintNeed = renderer.frame.locator('.gha-arrow[data-entity-id*="lint"][data-to="job:publish"]')
+  await renderer.seek(0)
+  await expect(lintNeed, 'publish needs lint at Before').toHaveCount(1)
+  let gone: number | undefined
+  let arrived: number | undefined
+  await renderer.scrub(samples(100), async progress => {
+    const frame = await staged(renderer)
+    const lint = await lintNeed.count()
+    if (gone === undefined && lint === 0) gone = progress
+    if (arrived === undefined && frame.cards.some(card => card.id === 'job:sign')) arrived = progress
+  })
+  expect(gone, 'lint’s need leaves').toBeDefined()
+  expect(arrived, 'signing arrives').toBeDefined()
+  expect(gone ?? 1).toBeLessThan(arrived ?? 0)
+})
+
+test('an animation that adds the workflow says it isn’t added yet until its cards arrive', async ({page}) => {
+  const renderer = await open(page, fixture('delivery/absent'), fixture('delivery/after'), 'animated')
+  await expect(renderer.frame.locator('[data-presence] h3')).toHaveText('Workflow not added yet')
+  await renderer.seek(1)
+  await expect(renderer.frame.locator('[data-presence]')).toHaveCount(0)
+  expect((await staged(renderer)).cards.length).toBeGreaterThan(0)
 })

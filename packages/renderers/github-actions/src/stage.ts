@@ -11,7 +11,8 @@ export interface Size {
   height: number
 }
 
-const same = (a: ReadonlyMap<string, Size> | undefined, b: ReadonlyMap<string, Size>) =>
+/** Whether two sets of card sizes are the same, card for card. */
+export const sameSizes = (a: ReadonlyMap<string, Size> | undefined, b: ReadonlyMap<string, Size>) =>
   a?.size === b.size && [...b].every(([id, size]) => a.get(id)?.width === size.width && a.get(id)?.height === size.height)
 
 /** Each card's size as drawn, by row ID (`data-gha-node`), read again whenever a card resizes (fonts, content). */
@@ -26,7 +27,7 @@ export function useCardSizes(container: RefObject<HTMLElement | null>, key: unkn
         const id = node.dataset.ghaNode
         if (id !== undefined) next.set(id, {width: Math.ceil(node.offsetWidth), height: Math.ceil(node.offsetHeight)})
       }
-      setSizes(previous => (same(previous, next) ? previous : next))
+      setSizes(previous => (sameSizes(previous, next) ? previous : next))
     }
     read()
     const observer = new ResizeObserver(read)

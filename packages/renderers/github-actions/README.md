@@ -63,19 +63,30 @@ run where that fits the stage across at a readable size, else top to bottom.
 
 ## Comparisons
 
-Supports Diff (the default) and Side by side. In Diff mode, added jobs, needs,
-events, filters, actions, and runs are highlighted, while removed ones are
-struck through or dashed in the removed color. Dashed means removed and nothing
-else. An event that arrives or leaves takes its filters with it: they're drawn
-in the event's color, struck through when it leaves, with the sign on the event
-alone. A value that changes in place reads old → new. Matrix axes combine the
-values from both revisions, so adding or removing dimension values reads as
-rows, columns, or grids appearing or disappearing, with each run matched by its
-position in the grid (`18 runs → 6 runs`). In a comparison, each column of jobs
-lists its changed jobs first, at its top (a row at its left), and the diff opens
-on them, so a large workflow's changes are in view rather than past its edge. In
-Side by side mode, each pane renders its own revision and tints what differs
-from the other side when the host's change highlighting is on.
+Supports Diff (the default), Side by side, Animated and Swipe. In Diff mode,
+added jobs, needs, events, filters, actions, and runs are highlighted, while
+removed ones are struck through or dashed in the removed color. Dashed means
+removed and nothing else. An event that arrives or leaves takes its filters with
+it: they're drawn in the event's color, struck through when it leaves, with the
+sign on the event alone. A value that changes in place reads old → new. Matrix
+axes combine the values from both revisions, so adding or removing dimension
+values reads as rows, columns, or grids appearing or disappearing, with each run
+matched by its position in the grid (`18 runs → 6 runs`). In a comparison, each
+column of jobs lists its changed jobs first, at its top (a row at its left), and
+the diff opens on them, so a large workflow's changes are in view rather than
+past its edge. In Side by side mode, each pane renders its own revision and
+tints what differs from the other side when the host's change highlighting is
+on.
+
+Animated mode lays the comparison out with the kit's staged graph transition
+(`createGraphTransition`, by depth and without blocks, as the panes lay out
+jobs): what leaves fades out, the rest moves to make room, and what arrives
+fades in with its needs, all from the one progress value. Each card keeps one
+size, the larger of its two revisions' (measured as held panes draw them,
+`revision-sizes.tsx`), and a job that changes in place swaps its content inside
+its frame (`shownRevision`). Swipe draws the transition's two ends, so the panes
+line up card for card. Unlike the panes, the animation doesn't list changed jobs
+first or straighten arrows: both ends use the union's order.
 
 Comparisons open on the Changes scope: only the changed jobs, the jobs at either
 end of a changed need, and the trigger of a changed start are laid out, so

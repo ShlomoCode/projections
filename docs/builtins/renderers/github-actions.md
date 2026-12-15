@@ -86,7 +86,7 @@ Built-in extractors that use it by default:
 
 ## What a comparison shows
 
-Comparisons open in Diff mode and also support Side by side.
+Comparisons open in Diff mode and also support Side by side, Animated and Swipe.
 
 In **Diff** mode, added jobs, needs, events, filters, actions, and runs are
 highlighted, while removed ones are struck through or dashed in the removed
@@ -104,6 +104,15 @@ them, so a large workflow's changes are in view.
 
 In **Side by side** mode, each pane renders its own revision and tints elements
 that differ from the other side whenever the host's change highlighting is on.
+
+In **Animated** mode, the workflow moves from Before to After one step at a
+time: jobs and needs that leave fade out first, the remaining jobs then move to
+make room, and new jobs arrive with their needs. A job that changes in place
+keeps its card and swaps its contents, so its old facts fade out before its new
+ones fade in. Every card keeps one size throughout (the larger of its two
+revisions), so nothing resizes while you scrub. **Swipe** overlays the
+animation's two ends, so the jobs both revisions share line up under the
+divider.
 
 The summary bar counts jobs and needs, plus the runs those jobs start whenever a
 matrix results in more than one run per job (`2 jobs · 7 runs`).

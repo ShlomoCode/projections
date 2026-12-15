@@ -356,7 +356,7 @@ export function labelRunLines(
       }
     }
     // The last line, or a piece wider than a whole line: what is left is cut to fit.
-    lines.push(cutRuns([...line, ...all.slice(index).flat()], room, textScale, 'end'))
+    lines.push(cutRuns([...line, ...all.slice(index).flat()], room, textScale, cut))
     return lines.map(normalizedRuns)
   }
   lines.push(line)

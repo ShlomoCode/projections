@@ -156,6 +156,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
     props.detail,
     props.metrics,
     props.prose,
+    props.labelRuns,
     props.describeStatus,
     props.synthetic,
     props.syntheticAction,

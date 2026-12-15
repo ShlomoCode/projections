@@ -106,11 +106,19 @@ function NameButton({
       </button>
     )
   }
-  // A route's path, shown after its method's pill, is code; a whole label is drawn as its extractor declares it.
-  const font = shown === undefined ? declarationFont(entity, undefined) : identifier
+  // What it shows of its label (a route's, after its method's pill) is drawn as its extractor declares those runs.
+  const from = shown === undefined ? 0 : entity.label.length - shown.length
   return (
-    <button type="button" className="entity-link pk-truncate" {...font} title={entity.label} {...naming} {...select} onClick={onClick}>
-      {shown ?? <DeclarationLabel entity={entity} />}
+    <button
+      type="button"
+      className="entity-link pk-truncate"
+      {...declarationFont(entity, undefined, from)}
+      title={entity.label}
+      {...naming}
+      {...select}
+      onClick={onClick}
+    >
+      <DeclarationLabel entity={entity} from={from} />
     </button>
   )
 }

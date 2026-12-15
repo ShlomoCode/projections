@@ -736,6 +736,26 @@ test('a compact name is cut only where wrapping would make a one-line row taller
     whole,
     /<button type="button" class="entity-link pk-truncate"[^>]*title="DELETE \/pets\/\{id\}"[^>]*>\/pets\/\{id\}<\/button>/u,
   )
+  // After its method's pill, a route's name keeps its declared runs: a suffix in words isn't set as code.
+  const webhook = renderToStaticMarkup(
+    createElement(DeclarationName, {
+      entity: {
+        id: 'webhook',
+        kind: 'operation',
+        label: 'POST newPet (webhook)',
+        labelParts: [
+          {text: 'POST ', format: 'text'},
+          {text: 'newPet', format: 'code'},
+          {text: ' (webhook)', format: 'text'},
+        ],
+      },
+      method: 'POST',
+      select: {},
+      onClick: noop,
+    }),
+  )
+  assert.match(webhook, /data-projections-label-run="code"[^>]*>newPet</u)
+  assert.match(webhook, /data-projections-label-run="text"[^>]*> \(webhook\)</u)
   // A method its name doesn't start with draws no pill.
   assert.doesNotMatch(
     renderToStaticMarkup(

@@ -55,8 +55,9 @@ internal static partial class Composition
     }
 
     /// <summary>
-    /// The attributes declared on `type`, as their data: reading them never runs an attribute's constructor. An
-    /// attribute whose type can't be loaded is one the application can't read either, so it is left out.
+    /// The attributes declared on `member` (a type, or a property or field), as their data: reading them never runs an
+    /// attribute's constructor. An attribute whose type can't be loaded is one the application can't read either, so it
+    /// is left out.
     /// </summary>
     private static AttributeFacts[] Attributes(MemberInfo member)
     {

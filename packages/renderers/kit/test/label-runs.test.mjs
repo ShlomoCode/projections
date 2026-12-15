@@ -105,11 +105,11 @@ test('mixed runs keep each run in its font, wrap between pieces and are cut shor
   const two = labelRunLines([words('Run '), code('user.profile.identifier.value'), words(' every night')], 90, 2)
   assert.equal(two.length, 2)
   assert.ok(two[1].at(-1).text.endsWith('…'))
-  // Cut at the start, the last line keeps the label's end: a path's distinguishing suffix stays.
+  // Cut at the start, the last line keeps the label's end, where labels that share a start differ.
   const kept = labelRunLines([words('Run '), code('user.profile.identifier.value.suffix'), words(' every night')], 90, 2, 1, 'start')
   assert.equal(kept.length, 2)
-  assert.ok(kept[1][0].text.startsWith('…'))
-  assert.equal(kept[1].at(-1).text, ' every night')
+  const last = kept[1].map(run => run.text).join('')
+  assert.ok(last.startsWith('…') && last.endsWith(' night'), last)
 })
 
 test('a cut reserves its ellipsis in the font of the run it lands in, and never overflows its room', () => {

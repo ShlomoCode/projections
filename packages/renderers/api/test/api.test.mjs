@@ -754,7 +754,8 @@ test('a compact name is cut only where wrapping would make a one-line row taller
       onClick: noop,
     }),
   )
-  assert.match(webhook, /data-projections-label-run="code"[^>]*>newPet</u)
+  assert.equal(plain(webhook), 'POST newPet (webhook)')
+  assert.match(webhook, /data-projections-label-run="code"><span class="pk-breakable">new/u)
   assert.match(webhook, /data-projections-label-run="text"[^>]*> \(webhook\)</u)
   // A method its name doesn't start with draws no pill.
   assert.doesNotMatch(

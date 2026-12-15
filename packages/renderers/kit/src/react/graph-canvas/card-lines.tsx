@@ -27,7 +27,7 @@ import {cardIconRoom, hasIcon} from '../../card-icons.js'
 import {metricLayout} from '../../card-metrics.js'
 import {KindLine} from './cards.js'
 import type {Drawing} from './drawing.js'
-import {relabelRise, minimumKind, minimumNote} from '../../constants.js'
+import {relabelRise, minimumKind, minimumNote} from '../../constants/react.js'
 import {rollRounded, versionColumns, versionRollRuns, type VersionColumn} from '../../version-roll.js'
 
 /** The text of a label's lines, joined. */

@@ -22,6 +22,7 @@ import {diffCardMetrics, type DiffCardInput, type DiffCardSpan, type DiffCardTex
 import {summaryText, type FieldLine} from '../diff/lines.js'
 import {markOf, shownFields} from './of.js'
 import {transitionText} from './transition.js'
+import {cardTextMetrics, cardWidthStep} from '../constants.js'
 
 /** A label the card shows: a revision's runs, its text, and whether it is the old or the new one of a changed label. */
 interface Label {
@@ -89,7 +90,7 @@ function naturalWidth(
     ? kind.indent +
       kind.kind.length * (kind.identifier ? mono : prose) +
       kind.noteText.length * prose +
-      (kind.detail !== undefined ? 8 + kind.detail.length * mono : 0) +
+      (kind.detail !== undefined ? cardTextMetrics.detailGap + kind.detail.length * mono : 0) +
       reserve
     : 0
   // A long label that wraps onto at most `labelLines` lines on the widest card (the card label width rule).
@@ -182,7 +183,7 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   // A file's expander sits right of its path, so its label lines have that much less room.
   const labelLeft = file ? left + reserve : left
   const natural = naturalWidth(input, kind, labels, left, widest, labelLeft, reserve)
-  const cardWidth = input.width ?? Math.min(widest, Math.max(cardWidthRange.min, Math.ceil(natural / 4) * 4))
+  const cardWidth = input.width ?? Math.min(widest, Math.max(cardWidthRange.min, Math.ceil(natural / cardWidthStep) * cardWidthStep))
   const width = cardWidth - m.textInset - left
   const mono = m.charWidth * scale
   const card: CardLines = {

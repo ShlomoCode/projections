@@ -200,6 +200,22 @@ test('rounded orthogonal routes are one smooth chain through every corner of the
   for (const point of route) assert.ok(point.x >= -1e-9 && point.x <= 126 + 1e-9 && point.y >= -1e-9 && point.y <= 140 + 1e-9)
 })
 
+test('a last leg shorter than the lead-in asked for still turns into it: the lead-in gives way, never the turn', () => {
+  for (const side of [1, -1]) {
+    // A turn onto a 7-unit last leg with a 12-unit lead-in requested, and its mirror image.
+    const polyline = [
+      {x: 0, y: 0},
+      {x: 0, y: 40},
+      {x: 60 * side, y: 40},
+      {x: 60 * side, y: 47},
+    ]
+    const route = orthogonalSpline(polyline, {lead: 12})
+    assert.deepEqual(route.at(-1), polyline.at(-1))
+    assert.ok(largestKink(route) < 0.5, `kink of ${largestKink(route).toFixed(1)}°`)
+    assert.deepEqual(draftingIssues(route, routeRadius, 12), [])
+  }
+})
+
 test('compound layouts route every relationship as one smooth curve, with no stitched kinks or stair-steps', async () => {
   for (const name of ['terraform-before', 'terraform-after', 'azure-before', 'azure-after', 'platform-before', 'platform-after']) {
     const layout = await layoutOf(await fixture(name), name.startsWith('platform') ? {compound: true} : infrastructure)

@@ -11,7 +11,7 @@ import type {Point} from '../edge-arrows.js'
 import {joinSplines, lineSpline, type Spline} from '../splines.js'
 import {briefFitting, briefSpline, isBriefShift, type BriefShape} from './brief.js'
 import {add} from './vector.js'
-import {quarterCircleHandle, routeRadius, positionTolerance} from '../constants.js'
+import {quarterCircleHandle, routeRadius, positionTolerance, smallestTurn} from '../constants.js'
 
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
 
@@ -84,7 +84,8 @@ function leavingOf(a: Point, b: Point, before: string | undefined, after: string
 /**
  * The radius of each corner of an orthogonal polyline (one per point; 0 at its ends): `routeRadius`, or as much as its
  * legs allow, shared as evenly as they let. The first leg is its corner's alone, the last is its corner's less the
- * `lead` that runs straight into the arrowhead, and a leg between two corners is shared: the corner that needs less
+ * `lead` that runs straight into the arrowhead (or, where that leaves less than `smallestTurn`, as much of it as a turn of
+ * that radius leaves), and a leg between two corners is shared: the corner that needs less
  * takes it and the other the rest, or each half when both need more. Corners are settled least room first, so a
  * corner smaller than `routeRadius` always uses up a leg: it meets the next turn, the route's start or its lead-in.
  */
@@ -101,7 +102,8 @@ export function turnRadii(points: readonly Point[], lead = 0): number[] {
   const room = (leg: number, other: number) => {
     const length = legs[leg] ?? 0
     if (other === 0) return length
-    if (other === last) return Math.max(0, length - lead)
+    // A last leg too short for a turn and the whole lead-in gives up some of the lead-in, never the turn.
+    if (other === last) return Math.min(length, Math.max(length - lead, smallestTurn))
     return settled.has(other) ? length - (radii[other] ?? 0) : length / 2
   }
   const cap = (index: number) => Math.max(0, Math.min(routeRadius, room(index - 1, index - 1), room(index, index + 1)))

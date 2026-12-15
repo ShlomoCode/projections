@@ -770,7 +770,8 @@ export const shortestStretch = 0.5
 
 /**
  * The smallest an S's turn shrinks to where its band's tail or its room before the lead-in gives way to a track (see
- * `sTurn`), in drawing units: still a turn, meeting the route's start or its lead-in.
+ * `sTurn`), and the smallest a route's last turn shrinks to where its last leg is shorter than the lead-in asked for
+ * (`turnRadii`), in drawing units: still a turn, meeting the route's start or its lead-in.
  */
 export const smallestTurn = 4
 

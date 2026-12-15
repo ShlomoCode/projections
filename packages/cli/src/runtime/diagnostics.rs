@@ -82,15 +82,28 @@ pub fn diagnostic_code(error: &anyhow::Error) -> &'static str {
     }
 }
 
+/// A failure as a diagnostic, the form that is shared (a batch, a CI artifact's manifest, a pull request comment, a
+/// job summary, annotations, SARIF): for a process that failed, its envelope ([`super::reasons::shared_reason`]),
+/// never what it or a tool it ran wrote, which [`detail`] says in the run's log.
 pub fn diagnostic(error: &anyhow::Error) -> Value {
-    json!({"severity":"error","code":diagnostic_code(error),"path":"","message":diagnostic_message(error)})
+    let message = diagnostic_message(error, super::reasons::shared_reason);
+    // A backstop for what else a message quotes, such as a failed Git command's remote.
+    let message = projections_extractor_sdk::redaction::without_credentials(&message);
+    json!({"severity":"error","code":diagnostic_code(error),"path":"","message":message})
 }
 
-/// What a failure says, once: for a process that failed, why ([`super::reasons::process_reason`]) rather than the process's own path
-/// and its whole stderr, which the raw output keeps; then what the runner knows about the run that the extractor
-/// doesn't ([`super::reasons::Circumstance`]).
-fn diagnostic_message(error: &anyhow::Error) -> String {
-    use super::reasons::{Circumstance, process_reason, with_circumstances};
+/// A failure as the run's log says it: [`diagnostic`]'s message with, for a process that failed, what it or its tool
+/// said ([`super::reasons::process_reason`]), its URL credentials removed.
+pub fn detail(error: &anyhow::Error) -> String {
+    let message = diagnostic_message(error, super::reasons::process_reason);
+    projections_extractor_sdk::redaction::without_credentials(&message).into_owned()
+}
+
+/// What a failure says, once: for a process that failed, why (by `reason`) rather than the process's own path and its
+/// whole stderr, which the raw output keeps; then what the runner knows about the run that the extractor doesn't
+/// ([`super::reasons::Circumstance`]).
+fn diagnostic_message(error: &anyhow::Error, reason: fn(&super::ProcessFailure) -> String) -> String {
+    use super::reasons::{Circumstance, with_circumstances};
     let mut parts = vec![];
     // Context reaches the chain as its text only.
     let circumstance = error.downcast_ref::<Circumstance>().map(ToString::to_string);
@@ -101,7 +114,7 @@ fn diagnostic_message(error: &anyhow::Error) -> String {
         if let Some(failure) = cause.downcast_ref::<super::ProcessFailure>()
             && !failure.is_git()
         {
-            parts.push(process_reason(failure).chars().take(1000).collect());
+            parts.push(reason(failure).chars().take(1000).collect());
             return with_circumstances(error, parts.join(": "));
         }
         parts.push(cause.to_string());

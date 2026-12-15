@@ -588,6 +588,12 @@ export class AppModule {}
     assert.match(failed.stderr, /Cannot load the root module src\/app\.module\.ts/u)
     assert.ok(failed.stderr.includes(`src/view.tsx contains JSX, ${setting}, so Node can't run it`), failed.stderr)
     assert.match(failed.stderr, /set "jsx" to "react-jsx", "react-jsxdev" or "react"/u)
+    // What Node said is the failure's first error, never its summary, which shared diagnostics show.
+    const report: unknown = JSON.parse(failed.stdout)
+    const summary = String(Reflect.get(Reflect.get(new Object(report), 'failure') ?? {}, 'summary'))
+    const said = String(Reflect.get(Reflect.get(Reflect.get(new Object(report), 'failure') ?? {}, 'first') ?? {}, 'message'))
+    assert.match(summary, /^Cannot load the root module src\/app\.module\.ts/u)
+    assert.ok(said !== 'undefined' && !summary.includes(said), failed.stdout)
   }
 
   // A package an .mts source imports resolves its own imports inside the checkout, never from a directory above it.

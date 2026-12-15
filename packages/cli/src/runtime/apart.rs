@@ -126,11 +126,14 @@ mod tests {
             timed_out: false,
             overflow: None,
         };
-        let reason = super::super::diagnostics::diagnostic(&failed.into())["message"]
+        let failed = anyhow::Error::from(failed);
+        assert_eq!(super::super::diagnostics::detail(&failed), "Error: Cannot find module 'typescript'");
+        // Shared, it says how the extractor exited, not what it wrote.
+        let reason = super::super::diagnostics::diagnostic(&failed)["message"]
             .as_str()
             .unwrap()
             .to_owned();
-        assert_eq!(reason, "Error: Cannot find module 'typescript'");
+        assert!(reason.starts_with("projections exited with 1. It didn't report why"), "{reason}");
         // Any other failure is as it was.
         let other = format!("{:#}", super::apart_advice(&definition, anyhow::anyhow!("TS2353")));
         assert_eq!(other, "TS2353");

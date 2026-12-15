@@ -3,6 +3,7 @@ import path from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import type {ResolvedPackage} from '../toolchain.js'
 import type {Format} from './loader.js'
+import {ExtractorFailure} from '../report.js'
 import {describe, slash, type Graph, type NestModule, type SerializedGraph} from './model.js'
 
 const LIMITATIONS = 'https://github.com/githubnext/projections/blob/main/docs/builtins/extractors/nestjs-di.md#limitations'
@@ -76,6 +77,16 @@ function typeImport(error: unknown): string {
     : ''
 }
 
+/**
+ * The failure `summary` names, where the application threw `error`: what the application said is the failure's first
+ * error, which the run's log shows and shared diagnostics leave out, since it can quote what the application read from
+ * its configuration.
+ */
+function applicationFailure(summary: string, error: unknown): ExtractorFailure {
+  const said = describe(error)
+  return new ExtractorFailure(summary, {message: said}, `${summary}: ${said}`, {cause: error})
+}
+
 /** Loads the root module, composes it in preview mode with the repository's `@nestjs/core`, and reads its container. */
 export async function composeApplication<T>(
   {root, core, moduleFile, moduleName, entry, include, format, loaded}: Application,
@@ -89,11 +100,9 @@ export async function composeApplication<T>(
     try {
       exported = await import(pathToFileURL(moduleFile).href)
     } catch (error) {
-      throw new Error(
-        `Cannot load the root module ${relative} as a native ES module (${format.reason}): ${describe(error)}${typeImport(error)}`,
-        {
-          cause: error,
-        },
+      throw applicationFailure(
+        `Cannot load the root module ${relative} as a native ES module (${format.reason})${typeImport(error)}`,
+        error,
       )
     }
   } else {
@@ -105,7 +114,7 @@ export async function composeApplication<T>(
       const esModule = esModuleFailure(error)
         ? `. ${relative} runs as CommonJS, and Node loaded an ES module it requires as one: requiring an ES module package needs Node.js 20.19, 22.12 or newer, and one with top-level await can't be required at all; see ${LIMITATIONS}`
         : ''
-      throw new Error(`Cannot load the root module ${relative}: ${describe(error)}${unread}${esModule}`, {cause: error})
+      throw applicationFailure(`Cannot load the root module ${relative}${unread}${esModule}`, error)
     }
   }
   const rootClass: unknown = typeof exported === 'object' && exported !== null ? Reflect.get(exported, moduleName) : undefined
@@ -121,7 +130,7 @@ export async function composeApplication<T>(
       abortOnError: false,
     })
   } catch (error) {
-    throw new Error(`NestJS could not compose ${moduleName} in preview mode: ${describe(error)}`, {cause: error})
+    throw applicationFailure(`NestJS could not compose ${moduleName} in preview mode`, error)
   }
   const graph = (application.get(nest.SerializedGraph, {strict: false}) as SerializedGraph).toJSON()
   if (graph.status === 'partial') throw new Error(`NestJS composed only part of ${moduleName}: ${JSON.stringify(graph.metadata ?? {})}`)

@@ -184,6 +184,8 @@ impl Runner {
             Ok(value) => value,
             Err(error) => {
                 self.check_cancelled()?;
+                // The shared diagnostic leaves out what a tool said; the run's log (stderr, a CI job's log) says it.
+                eprintln!("projections: {id} failed: {}", super::detail(&error));
                 let mut item = json!({"id":id,"status":"error","diagnostics":[diagnostic(&error)]});
                 if let Some(definition) = definition {
                     item["definition"] = definition.clone();

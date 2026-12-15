@@ -2842,3 +2842,68 @@ fn a_module_cache_the_user_set_and_granted_is_used_as_it_is_and_never_trimmed() 
     writable(user.path());
     writable(root.path());
 }
+
+#[test]
+fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log() {
+    let marker = "pj-canary-batch-7d2a";
+    let root = tempfile::tempdir().unwrap();
+    git(root.path(), &["init", "--template=", "--quiet"]);
+    fs::create_dir_all(root.path().join(".projections")).unwrap();
+    // One extractor reports its failure, a tool's message as its first error; one only writes to stderr, a URL with
+    // credentials among it.
+    // The scripts assemble the marker as they run, so only what they write holds it, not their definitions.
+    let assemble = "m=pj-canary-; m=\"${m}batch-7d2a\"";
+    let reported = r#"{"protocolVersion":0,"failure":{"summary":"The build of app.csproj failed with 1 error","first":{"message":"%s","path":"src/App.cs","line":12,"code":"CS0103"}}}"#;
+    let scripts = [
+        (
+            "reported",
+            format!("{assemble}; printf '{reported}' \"$m\"; echo \"error: $m\" >&2; exit 1"),
+        ),
+        (
+            "unreported",
+            format!("{assemble}; echo \"ValueError: https://user:$m@db.example.test/x\" >&2; exit 1"),
+        ),
+    ];
+    for (id, script) in &scripts {
+        fs::write(
+            root.path().join(format!(".projections/{id}.json")),
+            serde_json::to_vec(&json!({"id": id, "extractor": {"command": ["sh", "-c", script]}, "renderer": "graph"})).unwrap(),
+        )
+        .unwrap();
+    }
+    commit(root.path());
+    let output = run_cli(
+        root.path(),
+        &["show", "--all", "HEAD", "--json", "--output", "batch.json", "--trust", "--in-place"],
+    );
+    let batch = fs::read_to_string(root.path().join("batch.json")).unwrap();
+    assert!(!batch.contains(marker), "{batch}");
+    let batch: Value = serde_json::from_str(&batch).unwrap();
+    let message = |id: &str| {
+        let result = batch["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|result| result["id"] == id)
+            .unwrap();
+        assert_eq!(result["status"], "error", "{result}");
+        result["diagnostics"][0]["message"].as_str().unwrap().to_owned()
+    };
+    assert!(
+        message("reported").starts_with("The build of app.csproj failed with 1 error. First: src/App.cs:12 CS0103."),
+        "{batch}"
+    );
+    assert!(message("unreported").contains("its stderr is in the run's log"), "{batch}");
+    // The run's log says what the tools said, without a URL's credentials.
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "projections: reported failed: The build of app.csproj failed with 1 error. First: src/App.cs:12 CS0103: {marker}"
+        )),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("ValueError: https://db.example.test/x") && !stderr.contains(&format!("user:{marker}")),
+        "{stderr}"
+    );
+}

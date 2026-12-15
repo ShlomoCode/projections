@@ -53,11 +53,12 @@ pub fn serve(context: Result<Context>, collect: impl FnOnce(&Context) -> Result<
             Err(_) => ExitCode::FAILURE,
         },
         Err(error) => {
-            // An extractor that said why it failed ([`crate::fail`]) reports it on stdout, where the runner reads it.
-            if let Some(failed) = error.chain().find_map(|cause| cause.downcast_ref::<Failed>()) {
-                let _ = writeln!(stdout, "{}", failure_report(failed, &warnings)).and_then(|()| stdout.flush());
-            }
-            // The failure comes first: runners show the beginning of stderr.
+            // Every failure is reported on stdout, where the runner reads it: the one the extractor said ([`crate::fail`]),
+            // else its own error without what a tool wrote, so the runner never has to pick a line of stderr.
+            let failed = Failed::of(&error);
+            let _ = writeln!(stdout, "{}", failure_report(&failed, &warnings)).and_then(|()| stdout.flush());
+            // All of it, a tool's output included, goes to stderr, the run's log; the failure comes first, since runners
+            // show the beginning of stderr.
             let _ = writeln!(stderr, "{}", bounded(&format!("{error:#}"), MAX_ERROR_BYTES));
             ExitCode::FAILURE
         }

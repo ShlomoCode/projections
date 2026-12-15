@@ -521,8 +521,9 @@ several methods share (`POST|PUT /webhooks/:provider`) gets a pill for each.
   neutral veil, its tint set aside.
 - **A changed method.** With `was`, the old pill is struck through, then the
   change arrow and the new pill, said in words. A held pane shows its own side.
-- **In SVG.** `SvgHttpMethod` draws the pill in a graph card's title and band
-  rows: see `method` in [graphs](renderer-kit-graphs.md).
+- **In SVG.** `SvgHttpMethod` draws the same box, from the same tokens, in a
+  graph card's title and band rows, and a line it leads keeps room for it: see
+  `method` in [graphs](renderer-kit-graphs.md).
 
 ## Data tables
 

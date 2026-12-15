@@ -118,3 +118,27 @@
 .pk del.pk-http-verb > .pk-http-verb-text {
   text-decoration: line-through;
 }
+
+/*
+ * `SvgHttpMethod`: the same pill in an SVG card (a route's title, a card band's **Runs in** row), on the header band's
+ * fill with its method in code, semibold, in the text color. It never takes its card's or row's change hue. Leading a
+ * removed card's struck title (`pk-diff-text`) or a removed band item, it follows the text it leads: muted and struck
+ * through, on a faint neutral veil. A held pane (`data-pane`) shows Before as it is.
+ */
+.pk .pk-svg-http-verb > rect {
+  fill: var(--band);
+  rx: var(--projections-radius-sm);
+}
+.pk .pk-svg-http-verb > text {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--projections-font-size-xs);
+  font-weight: var(--projections-font-weight-semibold);
+}
+.pk:not([data-pane]) :is([data-change='removed'] .pk-svg-http-verb:has(+ .pk-diff-text), .pk-svg-http-verb[data-change='removed']) > rect {
+  fill: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+.pk:not([data-pane]) :is([data-change='removed'] .pk-svg-http-verb:has(+ .pk-diff-text), .pk-svg-http-verb[data-change='removed']) > text {
+  fill: var(--muted);
+  text-decoration: line-through;
+}

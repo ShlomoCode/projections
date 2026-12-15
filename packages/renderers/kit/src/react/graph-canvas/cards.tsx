@@ -1,4 +1,5 @@
 // Parts of a drawn card: its kind line, boundary heading, status footer and diff lines.
+import {Fragment} from 'react'
 import {
   changedValue,
   changedValueOf,
@@ -15,6 +16,7 @@ import {entityKindLine, kindText, noteParts, type KindLineText} from '../../card
 import type {DiffCardLine, DiffCardSpan, DiffCardText} from '../../diff-card/metrics.js'
 import {excerptAttribute} from '../../cut.js'
 import {crossfaded} from '@githubnext/projections-renderer-sdk/crossover'
+import {SvgHttpMethod} from './svg-http-method.js'
 
 export function displayed(node: TransitionNode, mix = node.local): Entity {
   return crossfaded(node, mix)!
@@ -74,34 +76,45 @@ export function DiffCardLines({card, top, left, fieldOffset = 0}: {card: DiffCar
   return (
     <g className="node-text">
       {keyed(card.lines, line => line.spans.map(span => span.text).join('')).map(([key, line]) => (
-        <text
-          key={key}
-          x={left + line.x}
-          y={top + line.y + (line.className.startsWith('node-field-') ? fieldOffset : 0)}
-          className={line.className.startsWith('node-label') ? `${line.className} pk-diff-text` : line.className}
-          {...(line.anchor ? {textAnchor: line.anchor} : {})}
-          {...(line.identifier ? identifier : {})}
-          {...(line.wrap ? {[wrapAttribute]: line.wrap} : {})}
-          {...(line.excerpt ? {[excerptAttribute]: ''} : {})}
-          {...(line.spans.every(span => span.context) ? {[contextAttribute]: ''} : {})}
-        >
-          {keyed(line.spans, span => `${span.tone ?? ''}:${span.text}`).map(([at, span]) =>
-            span.tone ? (
-              <tspan
-                key={at}
-                className={tones[span.tone]}
-                {...(span.tone === 'note' && line.className === 'node-kind' ? kindNoteOf(span) : {})}
-                {...(span.tone === 'was' || span.tone === 'now' || span.changed ? changedValueFor(line) : {})}
-              >
-                {span.text}
-              </tspan>
-            ) : (
-              <tspan key={at} {...(line.className === 'node-kind' ? kindAttributes : {})}>
-                {span.text}
-              </tspan>
-            ),
+        <Fragment key={key}>
+          {line.method && (
+            <SvgHttpMethod
+              method={line.method.name}
+              x={left + line.method.x}
+              baseline={top + line.y}
+              textScale={line.method.textScale}
+              // A relabeled route's old title is struck through: its method is too, muted on its neutral veil.
+              change={line.spans.some(span => span.tone === 'was') ? 'removed' : undefined}
+            />
           )}
-        </text>
+          <text
+            x={left + line.x}
+            y={top + line.y + (line.className.startsWith('node-field-') ? fieldOffset : 0)}
+            className={line.className.startsWith('node-label') ? `${line.className} pk-diff-text` : line.className}
+            {...(line.anchor ? {textAnchor: line.anchor} : {})}
+            {...(line.identifier ? identifier : {})}
+            {...(line.wrap ? {[wrapAttribute]: line.wrap} : {})}
+            {...(line.excerpt ? {[excerptAttribute]: ''} : {})}
+            {...(line.spans.every(span => span.context) ? {[contextAttribute]: ''} : {})}
+          >
+            {keyed(line.spans, span => `${span.tone ?? ''}:${span.text}`).map(([at, span]) =>
+              span.tone ? (
+                <tspan
+                  key={at}
+                  className={tones[span.tone]}
+                  {...(span.tone === 'note' && line.className === 'node-kind' ? kindNoteOf(span) : {})}
+                  {...(span.tone === 'was' || span.tone === 'now' || span.changed ? changedValueFor(line) : {})}
+                >
+                  {span.text}
+                </tspan>
+              ) : (
+                <tspan key={at} {...(line.className === 'node-kind' ? kindAttributes : {})}>
+                  {span.text}
+                </tspan>
+              ),
+            )}
+          </text>
+        </Fragment>
       ))}
     </g>
   )

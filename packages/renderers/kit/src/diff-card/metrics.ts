@@ -47,6 +47,12 @@ export interface DiffCardLine {
   identifier: boolean
   /** The line's text in runs, each in its own tone. */
   spans: DiffCardSpan[]
+  /**
+   * A label's line that leads with a request method's pill (`SvgHttpMethod`, `DiffCardInput.method`): the method, the
+   * pill's left edge from the card's left side (the line's text starts `methodRoom` characters on, at `x`), and the
+   * text's scale it is measured in.
+   */
+  method?: {name: string; x: number; textScale: number}
   /** The items whose change the line shows, when they aren't its card (see `FieldLine.of`). */
   of?: readonly string[]
   /**
@@ -90,6 +96,8 @@ export interface DiffCardInput {
   metrics?: CardMetrics | undefined
   /** The label is human language, drawn in sans. */
   prose?: boolean
+  /** The request method an entity's label leads with, drawn as a pill (see `GraphCanvasProps.method`). */
+  method?: ((entity: Entity) => string | undefined) | undefined
   /**
    * Most lines the label's width is measured on (see `GraphCanvasProps.labelLines`, `titleLines` by default), by the
    * card label width rule

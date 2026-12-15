@@ -1,7 +1,7 @@
 // How much taller cards grow for what they hold beyond a kind line and a one-line label.
 import type {Entity} from '@githubnext/projections-schemas'
 import type {EntityChange} from '@githubnext/projections-renderer-sdk/presentation'
-import {cardLabelLines, cardTextMetrics, labelRoom, titleLines} from '../../card-text.js'
+import {cardTextMetrics, labelRoom, methodLabelLines, titleLines} from '../../card-text.js'
 import type {GraphCanvasProps} from './props.js'
 import {cardSection, type CardBand} from '../../graph-canvas/band.js'
 import {bandMetrics, cardFooterHeight} from '../../constants.js'
@@ -80,7 +80,7 @@ export function cardSections(
  */
 export function labelGrowth(
   rows: readonly EntityChange<Entity>[],
-  props: Pick<GraphCanvasProps, 'labelLines' | 'prose'>,
+  props: Pick<GraphCanvasProps, 'labelLines' | 'prose' | 'method'>,
   widths: ReadonlyMap<string, number>,
   textScale: number,
   reserve: (row: EntityChange<Entity>) => number,
@@ -94,7 +94,7 @@ export function labelGrowth(
       1,
       ...sides.map(side => {
         const room = labelRoom(widths.get(row.id) ?? 0, props.prose?.(side) ?? false, textScale, reserve(row))
-        return cardLabelLines(side.label, room, max).length
+        return methodLabelLines(side.label, props.method?.(side), room, max, textScale).length
       }),
     )
     if (lines > 1) growth.set(row.id, (lines - 1) * cardTextMetrics.labelLine)

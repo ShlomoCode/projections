@@ -6,7 +6,7 @@ import {cardIconRoom, hasIcon} from './card-icons.js'
 import {metricLayout, type CardMetrics} from './card-metrics.js'
 import {wrapCut, wrapText} from './wrap.js'
 import {cutKeepingEnd} from './cut.js'
-import {cardTextMetrics, cardWidthRange, subtitleMetrics, kindLineLength, titleLines} from './constants.js'
+import {cardTextMetrics, cardWidthRange, subtitleMetrics, kindLineLength, svgMethodMetrics, titleLines} from './constants.js'
 export {cardTextMetrics, cardWidthRange, subtitleMetrics, kindLineLength, titleLines} from './constants.js'
 
 /** A card's kind line, the small text above its label (see `GraphCanvasProps.kindLine` and `entityKindLine`). */
@@ -65,6 +65,58 @@ const advanceOf = (style: CardTextStyle): number => cardTextMetrics[styleAdvance
 /** Width of `text` drawn in `style`, in card units, at `textScale` times the default size. */
 export function cardTextWidth(text: string, style: CardTextStyle, textScale = 1): number {
   return text.length * advanceOf(style) * textScale
+}
+
+/** The width of a request method's pill in an SVG card (`SvgHttpMethod`): its method in code, and its padding. */
+export function svgMethodWidth(method: string, textScale = 1): number {
+  return cardTextWidth(method, 'mono', textScale) + 2 * svgMethodMetrics.padding
+}
+
+/**
+ * How many characters of code a request method's pill and the gap after it take in a card's text (`SvgHttpMethod`):
+ * a route's label is measured, wrapped and cut with that room in place of its method and space (`methodLabel`).
+ */
+export function methodRoom(method: string, textScale = 1): number {
+  return Math.ceil((svgMethodWidth(method, textScale) + svgMethodMetrics.gap) / cardTextWidth('x', 'mono', textScale))
+}
+
+/**
+ * The method a card draws as a pill (`SvgHttpMethod`): one of at most `svgMethodMetrics.longest` characters. A longer
+ * one (a route many methods share) stays part of its label's text, so no pill is wider than a card holds.
+ */
+export function pillMethod(method: string | undefined): string | undefined {
+  return method !== undefined && method.length <= svgMethodMetrics.longest ? method : undefined
+}
+
+/**
+ * A label that leads with `method` and a space (`GET /api/orders`), as a card measures it when it draws the method as
+ * a pill (`pillMethod`): the method, then spaces to its pill's room (`methodRoom`), then the rest. Any other label, or
+ * one whose method stays text, is itself.
+ */
+export function methodLabel(label: string, method: string | undefined, textScale = 1): string {
+  const pilled = pillMethod(method)
+  if (pilled === undefined || !label.startsWith(`${pilled} `)) return label
+  return pilled.padEnd(methodRoom(pilled, textScale)) + label.slice(pilled.length + 1)
+}
+
+/**
+ * A label on its lines as `cardLabelLines` lays it out, with its method's pill room (`methodLabel`) kept whole: where
+ * the label is cut on its first line (a card of one label line), only the path after the room is cut.
+ */
+export function methodLabelLines(
+  label: string,
+  method: string | undefined,
+  room: number,
+  max: number = titleLines,
+  textScale = 1,
+): string[] {
+  const measured = methodLabel(label, method, textScale)
+  const lines = cardLabelLines(measured, room, max)
+  const pilled = pillMethod(method)
+  if (pilled === undefined || measured === label) return lines
+  const lead = pilled.padEnd(methodRoom(pilled, textScale))
+  if (lines[0]?.startsWith(lead)) return lines
+  return [lead + cutKeepingEnd(measured.slice(lead.length), room - lead.length)]
 }
 
 /** `text` cut to at most `room` characters: whole when it fits, else its start and an ellipsis. */
@@ -217,6 +269,8 @@ export interface GraphCardText {
   metrics?: CardMetrics | undefined
   /** Whether an entity's label is human language, measured in semibold sans; otherwise it is measured as code. */
   prose?: ((entity: Entity) => boolean) | undefined
+  /** The request method an entity's label leads with, drawn as a pill (`GraphCanvasProps.method`), which it makes room for. */
+  method?: ((entity: Entity) => string | undefined) | undefined
   /** A card's icon before its kind line (`GraphCanvasProps.icon`), which the kind line makes room for. */
   icon?: ((entity: Entity) => string | undefined) | undefined
   /**
@@ -254,7 +308,8 @@ export function graphCardWidth(row: EntityChange<Entity>, text: GraphCardText = 
     const style = text.prose?.(entity) ? 'label' : 'mono'
     // A label that wraps needs only its widest line; one cut short, the widest card (the card label width rule).
     const room = labelRoom(cardWidthRange.max, style === 'label', scale)
-    const label = cardLabelWidth(entity.label, style, room, entity.kind === 'file' ? 1 : text.labelLines, scale)
+    const measured = methodLabel(entity.label, text.method?.(entity), scale)
+    const label = cardLabelWidth(measured, style, room, entity.kind === 'file' ? 1 : text.labelLines, scale)
     if (entity.kind === 'file') {
       need = Math.max(need, m.fileInset + label + m.inset + reserve)
       continue

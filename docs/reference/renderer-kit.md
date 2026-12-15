@@ -477,10 +477,25 @@ type CardBand = (entity: Entity) => Array<CardBandRow>
 
 A graph card's recessed section, between its ordinary content and status footer.
 
+### `CardBandItem`
+
+```ts
+interface CardBandItem
+```
+
+A band row's item.
+
+| Member | Signature | Description |
+|---|---|---|
+| `icon` | `icon?: CardIconName` | The glyph that leads its row in place of the row's own, when it is the item the row shows. |
+| `method` | `method?: string` | The request method its name leads with (`GET` of `GET /api/orders/{id}`), drawn as a pill before the rest (`SvgHttpMethod`). |
+| `name` | `name: string` | Its name, an identifier: what the row compares by, and shows. |
+| `note` | `note?: string` | A muted word after it, such as its kind (`route`). |
+
 ### `CardBandRow`
 
 ```ts
-type CardBandRow = { icon: CardIconName; label: string } & { discs: Array<GlyphDisc>; empty: string } | { icon: CardIconName; label: string } & { items: Array<{ icon?: CardIconName; name: string; note?: string }>; more?: { plural: string; singular: string } }
+type CardBandRow = { icon: CardIconName; label: string } & { discs: Array<GlyphDisc>; empty: string } | { icon: CardIconName; label: string } & { items: Array<CardBandItem>; more?: { plural: string; singular: string } }
 ```
 
 A band row: a group of named discs, or ordered identifiers with optional notes and glyphs. Supply the complete set on each side.
@@ -639,7 +654,7 @@ Metrics in reading order. Match by field pointer where available, otherwise by u
 ### `cardSection`
 
 ```ts
-cardSection(row: { after?: Entity | undefined; before?: Entity | undefined }, band: CardBand, width: number, scale: number, diff: boolean, locale?: string): { after: { height: number; lines: Array<{ details?: string; discs?: Array<GlyphDisc & { mark: "added" | "removed" | undefined }>; mark?: "added" | "removed" | undefined; note?: boolean; text: string } & { icon?: CardIconName; label: string; whole: string; x: number; y: number }> }; before: { height: number; lines: Array<{ details?: string; discs?: Array<GlyphDisc & { mark: "added" | "removed" | undefined }>; mark?: "added" | "removed" | undefined; note?: boolean; text: string } & { icon?: CardIconName; label: string; whole: string; x: number; y: number }> }; height: number }
+cardSection(row: { after?: Entity | undefined; before?: Entity | undefined }, band: CardBand, width: number, scale: number, diff: boolean, locale?: string): { after: { height: number; lines: Array<{ details?: string; discs?: Array<GlyphDisc & { mark: "added" | "removed" | undefined }>; mark?: "added" | "removed" | undefined; method?: string; note?: boolean; text: string } & { icon?: CardIconName; label: string; whole: string; x: number; y: number }> }; before: { height: number; lines: Array<{ details?: string; discs?: Array<GlyphDisc & { mark: "added" | "removed" | undefined }>; mark?: "added" | "removed" | undefined; method?: string; note?: boolean; text: string } & { icon?: CardIconName; label: string; whole: string; x: number; y: number }> }; height: number }
 ```
 
 Reserve both sides' maximum height for playback, or the union's in diff mode.
@@ -1701,6 +1716,7 @@ What `diffCardText` lays out: an entity row's two versions and the renderer's ca
 | `icon` | `icon?: boolean \| undefined` | Whether the card shows an icon before its kind line (see `GraphCanvasProps.icon`), which its kind line makes room for. |
 | `kind` | `kind?: undefined \| { context?: boolean; identifier?: boolean; note?: string; text: string }` | The card's kind line (see `GraphCanvasProps.kindLine`); the entity's kind otherwise. |
 | `labelLines` | `labelLines?: number \| undefined` | Most lines the label's width is measured on (see `GraphCanvasProps.labelLines`, `titleLines` by default), by the card label width rule (`cardLabelWidth`): a label longer than the widest card holds on one line needs only the widest line of the block it wraps onto, so long dotted names don't widen the card to the widest. It still wraps whole, however many lines it takes. |
+| `method` | `method?: ((entity: Entity) => string \| undefined) \| undefined` | The request method an entity's label leads with, drawn as a pill (see `GraphCanvasProps.method`). |
 | `metrics` | `metrics?: CardMetrics \| undefined` | Header metrics, measured including their value transitions (see `GraphCanvasProps.metrics`). |
 | `prose` | `prose?: boolean` | The label is human language, drawn in sans. |
 | `reserve` | `reserve?: number \| undefined` | Room kept free at the right of the kind line, for an expander (see `EntityCard`). |
@@ -1722,6 +1738,7 @@ One line of a diff card's text: an SVG `<text>` at (`x`, `y`) made of styled spa
 | `className` | `className: string` | The line's role, for its style: `node-kind`, `node-label`, `node-detail`, `node-field-key` or `node-field-value`. |
 | `excerpt` | `excerpt?: boolean` | The line shows an excerpt of a changed value: what both sides share at their start or end is left out, marked by an ellipsis, by design (the changed-value rule, `changedValueLines`). Drawn as `excerptAttribute`, which the `wrap-before-cut` check passes by. |
 | `identifier` | `identifier: boolean` | Drawn in the monospace font (an identifier or value). |
+| `method` | `method?: { name: string; textScale: number; x: number }` | A label's line that leads with a request method's pill (`SvgHttpMethod`, `DiffCardInput.method`): the method, the pill's left edge from the card's left side (the line's text starts `methodRoom` characters on, at `x`), and the text's scale it is measured in. |
 | `of` | `of?: Array<string>` | The items whose change the line shows, when they aren't its card (see `FieldLine.of`). |
 | `spans` | `spans: Array<DiffCardSpan>` | The line's text in runs, each in its own tone. |
 | `wrap` | `wrap?: string` | Names the value this line is part of when the value wraps onto more lines, the same for each of its lines (see the SDK's `wrapAttribute`). |
@@ -2869,6 +2886,7 @@ What decides a graph card's width, besides its entity: the renderer's card text 
 | `kindLabel` | `kindLabel?: ((kind: string) => string \| undefined) \| undefined` | The renderer's declared word for a kind's kind line (`GraphCanvasProps.kindLabel`), which `entityKindLine` shows. |
 | `kindLine` | `kindLine?: ((entity: Entity) => KindLineText \| undefined) \| undefined` | The renderer's kind line for an entity (`GraphCanvasProps.kindLine`); `entityKindLine` of its kind otherwise. |
 | `labelLines` | `labelLines?: number \| undefined` | Most lines a label wraps onto (`GraphCanvasProps.labelLines`, `titleLines` by default): the card then needs only its widest line's width. |
+| `method` | `method?: ((entity: Entity) => string \| undefined) \| undefined` | The request method an entity's label leads with, drawn as a pill (`GraphCanvasProps.method`), which it makes room for. |
 | `metrics` | `metrics?: CardMetrics \| undefined` | The card's header metrics in reading order (see `GraphCanvasProps.metrics`). |
 | `prose` | `prose?: ((entity: Entity) => boolean) \| undefined` | Whether an entity's label is human language, measured in semibold sans; otherwise it is measured as code. |
 | `status` | `status?: ((row: EntityChange<Entity>) => Array<StatusPart> \| undefined) \| undefined` | In a comparison, the parts of a row's status footer (the domain's wording, else the comparison's own), which the card makes room for; leave it out for one revision, which has no status. |
@@ -3555,7 +3573,7 @@ Space between layers: room for a route's tail stub, two full turns (`routeRadius
 ### `layoutBand`
 
 ```ts
-layoutBand(before: Array<CardBandRow>, after: Array<CardBandRow>, width: number, scale: number, compare: boolean, locale?: string): { height: number; lines: Array<{ details?: string; discs?: Array<GlyphDisc & { mark: "added" | "removed" | undefined }>; mark?: "added" | "removed" | undefined; note?: boolean; text: string } & { icon?: CardIconName; label: string; whole: string; x: number; y: number }> }
+layoutBand(before: Array<CardBandRow>, after: Array<CardBandRow>, width: number, scale: number, compare: boolean, locale?: string): { height: number; lines: Array<{ details?: string; discs?: Array<GlyphDisc & { mark: "added" | "removed" | undefined }>; mark?: "added" | "removed" | undefined; method?: string; note?: boolean; text: string } & { icon?: CardIconName; label: string; whole: string; x: number; y: number }> }
 ```
 
 Lay out complete bands for a diff or one revision. Each line reserves the same leading icon column.
@@ -3942,6 +3960,34 @@ maxZoom(fit: number): number
 
 The largest zoom multiple for a stage fitted at `fit`.
 
+### `methodLabel`
+
+```ts
+methodLabel(label: string, method: string | undefined, textScale?: number): string
+```
+
+A label that leads with `method` and a space (`GET /api/orders`), as a card measures it when it draws the method as
+a pill (`pillMethod`): the method, then spaces to its pill's room (`methodRoom`), then the rest. Any other label, or
+one whose method stays text, is itself.
+
+### `methodLabelLines`
+
+```ts
+methodLabelLines(label: string, method: string | undefined, room: number, max?: number, textScale?: number): Array<string>
+```
+
+A label on its lines as `cardLabelLines` lays it out, with its method's pill room (`methodLabel`) kept whole: where
+the label is cut on its first line (a card of one label line), only the path after the room is cut.
+
+### `methodRoom`
+
+```ts
+methodRoom(method: string, textScale?: number): number
+```
+
+How many characters of code a request method's pill and the gap after it take in a card's text (`SvgHttpMethod`):
+a route's label is measured, wrapped and cut with that room in place of its method and space (`methodLabel`).
+
 ### `mixedChange`
 
 ```ts
@@ -4283,6 +4329,15 @@ partOwners(model: ComparisonModel | undefined): ReadonlyMap<string, string>
 
 The change each further part of a split or merge presents, by its row's ID: the host's filter names the change, and
 the part is kept with it (`InteractionOptions.partOf`).
+
+### `pillMethod`
+
+```ts
+pillMethod(method: string | undefined): string | undefined
+```
+
+The method a card draws as a pill (`SvgHttpMethod`): one of at most `svgMethodMetrics.longest` characters. A longer
+one (a route many methods share) stays part of its label's text, so no pill is wider than a card holds.
 
 ### `pillMetrics`
 
@@ -5799,6 +5854,14 @@ surfaceMark(kind: SurfaceKind): { "data-projections-surface": SurfaceKind }
 
 The attributes that mark an element as a kit primitive's `kind` of surface.
 
+### `svgMethodWidth`
+
+```ts
+svgMethodWidth(method: string, textScale?: number): number
+```
+
+The width of a request method's pill in an SVG card (`SvgHttpMethod`): its method in code, and its padding.
+
 ### `svgStatusWidth`
 
 ```ts
@@ -7287,6 +7350,7 @@ and lays out again only when that changes.
 | `kindLine` | `kindLine?: ((entity: Entity) => KindLineText \| undefined) \| undefined` | A card's kind line (and a boundary's heading) instead of the entity's kind, for example a resource type. `identifier` draws it in the monospace font. `note` follows it in the text font (`aws_db_instance · Replace`). The kind is the more important label: where the two don't fit, the note gives way first (to the tooltip), and a kind still too long is cut at its end. |
 | `labelLines` | `labelLines?: number \| undefined` | Most lines a card's label takes (`titleLines`, 3, by default), by the wrap-before-truncating rule. A label longer than the widest card holds on one line wraps between its words, after its dots, slashes and other separators, onto up to this many lines (see `cardLabelLines`), and only a label that needs more is cut, keeping its end (`cutKeepingEnd`); the card grows a line (`cardTextMetrics.labelLine`) for each line beyond the first either revision needs, and the layout places it at that height. The graph's shared card width holds only its labels' widest wrapped line, so a graph of long dotted names (`Microsoft.Extensions.Logging.Abstractions`) is narrower and shows them whole. A file card's path stays on one line; a diff card's label wraps whole, however many lines it takes, but its width likewise holds only the widest line of the block it wraps onto in this many lines. Pass 1 only where a card has no room to grow. |
 | `locale` | `locale: string` | BCP 47 locale for formatting numbers and dates, for example `en-US`. |
+| `method` | `method?: ((entity: Entity) => string \| undefined) \| undefined` | The request method a card's label leads with (`GET` of `GET /api/orders/{id}`), drawn as the kit's pill (`SvgHttpMethod`) before the rest of the label; undefined for a card that isn't a route. Its label is measured with the pill's room (`methodLabel`), so its card is sized and its label wraps and cuts as it is drawn. |
 | `metrics` | `metrics?: CardMetrics \| undefined` | Muted, right-aligned values with units and optional card icons, after the kind and any detail. The diff shows changed values as `was → now unit`; during playback each slot keeps its wider value's width. |
 | `model` | `model: ComparisonModel` | `init` resolved for presentation (see `createModel`): rows keyed by identity, built once per document. |
 | `onAction` | `onAction: (listener: (id: string) => void) => () => void` | Subscribes to the host's `action` messages for declared action controls; returns an unsubscribe function. |
@@ -8001,6 +8065,18 @@ centred on `x` (by default 0, the middle of a card drawn about its centre) at th
 is (`SvgChangeStatus` with `anchor="middle"`), so every row of the band shares one axis. Its `children` are the
 row's `tspan`s (spacing between them with `dx` is centred with them). Lay its text out within
 `cardFooterRoom(width)`, wrapping longer text onto more rows, so it never reaches the card's sides.
+
+### `SvgHttpMethod`
+
+```ts
+SvgHttpMethod({ method, x, baseline, change, textScale, opacity }: { baseline: number; change?: "added" | "removed" | undefined; method: string; opacity?: number | undefined; textScale?: number; x: number }): Element
+```
+
+A request method in a pill, its left edge at `x` and centred on the capitals of the line whose baseline is `baseline`,
+as a route's card title or a card's **Runs in** row leads with it. The path that follows starts `methodRoom`
+characters on (`methodLabel` measures a route's label with that room). Neutral, as `HttpMethod` is by default, and
+never in its item's change hue: in a removed card or row (`change`, or the card's own `data-change`) it follows the
+text around it, its method struck through and muted on a faint neutral veil.
 
 ### `SvgIcon`
 

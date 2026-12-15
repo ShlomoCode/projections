@@ -1,12 +1,14 @@
 import {classifyChange} from '../../emphasis.js'
 import {isDrawn} from '../../policy/emphasis.js'
 import {identifier, keyed} from '@githubnext/projections-renderer-sdk/presentation'
-import {bandMetrics as m, capMiddle, cardIconMetrics, cardTextMetrics} from '../../constants.js'
+import {bandMetrics as m, capMiddle, cardIconMetrics, cardTextMetrics, svgMethodMetrics} from '../../constants.js'
+import {svgMethodWidth} from '../../card-text.js'
 import type {layoutBand} from '../../graph-canvas/band.js'
 import type {TransitionNode} from '../../graph-transition.js'
 import type {Drawing} from './drawing.js'
 import {revisionMix} from './revision-mix.js'
 import {CardIconGlyph} from './card-icon.js'
+import {SvgHttpMethod} from './svg-http-method.js'
 
 // Octicons mark-github-16, MIT (see LICENSE).
 const github =
@@ -47,13 +49,16 @@ function GlyphStack({discs}: {discs: NonNullable<Lines[number]['discs']>}) {
   })
 }
 
-function BandRows({lines, opacity}: {lines: Lines; opacity: number}) {
+function BandRows({lines, opacity, textScale}: {lines: Lines; opacity: number; textScale: number}) {
   if (!opacity) return null
   const baseline = m.row / 2 + capMiddle
   return (
     <g opacity={opacity}>
       {keyed(lines, line => line.label).map(([key, line]) => {
-        const space = line.discs ? m.disc + (line.discs.length - 1) * m.stride + m.labelGap : 0
+        const discs = line.discs ? m.disc + (line.discs.length - 1) * m.stride + m.labelGap : 0
+        // A request method's pill leads its text (`SvgHttpMethod`), as `layoutBand` made room for it.
+        const pill = line.method === undefined ? 0 : svgMethodWidth(line.method, textScale) + svgMethodMetrics.gap
+        const space = discs + pill
         return (
           <g key={key} transform={`translate(${line.x + m.leading} ${line.y})`}>
             {line.icon && (
@@ -63,6 +68,9 @@ function BandRows({lines, opacity}: {lines: Lines; opacity: number}) {
               </g>
             )}
             {line.discs && <GlyphStack discs={line.discs} />}
+            {line.method !== undefined && (
+              <SvgHttpMethod method={line.method} x={discs} baseline={baseline} change={line.mark} textScale={textScale} />
+            )}
             {line.text && (
               <text
                 x={space}
@@ -114,8 +122,8 @@ export function CardSection({node, drawing}: {node: TransitionNode; drawing: Dra
         <line x1={left} x2={-left} y1={top} y2={top} />
       </g>
       <g transform={`translate(${left + cardTextMetrics.inset} ${top})`}>
-        <BandRows lines={before.lines} opacity={1 - mix} />
-        <BandRows lines={after.lines} opacity={mix} />
+        <BandRows lines={before.lines} opacity={1 - mix} textScale={props.textScale} />
+        <BandRows lines={after.lines} opacity={mix} textScale={props.textScale} />
       </g>
     </g>
   )

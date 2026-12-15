@@ -127,6 +127,14 @@ export const cardTextMetrics = {
  * text longer than the widest card holds is cut short with an ellipsis, and the card's tooltip has it whole.
  */
 export const cardWidthRange = {min: 112, max: 216} as const
+/**
+ * A request method's pill in an SVG card (`SvgHttpMethod`), in card units: the room on each side of the method, the
+ * gap before the path after it, and its height, centred on the capitals of the line it leads: two less than a diff
+ * card's line (`diffCardMetrics.line`), so a relabeled route's old and new pills, a line apart, keep a gap. `longest` is
+ * the most characters a pill holds (`OPTIONS|HEAD`): a longer method, such as a route many methods share, stays text, so
+ * no pill is wider than a card can hold.
+ */
+export const svgMethodMetrics = {padding: 4, gap: 4, height: 12, longest: 12} as const
 /** A recessed card section: room for a leading icon, rows, and overlapping system discs. */
 export const bandMetrics = {
   width: 320,

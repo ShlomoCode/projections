@@ -1,6 +1,16 @@
 // A graph card's text in diff mode, laid out whole (see `DiffCardText`).
+import type {Entity} from '@githubnext/projections-schemas'
 
-import {cardLabelWidth, cardLabelWrapRoom, cardTextWidth, cardWidthRange, contextLength} from '../card-text.js'
+import {
+  cardLabelWidth,
+  cardLabelWrapRoom,
+  cardTextWidth,
+  cardWidthRange,
+  contextLength,
+  methodLabel,
+  methodRoom,
+  pillMethod,
+} from '../card-text.js'
 import {cardIconRoom} from '../card-icons.js'
 import {metricLayout} from '../card-metrics.js'
 import {svgStatusWidth} from '../svg-status.js'
@@ -15,6 +25,8 @@ import {transitionText} from './transition.js'
 interface Label {
   text: string
   tone?: 'was' | 'now'
+  /** The request method it leads with, laid out as its pill's room (`methodLabel`). */
+  method?: string | undefined
 }
 
 /** The kind line of a card that isn't a file's: the kind, its note and its detail per revision. */
@@ -102,13 +114,15 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   const file = entity.kind === 'file'
   const left = file ? m.fileTextLeft : m.textLeft
   const kind = file ? undefined : kindLine(input)
+  // A route's label leads with its method's pill room (`methodLabel`), a file's never.
+  const labelOf = (side: Entity, tone?: 'was' | 'now'): Label => {
+    const method = file ? undefined : pillMethod(input.method?.(side))
+    return {text: methodLabel(side.label, method, scale), ...(tone ? {tone} : {}), method}
+  }
   const labels: Label[] =
     input.before && input.after && input.before.label !== input.after.label
-      ? [
-          {text: input.before.label, tone: 'was'},
-          {text: input.after.label, tone: 'now'},
-        ]
-      : [{text: entity.label}]
+      ? [labelOf(input.before, 'was'), labelOf(input.after, 'now')]
+      : [labelOf(entity)]
   // An icon and an expander take room of their own: the widest card is that much wider, so its text keeps the room
   // it had.
   const reserve = (input.reserve ?? 0) + metricLayout(input, input.metrics, true, scale).reserve
@@ -157,13 +171,17 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
       cardLabelWrapRoom(label.text, labelRoom, labelRoomOn(input, cardWidth, labelLeft), input.labelLines),
     )
     parts.forEach((part, line) => {
+      // The first line of a route's label is its method's pill, then the rest after the pill's room.
+      const method = line === 0 && label.method !== undefined && part.startsWith(label.method) ? label.method : undefined
+      const text = method === undefined ? part : part.slice(method.length).trimStart()
       card.lines.push({
         ...(parts.length > 1 ? {wrap: `label-${index}`} : {}),
-        x: left,
+        x: method === undefined ? left : left + methodRoom(method, scale) * mono,
         y: nextLine(card, !file && index === 0 && line === 0 ? m.labelGap : 0),
         className: `node-label${file ? ' file-path' : ''}`,
         identifier: !input.prose,
-        spans: [{text: part, ...(label.tone ? {tone: label.tone} : {})}],
+        spans: [{text, ...(label.tone ? {tone: label.tone} : {})}],
+        ...(method === undefined ? {} : {method: {name: method, x: left, textScale: scale}}),
       })
     })
   })

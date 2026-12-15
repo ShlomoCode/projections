@@ -2,8 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {parseHttpRoute} from '../dist/index.js'
-import {HeldPane, HttpMethod, HttpRoute} from '../dist/react.js'
+import {diffCardText, parseHttpRoute} from '../dist/index.js'
+import {HeldPane, HttpMethod, HttpRoute, SvgHttpMethod} from '../dist/react.js'
 import {plain} from './markup.mjs'
 
 const html = element => renderToStaticMarkup(element)
@@ -75,4 +75,31 @@ test('a route several methods share draws a pill for each, its text kept whole',
   assert.match(markup, /^<span class="pk-http-verbs"><span class="pk-http-verb" data-method="POST" data-tint=""/u)
   assert.match(markup, /<span class="sr-only">\|<\/span><span class="pk-http-verb" data-method="PUT" data-tint=""/u)
   assert.equal(plain(markup), 'POST|PUT')
+})
+
+test("in SVG a method is a pill and its text, centred on the line it leads, marked with its row's change", () => {
+  const markup = html(createElement('svg', null, createElement(SvgHttpMethod, {method: 'GET', x: 10, baseline: 30})))
+  assert.match(markup, /<g class="pk-svg-http-verb" data-method="GET"><rect x="10" y="19.6" width="30.5" height="12"><\/rect>/u)
+  assert.match(markup, /<text x="25.25" y="30" text-anchor="middle" data-projections-identifier="">GET<\/text>/u)
+  assert.match(
+    html(createElement('svg', null, createElement(SvgHttpMethod, {method: 'GET', x: 0, baseline: 0, change: 'removed'}))),
+    /data-change="removed"/u,
+  )
+})
+
+test("a renamed route's old and new pills, a diff card's line apart, keep a gap between them", () => {
+  const card = diffCardText({
+    before: {id: 'route', kind: 'route', label: 'GET /a'},
+    after: {id: 'route', kind: 'route', label: 'POST /a'},
+    method: side => side.label.split(' ')[0],
+  })
+  const boxes = card.lines
+    .filter(line => line.method)
+    .map(line => {
+      const svg = html(createElement('svg', null, createElement(SvgHttpMethod, {method: line.method.name, x: 0, baseline: line.y})))
+      const [, y, height] = /<rect x="0" y="([\d.]+)" width="[\d.]+" height="([\d.]+)">/u.exec(svg) ?? []
+      return {top: Number(y), bottom: Number(y) + Number(height)}
+    })
+  assert.equal(boxes.length, 2)
+  assert.ok(boxes[1].top - boxes[0].bottom >= 2, JSON.stringify(boxes))
 })

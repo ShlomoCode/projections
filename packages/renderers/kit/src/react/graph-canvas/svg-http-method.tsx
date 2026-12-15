@@ -1,6 +1,7 @@
 // A request method's pill in an SVG card (`SvgHttpMethod`), as `HttpMethod` draws one in HTML.
 import {identifier} from '@githubnext/projections-renderer-sdk/presentation'
-import {capMiddle, svgMethodMetrics as m} from '../../constants.js'
+import {svgMethodMetrics as m} from '../../constants.js'
+import {capMiddle} from '../../constants/react.js'
 import {leadsWithMethod, svgMethodWidth} from '../../card-text.js'
 
 export {leadsWithMethod}

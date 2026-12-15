@@ -3514,6 +3514,15 @@ What `edgeLabels` reads from a drawn relationship.
 | `kind` | `kind: string` | Its kind as drawn (its After revision's, else its Before's). |
 | `toId` | `toId: string` | The card it ends at, as an entity row. |
 
+### `labelLinesSpan`
+
+```ts
+labelLinesSpan(lines: Array<string>, method: string | undefined, textScale?: number): number
+```
+
+How far a graph card's label's last baseline stands under its first: `cardTextMetrics.labelLine` for each line past
+the first, and the pill's pitch (`methodLineExtra`) under a first line that leads with one.
+
 ### `labelMethod`
 
 ```ts
@@ -3669,6 +3678,14 @@ block's first column.
 |---|---|---|
 | `cells` | `cells: ReadonlyMap<string, WrapCell>` | Each card's cell, by card ID (a sibling block's by block ID). |
 | `start` | `start: number` | The block's first column, counted from the grid's first (see `GraphLayout.columnPitch`): a card in column `c` of its row starts `start + c` columns along. |
+
+### `leadsWithMethod`
+
+```ts
+leadsWithMethod(lines: Array<string>, method: string | undefined): method is string
+```
+
+Whether a label's first line leads with `method`'s pill room (`methodLabel`): the method, then a space.
 
 ### `leafChanges`
 
@@ -3998,6 +4015,15 @@ methodLeast(label: string, method: string | undefined, textScale?: number): numb
 The least width, in card units, a label that leads with `method` needs on its first line to draw it as a pill: the
 pill's room and some of its path (`svgMethodMetrics.pathLeast`); none for a label that doesn't. A card is never sized
 narrower, so its pill is drawn whatever width its graph's cards share.
+
+### `methodLineExtra`
+
+```ts
+methodLineExtra(line: number, textScale?: number): number
+```
+
+How much further than `line` apart a line that leads with a request method's pill stands from the line beside it,
+so the two keep the pill's pitch (`svgMethodMetrics.pitch`) and the pill clears the other line's text.
 
 ### `methodRoom`
 
@@ -5880,7 +5906,7 @@ The attributes that mark an element as a kit primitive's `kind` of surface.
 svgMethodWidth(method: string, textScale?: number): number
 ```
 
-The width of a request method's pill in an SVG card (`SvgHttpMethod`): its method in code, and its padding.
+The width of a request method's pill in an SVG card (`SvgHttpMethod`): its method in code, and its padding, in whole units.
 
 ### `svgStatusWidth`
 

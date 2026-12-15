@@ -29,6 +29,7 @@ import {JobCard} from './job.js'
 import type {Size, Style} from './stage.js'
 import type {Graph} from './graph.js'
 import type {Orientation} from './direction.js'
+import {anchoredRoute} from './anchored.js'
 import {crossfadeEnd, crossfadeStart, endedRoutePoints, swapPoint} from './constants.js'
 
 interface Laid {
@@ -62,7 +63,7 @@ export function useStagedTransitions(
     const heights = new Map([...sizes].map(([id, size]) => [id, size.height]))
     const include = new Set(graph.nodes.map(row => row.id))
     const layOut = (way: Orientation) =>
-      createGraphTransition(model, schedule, {orientation: way, include, widths, heights, layering: 'depth', blocks: false})
+      createGraphTransition(model, schedule, {orientation: way, include, widths, heights, layering: 'depth', blocks: false, columns: false})
     void Promise.all([layOut('horizontal'), layOut('vertical')]).then(([horizontal, vertical]) => {
       if (live) setLaid({transitions: {horizontal, vertical}, model, schedule, graph, sizes})
     })
@@ -171,18 +172,20 @@ export function StagedCards({
 }
 
 /**
- * The arrows of one frame of the transition, under the cards: each on the route the frame gives it, its head on the
- * card it reaches, as present as the cards that bring it, in its change's hue while its step emphasizes it.
+ * The arrows of one frame of the transition, under the cards: each from the middle of its source's face to the middle
+ * of its target's as the frame draws them (`anchoredRoute`), its head on the card it reaches, as present as the cards that bring it, in its change's hue while its step emphasizes it.
  */
 export function StagedArrows({
   drawn,
   width,
   height,
+  orientation,
   strength,
 }: {
   drawn: GraphFrame
   width: number
   height: number
+  orientation: Orientation
   strength: (row: EntityChange<Relationship>) => number
 }) {
   const nodes = new Map(drawn.nodes.map(node => [node.id, node]))
@@ -190,9 +193,12 @@ export function StagedArrows({
   return (
     <svg className="gha-arrows" width={width} height={height} aria-hidden="true">
       {drawn.edges.map(edge => {
-        const target = nodes.get(edge.toId)
-        if (!target || edge.points.length < endedRoutePoints) return null
-        const ending = arrowEnding(edge.points, boxOf(target))
+        const source = nodes.get(edge.fromId),
+          target = nodes.get(edge.toId)
+        if (!source || !target || edge.points.length < endedRoutePoints) return null
+        const others = drawn.nodes.filter(node => node !== source && node !== target)
+        const route = anchoredRoute(edge.points, source, target, others, orientation)
+        const ending = arrowEnding(route, boxOf(target))
         const emphasis = strength(edge)
         const change = isChanged(edge) && isDrawn(emphasis) ? classifyChange(edge) : undefined
         const style: Style = {'--emphasis': emphasis}
@@ -201,9 +207,10 @@ export function StagedArrows({
             key={edge.key}
             className="gha-arrow"
             data-entity-id={edge.id}
+            data-from={edge.fromId}
             data-to={edge.toId}
             data-kind={(edge.after ?? edge.before)?.kind}
-            {...routeMark(crossedCards(edge.points, cards, [edge.fromId, edge.toId]))}
+            {...routeMark(crossedCards(route, cards, [edge.fromId, edge.toId]))}
             {...(change !== undefined && change !== 'unchanged' ? {'data-change': change} : {})}
             {...(edge.opacity < 1 ? {opacity: edge.opacity} : {})}
             style={style}

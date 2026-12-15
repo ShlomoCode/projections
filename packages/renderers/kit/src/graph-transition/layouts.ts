@@ -113,6 +113,7 @@ export function stageLayout(
   const layering = options.layering ? {layering: options.layering} : {}
   // Without blocks, the union has none, and every other layout keeps the union's (`kept`).
   const unblocked = options.blocks === false ? {blocks: new Map<string, readonly string[]>()} : {}
+  const columns = options.columns === false ? {columns: false} : {}
   return (active, moment, hints, bridge, reference) =>
     layoutGraph(nodesOf(active, moment), graphEdges(active, moment ?? 1, bridge), {
       orientation,
@@ -120,6 +121,7 @@ export function stageLayout(
       junctions,
       ...layering,
       ...unblocked,
+      ...columns,
       ...(hints ? {hints} : {}),
       ...(reference ? kept(reference) : {}),
     })

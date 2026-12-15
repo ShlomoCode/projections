@@ -73,7 +73,10 @@ export async function layOut(
     height = result.height ?? 0
   // Cards snap to a grid of columns (see `snapToGrid`), whose courses around the cards replace ELK's.
   // Left to right, rows a card's breadth and ELK's spacing apart leave no room for a self-loop: ELK's placement keeps it.
-  const grid = direction === 'RIGHT' && input.loops.length ? undefined : columnGrid(input, boxes, options.columnPitch)
+  // Cards of their own widths keep ELK's placement, which lines each up by its middle with the card it links to
+  // (`GraphLayoutOptions.columns`).
+  const gridless = options.columns === false || (direction === 'RIGHT' && input.loops.length > 0)
+  const grid = gridless ? undefined : columnGrid(input, boxes, options.columnPitch)
   let trunks: Map<string, Point[]> | undefined
   if (grid) {
     const snapped = snapToGrid(input, boxes, grid, gap, plan.wraps)

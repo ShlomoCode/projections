@@ -453,6 +453,34 @@ async function staged(renderer: RendererHandle) {
         }
       })
       .filter(card => card.opacity > 0.01)
+    // The cards not wholly in the stage's view (its scroll container, less its scroll bars), and those the stage can't
+    // scroll to: beyond the scrollable area at its current scale.
+    const stage = canvas.closest<HTMLElement>('.gha-scroll')
+    const view = stage?.getBoundingClientRect()
+    const shown = [...canvas.querySelectorAll<HTMLElement>('.gha-node')].filter(node => opacity(node) > 0.01)
+    const outOfView =
+      stage && view
+        ? shown
+            .filter(node => {
+              const box = node.getBoundingClientRect()
+              const right = view.left + stage.clientWidth,
+                bottom = view.top + stage.clientHeight
+              return box.left < view.left - 1 || box.top < view.top - 1 || box.right > right + 1 || box.bottom > bottom + 1
+            })
+            .map(node => node.dataset.ghaNode ?? '')
+        : ['no stage']
+    const unreachable =
+      stage && view
+        ? shown
+            .filter(node => {
+              const box = node.getBoundingClientRect()
+              const left = box.left - view.left + stage.scrollLeft,
+                top = box.top - view.top + stage.scrollTop
+              return left < -1 || top < -1 || left + box.width > stage.scrollWidth + 1 || top + box.height > stage.scrollHeight + 1
+            })
+            .map(node => node.dataset.ghaNode ?? '')
+        : ['no stage']
+    const down = canvas.closest<HTMLElement>('[data-orientation]')?.dataset.orientation !== 'horizontal'
     const arrows = [...canvas.querySelectorAll<SVGGElement>('.gha-arrow[data-to]')]
       .filter(arrow => opacity(arrow) > 0.01)
       .map(arrow => {
@@ -460,23 +488,44 @@ async function staged(renderer: RendererHandle) {
         const corner = /(-?[\d.]+)[ ,](-?[\d.]+)/u.exec(head?.getAttribute('d') ?? '')
         const screen = head?.getScreenCTM()
         const card = canvas.querySelector(`.gha-node[data-gha-node="${CSS.escape(arrow.dataset.to ?? '')}"] > .pk-entity-card`)
-        if (!card || !corner || !screen) return {to: arrow.dataset.to, gap: Number.POSITIVE_INFINITY}
+        const line = arrow.querySelector<SVGPathElement>('.gha-arrow-shaft')
+        const from = canvas.querySelector(`.gha-node[data-gha-node="${CSS.escape(arrow.dataset.from ?? '')}"] > .pk-entity-card`)
+        const unattached = {
+          to: arrow.dataset.to,
+          gap: Number.POSITIVE_INFINITY,
+          leaves: Number.POSITIVE_INFINITY,
+          enters: Number.POSITIVE_INFINITY,
+        }
+        if (!card || !from || !line || !corner || !screen) return unattached
         const tip = new DOMPoint(Number(corner[1]), Number(corner[2])).matrixTransform(screen)
+        const first = line.getPointAtLength(0)
+        const shaftScreen = line.getScreenCTM()
+        if (!shaftScreen) return unattached
+        const start = new DOMPoint(first.x, first.y).matrixTransform(shaftScreen)
         const box = card.getBoundingClientRect()
+        const source = from.getBoundingClientRect()
         const outside = Math.hypot(Math.max(box.left - tip.x, 0, tip.x - box.right), Math.max(box.top - tip.y, 0, tip.y - box.bottom))
         const inside = Math.min(tip.x - box.left, box.right - tip.x, tip.y - box.top, box.bottom - tip.y)
-        return {to: arrow.dataset.to, gap: round(Math.max(outside, inside))}
+        // How far each end is from the middle of the face it crosses, across the flow: 0 attaches it there.
+        const across = (point: DOMPoint, face: DOMRect) =>
+          down ? Math.abs(point.x - (face.left + face.width / 2)) : Math.abs(point.y - (face.top + face.height / 2))
+        return {
+          to: arrow.dataset.to,
+          gap: round(Math.max(outside, inside)),
+          leaves: round(across(start, source)),
+          enters: round(across(tip, box)),
+        }
       })
     const emphasized = [...canvas.querySelectorAll<HTMLElement | SVGElement>('[style*="--emphasis"]')].filter(
       element => opacity(element) > 0.01 && Number.parseFloat(element.style.getPropertyValue('--emphasis')) > 0,
     ).length
-    return {cards, arrows, emphasized, size: `${canvas.style.width}×${canvas.style.height}@${canvas.dataset.scale}`}
+    return {cards, arrows, emphasized, outOfView, unreachable, size: `${canvas.style.width}×${canvas.style.height}@${canvas.dataset.scale}`}
   })
 }
 
 type Staged = Awaited<ReturnType<typeof staged>>
 
-/** What every frame of the animation must hold: cards apart, every arrowhead on its card's border. */
+/** What every frame of the animation must hold: cards apart, every arrowhead on its card's border, every end at a face's middle. */
 function frameIssues(frame: Staged, progress: number): string[] {
   const issues: string[] = []
   for (const [index, a] of frame.cards.entries()) {
@@ -485,7 +534,16 @@ function frameIssues(frame: Staged, progress: number): string[] {
       if (!apart) issues.push(`${progress}: ${a.id} overlaps ${b.id}`)
     }
   }
-  for (const arrow of frame.arrows) if (arrow.gap > 2) issues.push(`${progress}: the arrow to ${arrow.to} is ${arrow.gap}px off its card`)
+  // The view opens fitted to every layout the transition passes through: no card at any progress is out of it.
+  if (frame.outOfView.length) issues.push(`${progress}: out of view: ${frame.outOfView.join(', ')}`)
+  if (frame.unreachable.length) issues.push(`${progress}: beyond what the stage scrolls to: ${frame.unreachable.join(', ')}`)
+  for (const arrow of frame.arrows) {
+    if (arrow.gap > 2) issues.push(`${progress}: the arrow to ${arrow.to} is ${arrow.gap}px off its card`)
+    // Each end sits at the middle of its card's face, as the frame draws the card: nothing slides along a card.
+    if (arrow.leaves > 1 || arrow.enters > 1) {
+      issues.push(`${progress}: the arrow to ${arrow.to} attaches ${arrow.leaves}px and ${arrow.enters}px off its cards' middles`)
+    }
+  }
   return issues
 }
 
@@ -559,4 +617,18 @@ test('an animation that adds the workflow says it isn’t added yet until its ca
   await renderer.seek(1)
   await expect(renderer.frame.locator('[data-presence]')).toHaveCount(0)
   expect((await staged(renderer)).cards.length).toBeGreaterThan(0)
+})
+
+test('a comparison opens fitted: every card in view in Diff and Side by side, and reachable once zoomed in', async ({page}) => {
+  for (const mode of ['diff', 'before', 'after'] as const) {
+    const renderer = await open(page, fixture('pipeline/before'), fixture('pipeline/after'), mode)
+    await layout(renderer)
+    const opened = await staged(renderer)
+    expect(opened.outOfView, `${mode} opens with every card in view`).toEqual([])
+    // Zoomed in, the stage scrolls: every card still lies within what it scrolls to.
+    await renderer.action('zoom-in')
+    await renderer.action('zoom-in')
+    const zoomed = await staged(renderer)
+    expect(zoomed.unreachable, `${mode} zoomed in, every card can be scrolled to`).toEqual([])
+  }
 })

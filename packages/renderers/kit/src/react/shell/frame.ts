@@ -84,6 +84,16 @@ export function useSelectable(): boolean {
   return use(Selectable)
 }
 
+export const Capture = createContext(false)
+
+/**
+ * Whether the frame is drawn into an image or recording rather than shown to a person (`RendererEnvironment.capture`):
+ * nobody zooms or scrolls it, so a view that would open fitted below its readable text size opens at that size instead.
+ */
+export function useCapture(): boolean {
+  return use(Capture)
+}
+
 export const DiffEmphasis = createContext<number | undefined>(undefined)
 
 /**

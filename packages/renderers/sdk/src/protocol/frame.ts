@@ -126,6 +126,13 @@ export interface RendererEnvironment {
    * `true`: selectable. The SDK marks a read-only view's document root `data-selectable="false"`.
    */
   selectable?: boolean
+  /**
+   * `true` while the frame is drawn into an image or recording rather than shown to a person (the CLI's `--png`, `--apng`
+   * and `--frames`, and so a pull request's images): nobody zooms or scrolls it. A renderer whose interactive view opens
+   * fitted, below its readable text size, opens a capture at that size instead, so a picture stays readable. Absent:
+   * an interactive view.
+   */
+  capture?: boolean
 }
 
 /**

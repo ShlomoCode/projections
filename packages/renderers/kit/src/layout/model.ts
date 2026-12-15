@@ -133,6 +133,13 @@ export interface GraphLayoutOptions {
    */
   wraps?: ReadonlyMap<string, LayoutWrap>
   /**
+   * Whether cards snap to a grid of columns (the default), each on a column line. `false` keeps ELK's placement, which
+   * lines each card up by its middle with the card it links to: for cards of their own widths, such as a workflow's
+   * jobs sized to what they hold, whose relationships then run straight from middle to middle rather than from
+   * wherever a straight line meets two cards that share a left edge.
+   */
+  columns?: boolean
+  /**
    * The column pitch of a reference layout (`GraphLayout.columnPitch`): the cards snap to columns this far apart, and
    * count their spans by it, whatever their own breadths. A transition passes its union's, so a step whose cards are
    * narrower or wider than the union's on the whole keeps its columns, and a wrapped layer's cards their places.

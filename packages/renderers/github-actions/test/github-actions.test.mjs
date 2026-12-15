@@ -26,6 +26,7 @@ import {changedLinkEnds} from '../node_modules/.cache/test/arrows.js'
 import {valueText} from '../node_modules/.cache/test/runs.js'
 import {hiddenNeeds} from '../node_modules/.cache/test/scope.js'
 import {shownRevision} from '../node_modules/.cache/test/staged.js'
+import {anchoredRoute} from '../node_modules/.cache/test/anchored.js'
 
 const engine = createNativeEngine()
 const fixture = name =>
@@ -751,6 +752,7 @@ async function stagedPipeline() {
     heights: new Map([...sizes].map(([id, size]) => [id, size.height])),
     layering: 'depth',
     blocks: false,
+    columns: false,
   })
   return {transition, sizes}
 }
@@ -814,4 +816,45 @@ test('a changed card swaps its content in place: Before fades out of its frame, 
   )
   assert.ok(steps.slice(swap).every(step => step.side === 'after'))
   assert.ok(steps[swap - 1].content < 0.02 && steps[swap].content < 0.02, 'the content is gone where the revisions swap')
+})
+
+test('a staged arrow runs between the middles of its cards as drawn: straight when they line up, else one S', () => {
+  const source = {x: 200, y: 100, width: 300, height: 100}
+  const target = {x: 200, y: 400, width: 700, height: 120}
+  const laid = [
+    {x: 260, y: 150},
+    {x: 260, y: 250},
+    {x: 400, y: 250},
+    {x: 400, y: 340},
+  ]
+  const straight = anchoredRoute(laid, source, target, [], 'vertical')
+  assert.deepEqual(straight[0], {x: 200, y: 150}, 'leaves the middle of the source')
+  assert.deepEqual(straight.at(-1), {x: 200, y: 340}, 'enters the middle of the target')
+  assert.ok(
+    straight.every(point => point.x === 200),
+    'one straight drop',
+  )
+  const moved = anchoredRoute(laid, source, {...target, x: 320}, [], 'vertical')
+  assert.deepEqual(
+    [moved[0], moved.at(-1)],
+    [
+      {x: 200, y: 150},
+      {x: 320, y: 340},
+    ],
+    'an S between the middles',
+  )
+  // A card between them keeps the laid course, its ends moved onto the middles.
+  const between = {x: 200, y: 250, width: 100, height: 40}
+  const around = anchoredRoute(laid, source, target, [between], 'vertical')
+  assert.deepEqual(
+    [around[0], around.at(-1)],
+    [
+      {x: 200, y: 150},
+      {x: 200, y: 340},
+    ],
+  )
+  assert.ok(
+    around.some(point => point.x > 250),
+    'runs round the card between',
+  )
 })

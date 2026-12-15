@@ -108,6 +108,8 @@ export function SnapshotPage({
     rendererNotice: resolution.notice,
     presentation,
     ...(settings.focus ? {focus: settings.focus} : {}),
+    // A snapshot is a picture: renderers keep the size they open at for images (`RendererEnvironment.capture`).
+    capture: true,
     ...scope,
     colorMode: settings.theme,
     ...initialModeOption(settings),

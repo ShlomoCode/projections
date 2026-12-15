@@ -2447,3 +2447,27 @@ test('a compact card moving between a full card and its compact size draws its s
     ),
   )
 })
+
+test('cards of their own widths keep ELK placement without columns: a chain lines up by its middles and runs straight', async () => {
+  // A chain of cards as wide as what they hold: on the grid they share a column's left edge, so their middles differ.
+  const widths = {test: 535, package: 377, sign: 706, publish: 404}
+  const nodes = Object.entries(widths).map(([id, width]) => ({id, kind: 'job', width, height: 150}))
+  const edges = [
+    {id: 'test-package', from: 'test', to: 'package', kind: 'precedes'},
+    {id: 'package-sign', from: 'package', to: 'sign', kind: 'precedes'},
+    {id: 'sign-publish', from: 'sign', to: 'publish', kind: 'precedes'},
+  ]
+  const gridded = await layoutGraph(nodes, edges, {layering: 'depth'})
+  const xs = layout => Object.keys(widths).map(id => layout.points.get(id).x)
+  assert.ok(new Set(xs(gridded).map(Math.round)).size > 1, 'on columns, the cards share a left edge rather than a middle')
+  const free = await layoutGraph(nodes, edges, {layering: 'depth', columns: false})
+  for (const x of xs(free)) assert.ok(Math.abs(x - xs(free)[0]) < 0.5, `every card's middle in one line: ${xs(free)}`)
+  for (const edge of edges) {
+    const route = free.routes.get(edge.id)
+    assert.ok(
+      route.every(point => Math.abs(point.x - route[0].x) < 0.5),
+      `${edge.id} runs straight`,
+    )
+    assert.deepEqual(free.ports.get(edge.id)?.from.x ?? 0, 0, `${edge.id} leaves the middle of its source`)
+  }
+})

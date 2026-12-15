@@ -105,6 +105,8 @@ export interface GraphTransitionOptions {
    * card on its own, with its own relationships, in every layout.
    */
   blocks?: boolean
+  /** Whether cards snap to a grid of columns (see `GraphLayoutOptions.columns`); the default does. */
+  columns?: boolean
   /**
    * Lay out only diff mode's union (`GraphTransition.diff`), with cards of
    * the given `heights` (taller for their text, see `diffCardText`); every

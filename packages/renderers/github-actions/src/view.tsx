@@ -12,6 +12,7 @@ import {
   usePaintGate,
   useScrolledPadding,
   useStageZoom,
+  useCapture,
   type RendererProps,
 } from '@githubnext/projections-renderer-kit/react'
 import type {Entity, Relationship} from '@githubnext/projections-schemas'
@@ -55,6 +56,11 @@ function cardlessSide(presence: SubjectPresence, side: Side): 'before' | 'after'
 function stagedFloor(staged: boolean, drawn: GraphFrame | undefined, chosen: number, own: number): number {
   if (!staged) return own
   return drawn?.nodes.length === 0 ? 0 : chosen
+}
+
+/** The text floor a view opens at: none where it opens `fitted`, so all of it is in view; else `floor`. */
+function openingFloor(fitted: boolean, floor: number): number {
+  return fitted ? 0 : floor
 }
 
 /**
@@ -103,7 +109,10 @@ export function WorkflowView(props: RendererProps<typeof accepts>) {
   const orientation = widths ? direction(widths, stageWidth, stagePadding.x, chosenFloor) : 'horizontal'
   const transition = transitions?.[orientation]
   const drawn = transition?.(props.progress)
-  const floor = stagedFloor(staged, drawn, chosenFloor, ownFloor)
+  // A comparison a person views opens fitted, the whole workflow in view however small its text (zoom enlarges it); a
+  // picture of it (`useCapture`) and one revision open at the readable floor and scroll.
+  const capture = useCapture()
+  const floor = openingFloor(comparing && !capture, stagedFloor(staged, drawn, chosenFloor, ownFloor))
   const ready = useMemo(() => {
     if (staged) {
       if (!transition) return undefined
@@ -206,7 +215,7 @@ export function WorkflowView(props: RendererProps<typeof accepts>) {
           >
             {drawn && bounds && (
               <>
-                <StagedArrows drawn={drawn} width={bounds.width} height={bounds.height} strength={strength} />
+                <StagedArrows drawn={drawn} width={bounds.width} height={bounds.height} orientation={orientation} strength={strength} />
                 <StagedCards drawn={drawn} rows={rows} frame={frame} progress={props.progress} hidden={hiddenBySide} />
               </>
             )}

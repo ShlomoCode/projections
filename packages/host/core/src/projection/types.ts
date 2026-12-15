@@ -130,6 +130,12 @@ export type ProjectionOptions = {
    */
   selectable?: boolean | undefined
   /**
+   * `true` while the view is drawn into an image or recording rather than shown to a person (the snapshot page):
+   * every renderer frame is told so (`RendererEnvironment.capture`), so one whose interactive view opens fitted keeps
+   * its readable opening size for the picture. Off by default.
+   */
+  capture?: boolean | undefined
+  /**
    * The playback direction, for an embedder that moves `position` or `progress` itself (for example to record
    * playback): renderers draw the motion of that direction and report its step ends. Omitted, the core's own, which
    * follows playback and seeking.

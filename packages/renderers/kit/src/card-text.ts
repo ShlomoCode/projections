@@ -106,6 +106,16 @@ export function labelMethod(label: string, method: string | undefined): string |
 }
 
 /**
+ * The least width, in card units, a label that leads with `method` needs on its first line to draw it as a pill: the
+ * pill's room and some of its path (`svgMethodMetrics.pathLeast`); none for a label that doesn't. A card is never sized
+ * narrower, so its pill is drawn whatever width its graph's cards share.
+ */
+export function methodLeast(label: string, method: string | undefined, textScale = 1): number {
+  const pilled = labelMethod(label, method)
+  return pilled === undefined ? 0 : (methodRoom(pilled, textScale) + svgMethodMetrics.pathLeast) * cardTextWidth('x', 'mono', textScale)
+}
+
+/**
  * A label on its lines as `cardLabelLines` lays it out, with its method's pill room (`methodLabel`) kept whole, and the
  * method its first line leads with as a pill: where the label is cut on its first line (a card of one label line), only
  * the path after the room is cut. On a line with too little room for the pill and some of its path
@@ -318,8 +328,12 @@ export function graphCardWidth(row: EntityChange<Entity>, text: GraphCardText = 
     const style = text.prose?.(entity) ? 'label' : 'mono'
     // A label that wraps needs only its widest line; one cut short, the widest card (the card label width rule).
     const room = labelRoom(cardWidthRange.max, style === 'label', scale)
-    const measured = methodLabel(entity.label, text.method?.(entity), scale)
-    const label = cardLabelWidth(measured, style, room, entity.kind === 'file' ? 1 : text.labelLines, scale)
+    const method = text.method?.(entity)
+    const measured = methodLabel(entity.label, method, scale)
+    const label = Math.max(
+      cardLabelWidth(measured, style, room, entity.kind === 'file' ? 1 : text.labelLines, scale),
+      methodLeast(entity.label, method, scale),
+    )
     if (entity.kind === 'file') {
       need = Math.max(need, m.fileInset + label + m.inset + reserve)
       continue

@@ -111,6 +111,11 @@ test("a route's label is measured with its method's pill room in place of its me
     narrow.lines.every(line => line.length <= 12),
     JSON.stringify(narrow),
   )
+  // A card is never sized narrower than its pill and some of its path need, so the pill it draws in the diff it draws
+  // in every mode, whatever width its graph's cards share.
+  const sharedRoute = {after: {id: 'route:shared', kind: 'route', label: 'OPTIONS|HEAD /api/orders'}}
+  const sharedWidth = graphCardWidth(sharedRoute, {method: () => 'OPTIONS|HEAD', labelLines: 3})
+  assert.equal(methodLabelLines(sharedRoute.after.label, 'OPTIONS|HEAD', labelRoom(sharedWidth, false), 3).method, 'OPTIONS|HEAD')
   // A card sizes and lays out the label as it is drawn: a pilled label needs a character more than its text.
   const route = {after: {id: 'route:GET /api/orders/{id}/items/{itemId}', kind: 'route', label: 'GET /api/orders/{id}/items/{itemId}'}}
   const plain = graphCardWidth(route)

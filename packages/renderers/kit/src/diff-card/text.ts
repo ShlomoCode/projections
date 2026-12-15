@@ -9,6 +9,7 @@ import {
   contextLength,
   labelMethod,
   methodLabel,
+  methodLeast,
   methodRoom,
 } from '../card-text.js'
 import {cardIconRoom} from '../card-icons.js'
@@ -79,7 +80,16 @@ function naturalWidth(
     : 0
   const style = input.prose ? 'label' : 'mono'
   // A long label that wraps onto at most `labelLines` lines on the widest card (the card label width rule).
-  const labelRow = Math.max(...labels.map(label => cardLabelWidth(label.text, style, room, input.labelLines, scale))) + (kind ? 0 : reserve)
+  // A label that leads with a pill keeps room for it and some of its path (`methodLeast`).
+  const labelRow =
+    Math.max(
+      ...labels.map(label =>
+        Math.max(
+          cardLabelWidth(label.text, style, room, input.labelLines, scale),
+          methodLeast(label.plain ?? label.text, label.method, scale),
+        ),
+      ),
+    ) + (kind ? 0 : reserve)
   const fieldRow = Math.max(
     0,
     ...shownFields(input.fields ?? [], m.fieldLineLimit)

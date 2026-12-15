@@ -3989,6 +3989,16 @@ method its first line leads with as a pill: where the label is cut on its first 
 the path after the room is cut. On a line with too little room for the pill and some of its path
 (`svgMethodMetrics.pathLeast`), the label is laid out as text, its method too, and no method is drawn as a pill.
 
+### `methodLeast`
+
+```ts
+methodLeast(label: string, method: string | undefined, textScale?: number): number
+```
+
+The least width, in card units, a label that leads with `method` needs on its first line to draw it as a pill: the
+pill's room and some of its path (`svgMethodMetrics.pathLeast`); none for a label that doesn't. A card is never sized
+narrower, so its pill is drawn whatever width its graph's cards share.
+
 ### `methodRoom`
 
 ```ts

@@ -323,17 +323,17 @@ How far routes keep off a boundary's outline, except where they cross it, and of
 ### `boundaryHeadingWidth`
 
 ```ts
-boundaryHeadingWidth(row: EntityChange<Entity>, text?: Pick<GraphCardText, "icon" | "kindLine" | "textScale">): number
+boundaryHeadingWidth(row: EntityChange<Entity>, text?: Pick<GraphCardText, "icon" | "kindLabel" | "kindLine" | "textScale">): number
 ```
 
 How wide a boundary's heading is drawn (`GroupNode`): its icon, its kind line (whole, as the diff draws it, or cut to
-`kindLineLength`) and its label, on one line after the boundary's inset, the wider of its revisions. Routes keep off
+`kindLineLength`; the kind's `kindLabel` noun and its colon where none is declared) and its label, on one line after the boundary's inset, the wider of its revisions. Routes keep off
 it (`LayoutNode.heading`).
 
 ### `boundaryHeadingWidths`
 
 ```ts
-boundaryHeadingWidths(rows: Array<EntityChange<Entity>>, compound: Array<string> | boolean, text: Pick<GraphCardText, "icon" | "kindLine" | "textScale">): ReadonlyMap<string, number> | undefined
+boundaryHeadingWidths(rows: Array<EntityChange<Entity>>, compound: Array<string> | boolean, text: Pick<GraphCardText, "icon" | "kindLabel" | "kindLine" | "textScale">): ReadonlyMap<string, number> | undefined
 ```
 
 How wide each row's heading is drawn were it a boundary (`boundaryHeadingWidth`), by ID, for routes to keep off

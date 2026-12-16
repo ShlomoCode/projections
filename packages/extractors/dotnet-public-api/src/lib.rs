@@ -1,27 +1,26 @@
-//! Roslyn/.NET effective public API, compiled with the project's own SDK.
+//! .NET public API: a .NET project's effective public API, read with Roslyn from a compilation that replays the
+//! project's own build with its own SDK.
 //!
-//! Shares the .NET helper in `../dotnet-support`.
+//! The built-in is composable (see docs/design/decomposable-built-ins.md): everything it extracts is the public
+//! `projections-extractor-dotnet-api` library, and its extraction is that library's default composition,
+//! `extract(cx, defaults())`, as a custom extractor that composes its own conventions on top runs it. This crate only
+//! describes it.
 
-use anyhow::{Result, ensure};
-use projections_extractor_dotnet_support::Contract;
-use projections_extractor_sdk::{Context, Descriptor, Trust, array};
+use anyhow::Result;
+use projections_extractor_dotnet_api::{SCHEMA, defaults, extract};
+use projections_extractor_sdk::{Context, Descriptor, Trust};
 use serde_json::{Value, json};
 
-pub const ID: &str = "dotnet-public-api";
+pub use projections_extractor_dotnet_api::requires_trust;
 
-const CONTRACT: Contract = Contract {
-    id: ID,
-    schema: "api/v0",
-    composition: false,
-    validate,
-};
+pub const ID: &str = "dotnet-public-api";
 
 pub fn descriptor() -> Descriptor {
     Descriptor {
         id: ID,
         title: ".NET public API",
         description: "Roslyn/.NET effective public API",
-        schema: "api/v0",
+        schema: SCHEMA,
         renderer: "api",
         trust: Trust::WhenExecutingTools,
         access: projections_extractor_sdk::Access::Checkout,
@@ -31,10 +30,6 @@ pub fn descriptor() -> Descriptor {
         template_execution: Some(json!({"environment": ["HOME", "USERPROFILE", "DOTNET_ROOT", "NUGET_PACKAGES"]})),
         detects: &["**/*.csproj"],
     }
-}
-
-pub fn requires_trust(inputs: &Value) -> bool {
-    projections_extractor_dotnet_support::requires_trust(inputs)
 }
 
 /// The files whose changes may change what it shows, given `inputs`: its default relevance hints, globs relative to the
@@ -52,16 +47,7 @@ pub fn relevance(inputs: &Value) -> Vec<String> {
     hints
 }
 
+/// The default composition of the `dotnet-api` library's passes.
 pub fn collect(cx: &Context) -> Result<Value> {
-    projections_extractor_dotnet_support::collect(cx, &CONTRACT)
-}
-
-fn validate(value: &Value) -> Result<()> {
-    for node in array(&value["entities"], "entities")? {
-        ensure!(
-            node["data"]["signature"].is_string(),
-            "Every .NET API node must have `data.signature`"
-        );
-    }
-    Ok(())
+    extract(cx, defaults())
 }

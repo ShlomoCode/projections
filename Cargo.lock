@@ -1715,6 +1715,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "projections-extractor-dotnet-api"
+version = "0.7.0-rc.4"
+dependencies = [
+ "anyhow",
+ "projections-extractor-dotnet-support",
+ "projections-extractor-sdk",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "projections-extractor-dotnet-di"
 version = "0.7.0-rc.4"
 dependencies = [
@@ -1730,7 +1741,7 @@ name = "projections-extractor-dotnet-public-api"
 version = "0.7.0-rc.4"
 dependencies = [
  "anyhow",
- "projections-extractor-dotnet-support",
+ "projections-extractor-dotnet-api",
  "projections-extractor-sdk",
  "serde_json",
  "tempfile",

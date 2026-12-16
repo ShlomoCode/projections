@@ -1,0 +1,625 @@
+{
+  "protocolVersion": 0,
+  "schema": "api/v0",
+  "entities": [
+    {
+      "id": "api:Acme.Payments",
+      "kind": "assembly",
+      "label": "Acme.Payments",
+      "data": {
+        "signature": "assembly Acme.Payments"
+      },
+      "confidence": "authoritative",
+      "evidence": []
+    },
+    {
+      "id": "api:Acme.Payments:T:Acme.Payments.Client",
+      "kind": "type",
+      "label": "Client",
+      "data": {
+        "signature": "public class Acme.Payments.Client",
+        "contract": {
+          "declaration": "class",
+          "term": "class",
+          "visibility": "public"
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Client.cs",
+          "location": {
+            "line": 5,
+            "column": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:M:Acme.Payments.Client.#ctor(Acme.Payments.IGateway)",
+      "kind": "method",
+      "label": ".ctor",
+      "data": {
+        "signature": "public Client(Acme.Payments.IGateway gateway)",
+        "contract": {
+          "declaration": "method",
+          "term": "method",
+          "visibility": "public",
+          "signatures": [
+            {
+              "parameters": [
+                {
+                  "name": "gateway",
+                  "type": {
+                    "text": "Acme.Payments.IGateway"
+                  },
+                  "optional": false,
+                  "variadic": false,
+                  "passing": "value"
+                }
+              ],
+              "returns": {
+                "text": "void"
+              }
+            }
+          ]
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Client.cs",
+          "location": {
+            "line": 7,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:M:Acme.Payments.Client.Charge(System.Decimal)",
+      "kind": "method",
+      "label": "Charge",
+      "data": {
+        "signature": "public Acme.Payments.Receipt Charge(decimal amount)",
+        "contract": {
+          "declaration": "method",
+          "term": "method",
+          "visibility": "public",
+          "signatures": [
+            {
+              "parameters": [
+                {
+                  "name": "amount",
+                  "type": {
+                    "text": "decimal"
+                  },
+                  "optional": false,
+                  "variadic": false,
+                  "passing": "value"
+                }
+              ],
+              "returns": {
+                "text": "Acme.Payments.Receipt"
+              }
+            }
+          ]
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Client.cs",
+          "location": {
+            "line": 9,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:M:Acme.Payments.Client.DebugDump",
+      "kind": "method",
+      "label": "DebugDump",
+      "data": {
+        "signature": "public string DebugDump()",
+        "contract": {
+          "declaration": "method",
+          "term": "method",
+          "visibility": "public",
+          "attributes": [
+            "System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)"
+          ],
+          "signatures": [
+            {
+              "parameters": [],
+              "returns": {
+                "text": "string"
+              }
+            }
+          ]
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Client.cs",
+          "location": {
+            "line": 12,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:P:Acme.Payments.Client.Gateway",
+      "kind": "property",
+      "label": "Gateway",
+      "data": {
+        "signature": "public Acme.Payments.IGateway Gateway { get; }",
+        "contract": {
+          "declaration": "property",
+          "term": "property",
+          "visibility": "public",
+          "type": {
+            "text": "Acme.Payments.IGateway"
+          },
+          "access": {
+            "read": "public"
+          }
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Client.cs",
+          "location": {
+            "line": 15,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:T:Acme.Payments.IGateway",
+      "kind": "type",
+      "label": "IGateway",
+      "data": {
+        "signature": "public interface Acme.Payments.IGateway",
+        "contract": {
+          "declaration": "interface",
+          "term": "interface",
+          "visibility": "public"
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/IGateway.cs",
+          "location": {
+            "line": 3,
+            "column": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:M:Acme.Payments.IGateway.Authorize(System.Decimal)",
+      "kind": "method",
+      "label": "Authorize",
+      "data": {
+        "signature": "public abstract bool Authorize(decimal amount)",
+        "contract": {
+          "declaration": "method",
+          "term": "method",
+          "visibility": "public",
+          "signatures": [
+            {
+              "parameters": [
+                {
+                  "name": "amount",
+                  "type": {
+                    "text": "decimal"
+                  },
+                  "optional": false,
+                  "variadic": false,
+                  "passing": "value"
+                }
+              ],
+              "returns": {
+                "text": "bool"
+              }
+            }
+          ]
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/IGateway.cs",
+          "location": {
+            "line": 5,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:T:Acme.Payments.Receipt",
+      "kind": "type",
+      "label": "Receipt",
+      "data": {
+        "signature": "public class Acme.Payments.Receipt",
+        "contract": {
+          "declaration": "class",
+          "term": "class",
+          "visibility": "public"
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Receipt.cs",
+          "location": {
+            "line": 3,
+            "column": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:P:Acme.Payments.Receipt.Total",
+      "kind": "property",
+      "label": "Total",
+      "data": {
+        "signature": "public decimal Total { get; init; }",
+        "contract": {
+          "declaration": "property",
+          "term": "property",
+          "visibility": "public",
+          "type": {
+            "text": "decimal"
+          },
+          "access": {
+            "read": "public",
+            "write": "public"
+          }
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Receipt.cs",
+          "location": {
+            "line": 5,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:T:Acme.Payments.Internal.Ledger",
+      "kind": "type",
+      "label": "Ledger",
+      "data": {
+        "signature": "public class Acme.Payments.Internal.Ledger",
+        "contract": {
+          "declaration": "class",
+          "term": "class",
+          "visibility": "public"
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Internal/Ledger.cs",
+          "location": {
+            "line": 3,
+            "column": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:T:Acme.Payments.Internal.Ledger.Entry",
+      "kind": "type",
+      "label": "Entry",
+      "data": {
+        "signature": "public class Acme.Payments.Internal.Ledger.Entry",
+        "contract": {
+          "declaration": "class",
+          "term": "class",
+          "visibility": "public"
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Internal/Ledger.cs",
+          "location": {
+            "line": 9,
+            "column": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:P:Acme.Payments.Internal.Ledger.Entry.Amount",
+      "kind": "property",
+      "label": "Amount",
+      "data": {
+        "signature": "public decimal Amount { get; }",
+        "contract": {
+          "declaration": "property",
+          "term": "property",
+          "visibility": "public",
+          "type": {
+            "text": "decimal"
+          },
+          "access": {
+            "read": "public"
+          }
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Internal/Ledger.cs",
+          "location": {
+            "line": 11,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:M:Acme.Payments.Internal.Ledger.Post(System.Decimal)",
+      "kind": "method",
+      "label": "Post",
+      "data": {
+        "signature": "public void Post(decimal amount)",
+        "contract": {
+          "declaration": "method",
+          "term": "method",
+          "visibility": "public",
+          "signatures": [
+            {
+              "parameters": [
+                {
+                  "name": "amount",
+                  "type": {
+                    "text": "decimal"
+                  },
+                  "optional": false,
+                  "variadic": false,
+                  "passing": "value"
+                }
+              ],
+              "returns": {
+                "text": "void"
+              }
+            }
+          ]
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Internal/Ledger.cs",
+          "location": {
+            "line": 5,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:T:Acme.Payments.Diagnostics",
+      "kind": "type",
+      "label": "Diagnostics",
+      "data": {
+        "signature": "public static class Acme.Payments.Diagnostics",
+        "contract": {
+          "declaration": "class",
+          "term": "class",
+          "visibility": "public",
+          "attributes": [
+            "System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)"
+          ]
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Diagnostics.cs",
+          "location": {
+            "line": 3,
+            "column": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "api:Acme.Payments:M:Acme.Payments.Diagnostics.Trace(System.String)",
+      "kind": "method",
+      "label": "Trace",
+      "data": {
+        "signature": "public static void Trace(string message)",
+        "contract": {
+          "declaration": "method",
+          "term": "method",
+          "visibility": "public",
+          "signatures": [
+            {
+              "parameters": [
+                {
+                  "name": "message",
+                  "type": {
+                    "text": "string"
+                  },
+                  "optional": false,
+                  "variadic": false,
+                  "passing": "value"
+                }
+              ],
+              "returns": {
+                "text": "void"
+              }
+            }
+          ]
+        }
+      },
+      "confidence": "authoritative",
+      "evidence": [
+        {
+          "kind": "source",
+          "source": "src/Payments/Diagnostics.cs",
+          "location": {
+            "line": 5,
+            "column": 5
+          }
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "edge:contains:[\"api:Acme.Payments\",\"api:Acme.Payments:T:Acme.Payments.Client\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments",
+      "to": "api:Acme.Payments:T:Acme.Payments.Client",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Client\",\"api:Acme.Payments:M:Acme.Payments.Client.#ctor(Acme.Payments.IGateway)\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Client",
+      "to": "api:Acme.Payments:M:Acme.Payments.Client.#ctor(Acme.Payments.IGateway)",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Client\",\"api:Acme.Payments:M:Acme.Payments.Client.Charge(System.Decimal)\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Client",
+      "to": "api:Acme.Payments:M:Acme.Payments.Client.Charge(System.Decimal)",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Client\",\"api:Acme.Payments:M:Acme.Payments.Client.DebugDump\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Client",
+      "to": "api:Acme.Payments:M:Acme.Payments.Client.DebugDump",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Client\",\"api:Acme.Payments:P:Acme.Payments.Client.Gateway\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Client",
+      "to": "api:Acme.Payments:P:Acme.Payments.Client.Gateway",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments\",\"api:Acme.Payments:T:Acme.Payments.IGateway\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments",
+      "to": "api:Acme.Payments:T:Acme.Payments.IGateway",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.IGateway\",\"api:Acme.Payments:M:Acme.Payments.IGateway.Authorize(System.Decimal)\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.IGateway",
+      "to": "api:Acme.Payments:M:Acme.Payments.IGateway.Authorize(System.Decimal)",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments\",\"api:Acme.Payments:T:Acme.Payments.Receipt\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments",
+      "to": "api:Acme.Payments:T:Acme.Payments.Receipt",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Receipt\",\"api:Acme.Payments:P:Acme.Payments.Receipt.Total\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Receipt",
+      "to": "api:Acme.Payments:P:Acme.Payments.Receipt.Total",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments\",\"api:Acme.Payments:T:Acme.Payments.Internal.Ledger\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments",
+      "to": "api:Acme.Payments:T:Acme.Payments.Internal.Ledger",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Internal.Ledger\",\"api:Acme.Payments:T:Acme.Payments.Internal.Ledger.Entry\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Internal.Ledger",
+      "to": "api:Acme.Payments:T:Acme.Payments.Internal.Ledger.Entry",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Internal.Ledger.Entry\",\"api:Acme.Payments:P:Acme.Payments.Internal.Ledger.Entry.Amount\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Internal.Ledger.Entry",
+      "to": "api:Acme.Payments:P:Acme.Payments.Internal.Ledger.Entry.Amount",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Internal.Ledger\",\"api:Acme.Payments:M:Acme.Payments.Internal.Ledger.Post(System.Decimal)\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Internal.Ledger",
+      "to": "api:Acme.Payments:M:Acme.Payments.Internal.Ledger.Post(System.Decimal)",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments\",\"api:Acme.Payments:T:Acme.Payments.Diagnostics\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments",
+      "to": "api:Acme.Payments:T:Acme.Payments.Diagnostics",
+      "data": {},
+      "confidence": "authoritative"
+    },
+    {
+      "id": "edge:contains:[\"api:Acme.Payments:T:Acme.Payments.Diagnostics\",\"api:Acme.Payments:M:Acme.Payments.Diagnostics.Trace(System.String)\"]",
+      "kind": "contains",
+      "from": "api:Acme.Payments:T:Acme.Payments.Diagnostics",
+      "to": "api:Acme.Payments:M:Acme.Payments.Diagnostics.Trace(System.String)",
+      "data": {},
+      "confidence": "authoritative"
+    }
+  ],
+  "metadata": {
+    "project": "src/Payments/Payments.csproj",
+    "ecosystem": "dotnet"
+  }
+}

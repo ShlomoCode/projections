@@ -1733,6 +1733,7 @@ dependencies = [
  "projections-extractor-dotnet-support",
  "projections-extractor-sdk",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

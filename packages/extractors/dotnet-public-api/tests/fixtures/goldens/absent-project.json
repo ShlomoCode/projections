@@ -1,0 +1,10 @@
+{
+  "entities": [],
+  "missingInputs": [
+    "src/Gone/Gone.csproj"
+  ],
+  "presence": "absent",
+  "protocolVersion": 0,
+  "relationships": [],
+  "schema": "api/v0"
+}

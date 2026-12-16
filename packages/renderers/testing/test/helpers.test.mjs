@@ -2151,6 +2151,18 @@ test('link-shape reads a turn cut into pieces, as a morph aligns two routes, as 
   assert.ok(routeShapeOf('cut-swoop', `M0,0 ${cubic(a)} ${cubic(b)}`)?.curves?.length)
 })
 
+test('link-shape refuses what it cannot read and what only looks like a turn or an unseen jog', async () => {
+  const {routeShapeOf, pathCubics} = await import('../dist/src/measure/route-shape.js')
+  // An arc is a command the reader doesn't take: the path isn't read, rather than its numbers read as a line's.
+  assert.equal(pathCubics('M0,0 L0,30 A20,20 0 0 0 20,50 L80,50'), undefined)
+  assert.equal(routeShapeOf('arc', 'M0,0 L0,30 A20,20 0 0 0 20,50 L80,50'), undefined)
+  // A cubic whose first handle turns back has a quarter circle's handle lengths, but is no quarter turn.
+  assert.ok(routeShapeOf('reversed', 'M0,40 V0 C0,-11.05 8.95,20 20,20 H80')?.curves?.length)
+  // A bulge 75 units out and back between two runs the same way is seen, though its ends are in line.
+  const bulge = routeShapeOf('bulge', 'M0,0 L0,30 C100,30 100,50 0,50 L0,100')
+  assert.ok(bulge && (bulge.curves?.length || bulge.kinks), JSON.stringify(bulge))
+})
+
 test('a small shift drawn as a brief S passes link-shape; stretched into a long swoop, it fails', async () => {
   const {routeShapeOf} = await import('../dist/src/measure/route-shape.js')
   // A brief S as the kit draws one (`briefSpline`): down, a bend of 20 turning 30°, a straight slant, a bend back down.

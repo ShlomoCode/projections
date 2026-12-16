@@ -10,7 +10,8 @@ export interface Point {
 /** One cubic of a route: its ends and handles. A straight command is a cubic with handles on its line. */
 export type Cubic = [Point, Point, Point, Point]
 
-const commandPattern = /[MLHVCZ]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/giu
+// Every command letter, so one this doesn't read (an arc, a quadratic) is seen and refused, never read as numbers.
+const commandPattern = /[MLHVCZAQST]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/giu
 
 const lerp = (a: Point, b: Point, share: number): Point => ({x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share})
 const line = (a: Point, b: Point): Cubic => [a, lerp(a, b, lineHandles[0]), lerp(a, b, lineHandles[1]), b]

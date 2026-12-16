@@ -93,7 +93,7 @@ export function unseenJogAt(parts: readonly Stretch[], index: number): number | 
   const before = parts[index - 1],
     start = parts[index]
   if (!start) return undefined
-  const {standardRadius, radius: leeway, unseenJog, degrees} = routeShapeLimits
+  const {standardRadius, radius: leeway, unseenJog, degrees, tolerance} = routeShapeLimits
   // Whether a heading runs along `axis`, by no more than the angle two runs that are one may differ by.
   const along = (axis: Point, heading: Heading) =>
     axis.x * heading.direction.x + axis.y * heading.direction.y >= Math.cos((degrees * Math.PI) / halfTurnDegrees)
@@ -107,7 +107,14 @@ export function unseenJogAt(parts: readonly Stretch[], index: number): number | 
     const span = {x: piece.to.x - start.from.x, y: piece.to.y - start.from.y}
     const reach = span.x * axis.x + span.y * axis.y,
       across = Math.abs(span.x * axis.y - span.y * axis.x)
-    if (reach > 2 * standardRadius + leeway || across >= unseenJog) return undefined
+    // Every point of the piece (a turn's handles too) inside the jog's envelope: no bulge out and back passes as unseen.
+    const inside = (point: Point) => {
+      const offset = {x: point.x - start.from.x, y: point.y - start.from.y}
+      const ahead = offset.x * axis.x + offset.y * axis.y
+      return ahead >= -tolerance && ahead <= 2 * standardRadius + leeway && Math.abs(offset.x * axis.y - offset.y * axis.x) < unseenJog
+    }
+    const points = piece.kind === 'turn' ? piece.cubic : [piece.from, piece.to]
+    if (reach > 2 * standardRadius + leeway || across >= unseenJog || !points.every(inside)) return undefined
     if (next && !along(axis, leavingOf(next))) continue
     // A jog: some piece in it doesn't run on along the page.
     const jogs = parts.slice(index, last + 1).some(part => part.kind === 'turn' || !along(axis, leavingOf(part)))

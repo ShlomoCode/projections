@@ -48,7 +48,12 @@ export function stretchOf([p0, p1, p2, p3]: Cubic): Stretch | undefined {
   const radius = (dx + dy) / 2
   const horizontal = (a: Point, b: Point) => Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
   const handles = [distance(p0, p1), distance(p2, p3)]
+  // Each end's tangent heads toward the other end, as a quarter circle's do: a handle turned back is no quarter turn.
+  const toward = (from: Point, handle: Point, to: Point) =>
+    (handle.x - from.x) * (to.x - from.x) + (handle.y - from.y) * (to.y - from.y) > 0
   const quarter =
+    toward(p0, leaving, p3) &&
+    toward(p3, arriving, p0) &&
     squareToPage(p0, leaving) &&
     squareToPage(arriving, p3) &&
     horizontal(p0, leaving) !== horizontal(arriving, p3) &&

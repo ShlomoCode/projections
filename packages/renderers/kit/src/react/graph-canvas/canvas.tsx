@@ -234,7 +234,13 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
   const {relationshipColor} = props
   // How wide each boundary's heading is drawn, so routes keep off it.
   const headings = useMemo(
-    () => boundaryHeadingWidths(model.entities, compound, {kindLine: text.props.kindLine, icon, textScale}),
+    () =>
+      boundaryHeadingWidths(model.entities, compound, {
+        kindLine: text.props.kindLine,
+        kindLabel: text.props.kindLabel,
+        icon,
+        textScale,
+      }),
     [compound, model, text, icon, textScale],
   )
   const inputs = useMemo(

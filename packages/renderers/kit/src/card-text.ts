@@ -285,7 +285,7 @@ export function graphCardWidth(row: EntityChange<Entity>, text: GraphCardText = 
 export function boundaryHeadingWidths(
   rows: readonly EntityChange<Entity>[],
   compound: boolean | readonly string[],
-  text: Pick<GraphCardText, 'kindLine' | 'icon' | 'textScale'>,
+  text: Pick<GraphCardText, 'kindLine' | 'kindLabel' | 'icon' | 'textScale'>,
 ): ReadonlyMap<string, number> | undefined {
   if (compound === false) return undefined
   return new Map(rows.map(row => [row.id, boundaryHeadingWidth(row, text)] as const))
@@ -293,16 +293,22 @@ export function boundaryHeadingWidths(
 
 /**
  * How wide a boundary's heading is drawn (`GroupNode`): its icon, its kind line (whole, as the diff draws it, or cut to
- * `kindLineLength`) and its label, on one line after the boundary's inset, the wider of its revisions. Routes keep off
+ * `kindLineLength`; the kind's `kindLabel` noun and its colon where none is declared) and its label, on one line after the boundary's inset, the wider of its revisions. Routes keep off
  * it (`LayoutNode.heading`).
  */
-export function boundaryHeadingWidth(row: EntityChange<Entity>, text: Pick<GraphCardText, 'kindLine' | 'icon' | 'textScale'> = {}): number {
+export function boundaryHeadingWidth(
+  row: EntityChange<Entity>,
+  text: Pick<GraphCardText, 'kindLine' | 'kindLabel' | 'icon' | 'textScale'> = {},
+): number {
   const scale = text.textScale ?? 1
   const iconRoom = hasIcon(row, text.icon) ? cardIconRoom : 0
   const sides = [row.before, row.after].filter((side): side is Entity => side !== undefined)
   const widths = sides.map(entity => {
-    const kind = text.kindLine?.(entity) ?? entityKindLine(entity.kind)
-    const kindWidth = cardTextWidth(kind.text, kind.identifier ? 'mono' : 'prose', scale)
+    // As `groupHeading` draws it: a declared kind line, or the kind's noun (its `kindLabel`), a word followed by a colon.
+    const given = text.kindLine?.(entity)
+    const kind = given ?? entityKindLine(entity.kind, text.kindLabel?.(entity.kind))
+    const prefix = !given && !kind.identifier ? `${kind.text}:` : kind.text
+    const kindWidth = cardTextWidth(prefix, kind.identifier ? 'mono' : 'prose', scale)
     return iconRoom + kindWidth + cardTextWidth(' ', 'prose', scale) + cardTextWidth(entity.label, 'mono', scale)
   })
   return Math.ceil(Math.max(0, ...widths))

@@ -13,6 +13,13 @@ this crate's default composition:
 projections_extractor_python_api::extract(cx, projections_extractor_python_api::defaults())
 ```
 
+> [!NOTE]
+> **Provisional.** This library may move to the Python extractor SDK, as
+> [the extractor SDK proposal](https://github.com/githubnext/projections/pull/1216)
+> proposes. If it does, this crate is removed in the release that ships its
+> Python replacement, with a migration note, and a pass written on it is ported
+> to Python.
+
 An extension is a custom extractor in Rust: the same composition with passes of
 its own, run as an extractor process by `main`:
 

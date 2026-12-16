@@ -52,8 +52,12 @@ library written now isn't thrown away later:
   library, and link the proposal. Their library's home, and its language, is
   what the proposal decides.
 
-The Rust libraries already shipped (`dotnet-services` for `dotnet-di`,
-`spring-beans` for `spring-di`) stay supported.
+The Rust libraries already shipped for code ecosystems whose facts come from a
+helper (`dotnet-services` for `dotnet-di`, `spring-beans` for `spring-di`,
+`python-api` for `python-public-api`) are **provisional**: they may move to the
+C#, Java and Python SDKs, and the proposal removes each in the release that
+ships its replacement, with a migration note. Build on them knowing a pass
+written on them will be ported.
 
 ## Why
 

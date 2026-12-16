@@ -1,5 +1,9 @@
 //! The library `python-public-api` is built from: a Python package's public API, read statically.
 //!
+//! Provisional: this library may move to the Python extractor SDK, as the extractor SDK proposal
+//! (<https://github.com/githubnext/projections/pull/1216>) proposes. If it does, this crate is removed in the release
+//! that ships its Python replacement, with a migration note.
+//!
 //! Finds the packages a project publishes from its `pyproject.toml` ([`layout`]), reads their modules through the
 //! Context ([`modules`]) and has the shipped helper (`helper/python_public_api.py`) parse them with the standard
 //! library's `ast` module, in an isolated interpreter that imports nothing of the project. No code of the examined

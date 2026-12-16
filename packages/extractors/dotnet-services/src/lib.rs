@@ -2,6 +2,10 @@
 //! it rather than fork it: the services a .NET application registers, read from its executed service collection, and
 //! the constructor graph the container composes from them.
 //!
+//! Provisional: this library may move to the C# extractor SDK, as the extractor SDK proposal
+//! (<https://github.com/githubnext/projections/pull/1216>) proposes. If it does, this crate is removed in the release
+//! that ships its C# replacement, with a migration note.
+//!
 //! The .NET helper (`projections-extractor-dotnet-support`) builds the application's host the way `dotnet ef` finds it
 //! (or calls an explicit factory), without starting it, and reads its complete `IServiceCollection` by reflection, with
 //! the application's own Microsoft.Extensions.DependencyInjection. It writes [`Facts`]: each [`Registration`] as the

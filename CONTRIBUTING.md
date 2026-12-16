@@ -352,10 +352,6 @@ Every change must uphold these rules (`npm run tools -- context` prints them):
   `.github/projections/workspace-dependencies/rules.yaml`).
 - First-party extractors, comparators and renderers use the same public SDKs as
   anyone; [built-ins are decomposable](docs/design/decomposable-built-ins.md).
-  Before writing a library for a dependency injection, request-flow or route-DSL
-  built-in in .NET, Java, Ruby or Elixir, open an issue: where such a library
-  lives is being decided
-  ([interim guidance](docs/design/decomposable-built-ins.md#where-a-built-ins-library-lives-for-now)).
 - Lifecycles in the hosts and integrations are modeled as explicit state
   machines (`packages/machine`), each backed by an `explore` test;
   `npm run check:machines` keeps implicit state from creeping back in.

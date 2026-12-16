@@ -2,6 +2,10 @@
 //! fork it: the beans of a Spring Boot application and the dependencies its own bean factory resolves, read from the
 //! application context its main method builds, as the `dependency-injection/v0` model on `architecture/v0`.
 //!
+//! Provisional: this library may move to the Java extractor SDK, as the extractor SDK proposal
+//! (<https://github.com/githubnext/projections/pull/1216>) proposes. If it does, this crate is removed in the release
+//! that ships its Java replacement, with a migration note.
+//!
 //! The [helper](https://github.com/githubnext/projections/tree/main/packages/extractors/spring-beans/helper), compiled
 //! with the project's JDK against the application's runtime classpath (which its Gradle or Maven build reports), runs
 //! the main method without a web server, records every dependency the bean factory resolves and stops before any

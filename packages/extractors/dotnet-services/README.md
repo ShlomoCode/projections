@@ -13,6 +13,12 @@ built-in is this crate's default composition:
 projections_extractor_dotnet_services::collect(cx, defaults())
 ```
 
+> [!NOTE]
+> **Provisional.** This library may move to the C# extractor SDK, as
+> [the extractor SDK proposal](https://github.com/githubnext/projections/pull/1216)
+> proposes. If it does, this crate is removed in the release that ships its C#
+> replacement, with a migration note, and a pass written on it is ported to C#.
+
 An extension is a custom extractor in Rust: the same composition with passes of
 its own, run as an extractor process by `main`:
 

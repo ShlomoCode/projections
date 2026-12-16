@@ -33,6 +33,28 @@ can't express real conventions, so it is never the only way in.
 The rule applies to every integration from now on, community contributions
 included.
 
+## Where a built-in's library lives, for now
+
+Interim guidance, until
+[the extractor SDK proposal](https://github.com/githubnext/projections/pull/1216)
+is decided. That proposal decides where each ecosystem's library lives, so a
+library written now isn't thrown away later:
+
+- **Configuration-format and dependency built-ins** (Kubernetes, Terraform,
+  GitHub Actions, OpenAPI, Azure, Tetragon, Aspire, and the `*-dependencies`
+  built-ins) may keep their libraries in Rust. Teams customize them through
+  declarative `inputs`, so add a convention there before asking a team to write
+  a pass.
+- **TypeScript and Go built-ins** keep their libraries in their own SDKs:
+  exports of `@githubnext/projections-sdk`, and packages of the Go SDK module.
+- **Dependency injection, request-flow and route-DSL built-ins in other
+  languages** (.NET, Java, Ruby, Elixir): open an issue before writing the
+  library, and link the proposal. Their library's home, and its language, is
+  what the proposal decides.
+
+The Rust libraries already shipped (`dotnet-services` for `dotnet-di`,
+`spring-beans` for `spring-di`) stay supported.
+
 ## Why
 
 A built-in encodes what a framework means in general: what a route is in chi,
@@ -200,7 +222,9 @@ Every built-in is either declared or pending. The `pending` list is a ratchet:
 
 - [ ] The core utilities (loading, parsing, resolution and convention facts) are
       a public, typed library in a package that users can install: the Go SDK
-      module, a Rust crate, or an export of `@githubnext/projections-sdk`.
+      module, a Rust crate, or an export of `@githubnext/projections-sdk`. Where
+      it lives follows
+      [the interim guidance](#where-a-built-ins-library-lives-for-now).
 - [ ] Each step that shapes the extraction or view is a named pass that an
       extension can put another pass before or after, or replace.
 - [ ] The built-in is the default composition of those passes; its entry imports

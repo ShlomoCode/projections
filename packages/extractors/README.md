@@ -24,6 +24,16 @@ with its code, README, fixtures and any ecosystem helper together:
 | `elixir-support/` | The reader for Elixir source that `phoenix-routes` and `ecto-schema` share ([Elixir support](elixir-support/README.md)) |
 | `swift-support/` | The Swift lexer, package manifest readers and `Package.resolved` shared by the Swift extractors ([Swift support](swift-support/README.md)) |
 
+A composable built-in's library is a Rust crate here, a Go package of the
+[Go SDK](sdk-go/README.md), or an export of the
+[TypeScript SDK](../sdk/README.md). Until the
+[extractor SDK proposal](https://github.com/githubnext/projections/pull/1216) is
+decided, follow
+[the interim guidance](../../docs/design/decomposable-built-ins.md#where-a-built-ins-library-lives-for-now)
+on where a new one goes: configuration-format and dependency built-ins may keep
+Rust libraries, and a library for a dependency injection, request-flow or
+route-DSL built-in in .NET, Java, Ruby or Elixir starts with an issue.
+
 Built-in extractors are deterministic: the same revision produces the same
 extraction, in a stable order, from declared or resolved structure rather than
 observed behavior (see

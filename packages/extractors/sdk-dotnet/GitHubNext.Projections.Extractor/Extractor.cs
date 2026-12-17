@@ -30,18 +30,32 @@ public static class Extractor
             request.Write(extraction, stdout);
             return 0;
         }
-        catch (ExtractorFailedException failure)
-        {
-            using var stdout = Console.OpenStandardOutput();
-            Request.WriteJson(Request.Report(failure, request?.Warnings ?? []), stdout);
-            Error(failure.Message);
-            return 1;
-        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
+            // A pass's failure arrives wrapped in its pass's; the report is the failure's, stderr says which pass.
+            if (Failure(error) is { } failure)
+            {
+                using var stdout = Console.OpenStandardOutput();
+                Request.WriteJson(Request.Report(failure, request?.Warnings ?? []), stdout);
+            }
+
             Error(error.Message);
             return 1;
         }
+    }
+
+    /// <summary>The <see cref="ExtractorFailedException"/> <paramref name="error"/> is or wraps, if any.</summary>
+    internal static ExtractorFailedException? Failure(Exception? error)
+    {
+        for (; error is not null; error = error.InnerException)
+        {
+            if (error is ExtractorFailedException failure)
+            {
+                return failure;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

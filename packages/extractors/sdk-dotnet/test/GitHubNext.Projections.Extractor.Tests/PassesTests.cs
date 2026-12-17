@@ -56,6 +56,18 @@ public class PassesTests
     }
 
     [Fact]
+    public void APassThatFailsTheExtractorIsReportedAsTheFailure()
+    {
+        var failure = GitHubNext.Projections.Extractor.Extractor.Fail("The build failed");
+        var passes = Defaults.Before("uses", new Pass<List<string>>("build", _ => throw failure));
+
+        var error = Assert.Throws<PassFailedException>(() => passes.Run([]));
+
+        Assert.Same(failure, GitHubNext.Projections.Extractor.Extractor.Failure(error));
+        Assert.Null(GitHubNext.Projections.Extractor.Extractor.Failure(new FormatException("no table")));
+    }
+
+    [Fact]
     public void TheRunStopsAtTheFirstFailingPassAndNamesIt()
     {
         var passes = Defaults.Before("uses", new Pass<List<string>>("broken", _ => throw new FormatException("no table")));

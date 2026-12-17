@@ -63,6 +63,32 @@ public class PreservationTests
     }
 
     [Fact]
+    public void AnItemTheBuiltInAndTheExtensionShareIsComparedAsTheBuiltInDrewIt()
+    {
+        var shared = Read(BuiltIn);
+
+        var error = Assert.Throws<PreservationException>(() => Preservation.Compose(
+            () => shared,
+            () =>
+            {
+                shared.Entities[0].Label = "gateway";
+                return shared;
+            }));
+
+        Assert.Equal("The extension changed built-in item api", error.Message);
+    }
+
+    [Fact]
+    public void AnExtractionTheSdkWouldNotWriteFails()
+    {
+        var extended = BuiltIn.Replace("\"label\": \"db\"}", "\"label\": \"db\"}, {\"id\": \"\", \"kind\": \"service\", \"label\": \"x\"}", StringComparison.Ordinal);
+
+        var error = Assert.Throws<PreservationException>(() => Preservation.Compose(() => Read(BuiltIn), () => Read(extended)));
+
+        Assert.Equal("An entity's id must be a nonempty string, not \"\"", error.Message);
+    }
+
+    [Fact]
     public void AnExtractionWithARelationshipToNothingIsNotWellFormed()
     {
         var extended = BuiltIn.Replace("\"to\": \"db\"}]", "\"to\": \"db\"}, {\"id\": \"calls:api->gone\", \"kind\": \"calls\", \"from\": \"api\", \"to\": \"gone\"}]", StringComparison.Ordinal);

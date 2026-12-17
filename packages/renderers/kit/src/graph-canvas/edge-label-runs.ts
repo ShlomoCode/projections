@@ -57,7 +57,7 @@ function reachAlong(direction: Point, size: {width: number; height: number}): nu
 }
 
 /** The centres a box may take on a straight run: from its middle sliding outward, clear of its ends. */
-function runCentres(run: StraightRun, size: {width: number; height: number}): Point[] {
+export function runCentres(run: StraightRun, size: {width: number; height: number}): Point[] {
   const {endClearance, slide} = edgeLabelMetrics
   const play = run.length / 2 - reachAlong(run.direction, size) - endClearance
   if (play < 0) return []
@@ -72,7 +72,7 @@ function runCentres(run: StraightRun, size: {width: number; height: number}): Po
  * route's ends that the box, reaching along the route's way there, keeps `edgeLabelMetrics.endClearance` from them (so
  * a wide pill fits on a short route running across it).
  */
-function curveCentres(route: Spline, size: {width: number; height: number}): Point[] {
+export function curveCentres(route: Spline, size: {width: number; height: number}): Point[] {
   const {endClearance, slide} = edgeLabelMetrics
   const points = sampleSpline(route, slide)
   const along = [0]

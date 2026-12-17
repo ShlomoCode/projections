@@ -1,9 +1,9 @@
 // Edge labels (#739): each label placed on its route, clear of cards, other labels, lines and outlines.
 import type {Point} from '../edge-arrows.js'
 import {sampleSpline, type Spline} from '../splines.js'
-import {edgeLabelMetrics} from '../constants/react.js'
-import type {EdgeLabel} from './edge-labels.js'
-import {centres} from './edge-label-runs.js'
+import {edgeLabelMetrics, edgeLabelWrapMetrics} from '../constants/react.js'
+import type {EdgeLabel, EdgeLabelPart} from './edge-labels.js'
+import {centres, curveCentres, runCentres, straightRuns} from './edge-label-runs.js'
 
 /** A box in layout units. */
 export interface LabelBox {
@@ -25,6 +25,38 @@ export interface PlacedEdgeLabel {
   box: LabelBox
   /** Where its text is centred: on its route. */
   centre: Point
+  /** PROTOTYPE: its lines when wrapped (one kind each), with the first baseline below its top and the line height. */
+  wrapped?: {lines: EdgeLabelPart[][]; firstBaseline: number; lineHeight: number; radius: number}
+}
+
+/** PROTOTYPE: which wrapping the mock-up draws, read from the page (`__projectionsEdgeLabelWrap`): A is today's. */
+export type EdgeLabelWrapMode = 'A' | 'B' | 'C' | 'D'
+
+/** PROTOTYPE: the mock-up's wrapping, set on the page by the sheet's capture script; today's single line otherwise. */
+export function edgeLabelWrapMode(): EdgeLabelWrapMode {
+  const mode: unknown = Reflect.get(globalThis, '__projectionsEdgeLabelWrap')
+  return mode === 'B' || mode === 'C' || mode === 'D' ? mode : 'A'
+}
+
+/** PROTOTYPE: a label's lines when wrapped: one per kind, broken only at its separators; none when it has one kind. */
+export function wrappedLines(label: Pick<EdgeLabel, 'parts'>): EdgeLabelPart[][] | undefined {
+  const lines: EdgeLabelPart[][] = [[]]
+  for (const part of label.parts) {
+    if (part.tone === 'muted' && part.text.trim() === '·') lines.push([])
+    else lines.at(-1)?.push(part)
+  }
+  const kept = lines.filter(line => line.length > 0)
+  return kept.length > 1 ? kept : undefined
+}
+
+/**
+ * PROTOTYPE: a wrapped pill's size: as wide as its widest line and `edgeLabelMetrics.inset` each side, and a one-line
+ * pill's height plus `edgeLabelWrapMetrics.lineHeight` for each further line, all grown by the text's scale.
+ */
+export function wrappedPillSize(lines: readonly EdgeLabelPart[][], measure: TextMeasure = estimate, scale = 1): {width: number; height: number} {
+  const {inset, height} = edgeLabelMetrics
+  const widest = Math.max(...lines.map(line => line.reduce((width, part) => width + measure(part.text), 0)))
+  return {width: Math.ceil(widest + inset * 2), height: Math.ceil((height + edgeLabelWrapMetrics.lineHeight * (lines.length - 1)) * scale)}
 }
 
 /** Measures the pill's text, in layout units. */
@@ -153,17 +185,56 @@ export function placeEdgeLabels(
       continue
     }
     const own = new Set(request.label.members)
-    const size = pillSize(request.label, measure, obstacles.scale)
-    const pill = centres(request.route, size)
-      .map(centre => ({
+    const pill = candidates(request, measure, obstacles.scale ?? 1)
+      .map(({centre, size, wrapped}) => ({
         centre,
         box: {x: Math.round(centre.x - size.width / 2), y: Math.round(centre.y - size.height / 2), ...size},
+        ...(wrapped ? {wrapped} : {}),
       }))
       .find(candidate => fits(candidate.box, own))
     if (pill) placed.push({label: request.label, ...pill})
     else hidden.push(request.label)
   }
   return {placed, hidden}
+}
+
+/** PROTOTYPE: a place a pill may take, in one of its forms. */
+interface Candidate {
+  centre: Point
+  size: {width: number; height: number}
+  wrapped?: PlacedEdgeLabel['wrapped']
+}
+
+/**
+ * PROTOTYPE: the places a label's pill may take, in the order tried, by the mock-up's option (`edgeLabelWrapMode`).
+ * A: today's one line. B: one line everywhere first, then wrapped everywhere. C: B, but on a vertical run the wrapped
+ * form first. D: C, and a wrapped pill on a horizontal run too, before the curve, so a pair never splits for want of a
+ * single straight place.
+ */
+function candidates(request: EdgeLabelRequest, measure: TextMeasure, scale: number): Candidate[] {
+  const {route, label} = request
+  const mode = edgeLabelWrapMode()
+  const single = pillSize(label, measure, scale)
+  const at = (size: Candidate['size'], wrapped?: Candidate['wrapped']) => (centre: Point): Candidate =>
+    wrapped ? {centre, size, wrapped} : {centre, size}
+  const lines = mode === 'A' ? undefined : wrappedLines(label)
+  if (!lines) return centres(route, single).map(at(single))
+  const size = wrappedPillSize(lines, measure, scale)
+  const wrapped = {
+    lines,
+    firstBaseline: (edgeLabelMetrics.height / 2 + edgeLabelMetrics.baseline) * scale,
+    lineHeight: edgeLabelWrapMetrics.lineHeight * scale,
+    radius: edgeLabelWrapMetrics.radius * scale,
+  }
+  if (mode === 'B') return [...centres(route, single).map(at(single)), ...centres(route, size).map(at(size, wrapped))]
+  const vertical = (run: ReturnType<typeof straightRuns>[number]) => Math.abs(run.direction.y) > Math.abs(run.direction.x)
+  const onRuns = straightRuns(route).flatMap(run => {
+    const one = runCentres(run, single).map(at(single))
+    const two = runCentres(run, size).map(at(size, wrapped))
+    return vertical(run) ? [...two, ...one] : [...one, ...(mode === 'D' ? two : [])]
+  })
+  const rest = mode === 'D' ? [] : straightRuns(route).filter(run => !vertical(run)).flatMap(run => runCentres(run, size).map(at(size, wrapped)))
+  return [...onRuns, ...curveCentres(route, single).map(at(single)), ...rest, ...curveCentres(route, size).map(at(size, wrapped))]
 }
 
 /**

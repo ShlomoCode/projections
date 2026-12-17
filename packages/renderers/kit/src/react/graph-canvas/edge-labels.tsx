@@ -34,31 +34,58 @@ export function EdgeLabelLayer({
   if (!placed.length) return null
   return (
     <g ref={layer} className="pk-edge-labels" aria-hidden="true">
-      {placed.map(({label, box, centre}) => (
+      {placed.map(({label, box, centre, wrapped}) => (
         <g
           key={label.key}
           className={`pk-edge-label${recedes(label.key) ? ' receded' : ''}`}
           opacity={opacityOf(label.key)}
           data-edge-label-of={label.key}
           data-edge-label-centre={`${centre.x},${centre.y}`}
+          {...(wrapped ? {'data-edge-label-wrapped': wrapped.lines.length} : {})}
         >
           <title>{labelText(label)}</title>
-          <rect className="pk-edge-label-back" x={box.x} y={box.y} width={box.width} height={box.height} rx={box.height / 2} />
-          <text
-            className="pk-edge-label-text"
-            x={box.x + box.width / 2}
-            y={box.y + box.height / 2 + (edgeLabelMetrics.baseline * box.height) / edgeLabelMetrics.height}
-            textAnchor="middle"
-          >
-            {keyed(label.parts, part => part.text).map(([key, part]) => (
-              <tspan key={key} className={`pk-edge-label-${part.tone}`} style={partFill(part)}>
-                {part.text}
-              </tspan>
-            ))}
-          </text>
+          <rect
+            className="pk-edge-label-back"
+            x={box.x}
+            y={box.y}
+            width={box.width}
+            height={box.height}
+            rx={wrapped ? wrapped.radius : box.height / 2}
+          />
+          {wrapped ? (
+            <text className="pk-edge-label-text" textAnchor="middle">
+              {wrapped.lines.map((line, index) => (
+                <tspan key={labelText({parts: line})} x={box.x + box.width / 2} y={box.y + wrapped.firstBaseline + index * wrapped.lineHeight}>
+                  <LabelParts parts={line} />
+                </tspan>
+              ))}
+            </text>
+          ) : (
+            <text
+              className="pk-edge-label-text"
+              x={box.x + box.width / 2}
+              y={box.y + box.height / 2 + (edgeLabelMetrics.baseline * box.height) / edgeLabelMetrics.height}
+              textAnchor="middle"
+            >
+              <LabelParts parts={label.parts} />
+            </text>
+          )}
         </g>
       ))}
     </g>
+  )
+}
+
+/** A label's runs of text, each in its tone. */
+function LabelParts({parts}: {parts: readonly EdgeLabelPart[]}) {
+  return (
+    <>
+      {keyed(parts, part => part.text).map(([key, part]) => (
+        <tspan key={key} className={`pk-edge-label-${part.tone}`} style={partFill(part)}>
+          {part.text}
+        </tspan>
+      ))}
+    </>
   )
 }
 

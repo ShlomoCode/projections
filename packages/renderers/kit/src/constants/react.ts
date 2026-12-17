@@ -202,6 +202,18 @@ export const edgeLabelMetrics = {
 } as const
 
 /**
+ * PROTOTYPE (wrapped edge labels mock-up, not shipped): a wrapped pill stacks a label's kinds one per line, breaking
+ * only at the ` · ` separator. Its sides keep `edgeLabelMetrics.inset`; its first line sits where a one-line pill's
+ * does, and each further line adds `lineHeight`, so two lines are 18 + 14 = 32 high at 12px, grown by the text scale.
+ */
+export const edgeLabelWrapMetrics = {
+  /** Space between two lines' baselines at `edgeLabelMetrics.fontSize`: the extra-small text's line height. */
+  lineHeight: 14,
+  /** The wrapped pill's corner radius at 1×: a one-line pill's (half its height), so the two read as one family. */
+  radius: 9,
+} as const
+
+/**
  * How many lines a `DataTable` heading wraps onto before it ends in an ellipsis, its whole text its tooltip
  * (`DataTableProps.headingLines`, `DataTableColumn.headingLines`): enough for a heading of a few words in a narrow
  * column, so a long one never makes the header taller than the rows it heads.

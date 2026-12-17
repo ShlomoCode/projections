@@ -57,7 +57,9 @@ fn protocol(case: &Value) -> Result<Value> {
     child.stdin.take().context("no stdin")?.write_all(input.as_bytes())?;
     let output = child.wait_with_output()?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    if output.status.success() || (case.get("fail").is_some() && !stdout.is_empty()) {
+    // A failure report comes with exit status 1; anything else that writes exits with 0.
+    let expected = if case.get("fail").is_some() { 1 } else { 0 };
+    if output.status.code() == Some(expected) && !stdout.is_empty() {
         return Ok(serde_json::from_str(&stdout)?);
     }
     let stderr = String::from_utf8_lossy(&output.stderr);

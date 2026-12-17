@@ -75,8 +75,12 @@ export function gapProblems({contract, sdks, gaps}, repository = root) {
   return problems
 }
 
-/** `value` with Windows separators written as `/`, as the cases are. */
-const portable = value => JSON.parse(JSON.stringify(value).replaceAll('\\\\', '/'))
+/** The families whose answers hold the paths of the case's files, which Windows writes with `\\`. */
+const pathFamilies = new Set(['protocol'])
+
+/** `value` with Windows separators written as `/`, as the cases are, in a family whose answers hold paths. */
+const portable = (family, value) =>
+  pathFamilies.has(family) ? JSON.parse(JSON.stringify(value).replaceAll('\\\\', '/')) : value
 
 /** `value`'s fields that `wanted` has. */
 const pick = (value, wanted) => Object.fromEntries(Object.keys(wanted).map(key => [key, value?.[key]]))
@@ -94,8 +98,8 @@ export function verdict(family, testCase, answer) {
       : `expected an error starting ${JSON.stringify(testCase.errorStartsWith)}, got ${JSON.stringify(answer)}`
   }
   if (answer.error !== undefined) return `failed: ${answer.error}`
-  const expected = portable(expectation(family, testCase))
-  const value = family === 'tokens' && !testCase.pieces ? {expected: answer.value?.expected} : portable(answer.value)
+  const expected = portable(family, expectation(family, testCase))
+  const value = family === 'tokens' && !testCase.pieces ? {expected: answer.value?.expected} : portable(family, answer.value)
   const wanted = family === 'tokens' && answer.value?.pieces === undefined ? {expected: expected.expected} : expected
   return isDeepStrictEqual(family === 'tokens' ? pick(value, wanted) : value, wanted)
     ? undefined
@@ -148,10 +152,26 @@ function prepared(family, testCase) {
   return {testCase: {...testCase, stdin, ...expected}, cleanup: () => rmSync(directory, {recursive: true, force: true})}
 }
 
-/** A command of `.sdks/`, its placeholders filled: `{out}`, the driver's build directory, and `{cargo-target}`. */
+/** The first of `python3` and `python` (Windows has only the second) that is Python 3.9 or later. */
+function python() {
+  const launchers = ['python3', 'python']
+  const found = launchers.find(
+    name => spawnSync(name, ['-c', 'import sys; assert sys.version_info >= (3, 9)'], {stdio: 'ignore'}).status === 0,
+  )
+  if (!found) throw new Error(`No Python 3.9 or later: none of ${launchers.join(', ')} is one`)
+  return found
+}
+
+/**
+ * A command of `.sdks/`, its placeholders filled: `{out}`, the driver's build directory, `{cargo-target}` and
+ * `{python}`. Cargo and Python are looked for only by a command that names them.
+ */
 function command(spec, places) {
-  // Cargo is asked for its target directory only by a command that names it.
-  const fill = text => text.replaceAll('{out}', places.out).replaceAll('{cargo-target}', () => places.cargoTarget())
+  const fill = text =>
+    text
+      .replaceAll('{out}', places.out)
+      .replaceAll('{cargo-target}', () => places.cargoTarget())
+      .replaceAll('{python}', () => places.python())
   const env = Object.fromEntries(Object.entries(spec.env ?? {}).map(([name, value]) => [name, fill(value)]))
   return {argv: spec.argv.map(fill), cwd: join(root, spec.cwd ?? ''), env: {...process.env, ...env}}
 }
@@ -160,7 +180,8 @@ function command(spec, places) {
 function runSdk(sdk, {contract, gaps}, options) {
   const out = mkdtempSync(join(tmpdir(), `projections-conformance-${sdk.language}-`))
   let target
-  const places = {out, cargoTarget: () => (target ??= cargoTargetDirectory(root))}
+  let launcher
+  const places = {out, cargoTarget: () => (target ??= cargoTargetDirectory(root)), python: () => (launcher ??= python())}
   const failures = []
   let ran = 0
   try {
@@ -207,6 +228,18 @@ function runSdk(sdk, {contract, gaps}, options) {
   return {failures, ran}
 }
 
+/** A selector that names no SDK or family, which would otherwise run nothing and pass. */
+function selectorProblems({contract, sdks}, options) {
+  const problems = []
+  if (options.sdk && !sdks.some(sdk => sdk.language === options.sdk)) {
+    problems.push(`--sdk ${options.sdk}: .sdks/ declares ${sdks.map(sdk => sdk.language).join(', ')}`)
+  }
+  if (options.family && !contract.families.some(family => family.name === options.family)) {
+    problems.push(`--family ${options.family}: the contract's families are ${contract.families.map(family => family.name).join(', ')}`)
+  }
+  return problems
+}
+
 /** Runs Git in the repository: whether it succeeded, and what it wrote. */
 function git(...args) {
   const ran = spawnSync('git', args, {cwd: root, encoding: 'utf8'})
@@ -239,7 +272,7 @@ function main() {
     },
   })
   const loaded = suite()
-  const problems = [...gapProblems(loaded), ...ratchet(loaded)]
+  const problems = [...gapProblems(loaded), ...ratchet(loaded), ...selectorProblems(loaded, options)]
   const results = loaded.sdks
     .filter(sdk => !options.sdk || sdk.language === options.sdk)
     .map(sdk => ({sdk: sdk.language, ...runSdk(sdk, loaded, options)}))

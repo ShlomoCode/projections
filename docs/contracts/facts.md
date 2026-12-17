@@ -80,6 +80,32 @@ The .NET SDK marks an experimental kind's class
 `[Experimental("PROJECTIONS0001")]`, so code that reads it gets a diagnostic it
 has to suppress, saying it knows.
 
+### The compatibility gate
+
+`npm run check:facts` holds stable kinds to the rules above. For each kind that
+was stable in the last release, the newest `vMAJOR.MINOR.PATCH` tag reachable
+from HEAD (release candidates don't count), it reads the kind's schema at that
+tag and compares it with this checkout's. It fails, naming the kind and the JSON
+pointer of each problem, on a property removed or retyped (its `type`, `$ref` or
+`const`, an enum value or null no longer allowed), a newly required property, a
+constraint added or tightened (a higher minimum, a lower maximum, a new or
+changed `pattern`, `additionalProperties` turned false), or an `anyOf` or
+`oneOf` branch removed, through nested properties, items, branches and local
+`$defs`. A new kind, a new optional property and anything loosened pass, and so
+does every kind that didn't exist or was experimental in the release.
+
+A stable kind can be dropped, or made experimental again, only once it is
+deprecated: its schema says `"deprecated": true` at its root (the kind generator
+can't write it yet). Before any release with facts, or with no stable kind, the
+gate passes and says so.
+
+Run it locally with `npm run check:facts`, or
+`node tools/scripts/check-facts-compatibility.mjs --base <revision>` to compare
+with another revision. `tools check` runs it when a schema or the gate changes.
+CI's checkouts are shallow and have no tags, so there the gate asks `origin` for
+its release tags and fetches the newest one at or below the checkout's release
+version alone.
+
 ## Reading facts in .NET
 
 `Facts.Read` reads a document with the kinds a library types; every other kind

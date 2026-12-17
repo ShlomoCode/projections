@@ -1,18 +1,6 @@
-// The SDK contract's concept table (docs/contracts/extractors.md#sdk-consistency): each shared concept and each SDK's
-// names for it, part of the SDK contract (sdk.ts), which `fixtures/sdk/contract.json` holds.
-import type {SdkLanguage} from './sdk.js'
-
-/** One SDK's cell of a concept: the names it declares (`Owner.member`, `name()`), or why it has none. */
-export type SdkCell = readonly string[] | {gap: string}
-
-/**
- * A shared concept and each SDK's names for it, the concept table in docs/contracts/extractors.md#sdk-consistency.
- * `constants` names shared constants instead of cells: each SDK's cell is their names in its case, unless `gaps` says
- * why an SDK doesn't offer them yet.
- */
-export type SdkConcept =
-  | {concept: string; cells: Readonly<Record<SdkLanguage, SdkCell>>}
-  | {concept: string; constants: readonly string[]; gaps?: Readonly<Partial<Record<SdkLanguage, string>>>}
+// The concept table of the extractor SDK contract (sdk.ts): each concept every SDK shares, and each SDK's names for
+// it, which tools/sdkgen writes into docs/contracts/extractors.md and extractor-sdks.test.mjs checks the SDKs declare.
+import type {SdkConcept} from './sdk.js'
 
 /** No generated-value helpers in the Python module yet. */
 const notYet = {gap: 'not yet: the module has no generated-value helpers'}

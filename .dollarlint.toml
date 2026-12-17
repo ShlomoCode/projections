@@ -383,8 +383,8 @@ file = "packages/schemas/fixtures/conformance.json"
 schema = "./packages/schemas/internal/conformance.json"
 
 [[schemas.associations]]
-file = "packages/schemas/fixtures/extractor-helpers.json"
-schema = "./packages/schemas/internal/extractor-helpers.json"
+file = "packages/schemas/fixtures/sdk/protocol.json"
+schema = "./packages/schemas/internal/sdk-protocol.json"
 
 [[schemas.associations]]
 file = "packages/schemas/fixtures/attribution-notices.json"
@@ -401,6 +401,18 @@ schema = "./packages/schemas/internal/token-weights.json"
 [[schemas.associations]]
 file = "tools/scripts/tokens/synthetic.json"
 schema = "./packages/schemas/internal/token-corpus.json"
+
+[[schemas.associations]]
+file = ".sdks/*.yaml"
+schema = "./packages/schemas/internal/sdks.json"
+
+[[schemas.associations]]
+file = "packages/schemas/fixtures/sdk/round-trip.json"
+schema = "./packages/schemas/internal/sdk-round-trip.json"
+
+[[schemas.associations]]
+file = "packages/schemas/fixtures/sdk/gaps.json"
+schema = "./packages/schemas/internal/sdk-gaps.json"
 
 [[schemas.associations]]
 file = "packages/schemas/fixtures/sdk/contract.json"

@@ -119,7 +119,7 @@ test('a box cut on one line is reported by whether its first word fits it, whate
   }
 })
 
-test("a group's meta stays beside its title where it fits whole, else wraps on its own lines under it, never cut", async ({
+test("a group's meta closes its title's line at the band's end where it fits whole, else wraps on its own lines under it from the start, never cut", async ({
   page: target,
 }) => {
   await target.setContent(await textCutPage())
@@ -132,8 +132,9 @@ test("a group's meta stays beside its title where it fits whole, else wraps on i
   ]
   await target.evaluate(() => globalThis.showMeta(1280))
   const wide = await target.evaluate(() => globalThis.metaBoxes())
-  // With room, each meta is one line beside its title, as it was.
+  // With room, each meta is one line on its title's line, at the band's end: it ends where the status cell's gap starts.
   expect(wide.map(meta => [meta.lines, meta.below])).toEqual(texts.map(() => [1, false]))
+  for (const meta of wide) expect(Math.abs(meta.toStatus), `"${meta.text}" ends at the band's end`).toBeLessThan(1)
   for (const width of [390, 320]) {
     await target.evaluate(shown => globalThis.showMeta(shown), width)
     const narrow = await target.evaluate(() => globalThis.metaBoxes())
@@ -149,8 +150,9 @@ test("a group's meta stays beside its title where it fits whole, else wraps on i
     // A title too long for the band wraps beside its icon, never under it.
     expect(narrow[4]?.iconBeside, `${width}px`).toBe(true)
     const [short, , , long] = narrow
-    // A few words that fit beside a short title stay there; a long title puts its meta under it.
+    // A few words that fit beside a short title stay there, at the band's end; a long title puts its meta under it.
     expect(short?.below, `${width}px`).toBe(false)
+    expect(Math.abs(short?.toStatus ?? Number.NaN), `${width}px`).toBeLessThan(1)
     expect(narrow[2]?.below, `${width}px`).toBe(true)
     // Meta longer than the band wraps between its words on lines of its own, rather than ending in an ellipsis.
     expect(long?.below, `${width}px`).toBe(true)

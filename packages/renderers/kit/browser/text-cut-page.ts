@@ -47,6 +47,7 @@ declare global {
     below: boolean
     inset: number
     iconBeside: boolean | undefined
+    toStatus: number
   }[]
 }
 
@@ -363,6 +364,11 @@ globalThis.metaBoxes = () =>
     // The title's first line beside its icon, not under it.
     const icon = meta.parentElement?.querySelector('.pk-group-icon')?.getBoundingClientRect()
     const iconBeside = icon && words.length > 0 ? Math.min(...words.map(box => box.top)) < icon.bottom : undefined
+    // How far its last line ends from the status cell, less the band's gap: 0 where it ends at the band's end.
+    const header = meta.closest('.pk-group-header')
+    const status = header?.querySelector('.pk-group-status')?.getBoundingClientRect()
+    const gap = header ? Number.parseFloat(getComputedStyle(header).columnGap) : 0
+    const toStatus = status ? status.left - gap - Math.max(...lines.map(box => box.right)) : Number.NaN
     return {
       text: meta.textContent,
       lines: new Set(lines.map(box => Math.round(box.top))).size,
@@ -371,6 +377,7 @@ globalThis.metaBoxes = () =>
       below,
       inset: Math.min(...lines.map(box => box.left)) - Math.min(...words.map(box => box.left)),
       iconBeside,
+      toStatus,
     }
   })
 

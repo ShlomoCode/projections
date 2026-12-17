@@ -69,12 +69,14 @@ export interface GroupProps {
    */
   icon?: IconName | undefined
   /**
-   * Secondary text after the title, muted: a qualifier such as a source or a kind. Text wraps between its words beside
-   * the title where the band is too narrow for it on one line (the wrap-before-truncating rule), never cut short.
+   * Secondary text, muted: a qualifier such as a source, a kind or how a figure was worked out. It closes the title's
+   * line, aligned to the band's end before any `actions` and the status, as a card's `aside` closes its first line.
+   * Where it doesn't fit beside the title it starts a line of its own under the title, from the start, and wraps
+   * between its words there (the wrap-before-truncating rule), never cut short. The `count` stays beside the title.
    */
   meta?: ReactNode
   /**
-   * How many items the group lists, shown muted after the title (before any `meta`), counted from the entries its rows
+   * How many items the group lists, shown muted beside the title (`meta` sits at the band's end), counted from the entries its rows
    * are drawn from (`listedCount`): each item once and each closed fold's items, so the count always matches the rows.
    * `noun` words it (`6 workflows`); without one, or when it gives nothing, the count stands alone. Mark each row drawn
    * from them `listedMark()` (the kit's `EntityCard` and `Fold` mark themselves): the `header-counts` check holds the
@@ -127,8 +129,8 @@ export interface GroupProps {
 
 /**
  * A titled panel: a raised, edged unit whose header band, inside its edge, names what it holds, then its body. The
- * band holds the subject's `icon`, if any, the title (`titleFont="code"` when the title is code), muted `meta`, any
- * `actions` and, in a comparison, the item's `change` in words at its end; a group marked removed in the diff strikes
+ * band holds the subject's `icon`, if any, the title (`titleFont="code"` when the title is code), then at its end muted
+ * `meta`, any `actions` and, in a comparison, the item's `change` in words; a group marked removed in the diff strikes
  * its title through. With `id` the group presents a selectable item, ringed by the SDK over its own edge, and its title
  * is the button that selects it.
  * A table in the body is flush with the group's sides, so its rows run edge to edge, under the group's paint so its
@@ -202,7 +204,7 @@ export function Group({
             )}
           </span>
           <GroupCountLabel count={count} />
-          {meta !== undefined && <span className="pk-group-meta pk-label">{breakable(meta)}</span>}
+          {meta !== undefined && <span className="pk-group-meta pk-group-aside pk-label">{breakable(meta)}</span>}
         </Heading>
         {actions !== undefined && <div className="pk-group-actions">{actions}</div>}
         {change && <ChangeStatus className="pk-group-status" change={change} emphasis={emphasis} />}

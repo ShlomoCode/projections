@@ -40,7 +40,7 @@ test("the subject's icon leads the title, decorative, and only with the prop", (
   assert.doesNotMatch(html({title: 'Workloads'}), /data-icon/u)
 })
 
-test('meta follows the title, and actions and the reserved status cell close the band', () => {
+test('meta closes the heading, then actions and the reserved status cell close the band', () => {
   const markup = html({
     title: 'Files',
     meta: '3 hooks',
@@ -49,12 +49,15 @@ test('meta follows the title, and actions and the reserved status cell close the
   })
   assert.match(
     markup,
-    /<\/span><span class="pk-group-meta pk-label"><span class="pk-breakable">.*?<\/span><\/span><\/h2><div class="pk-group-actions"><button type="button" class="pk-button">Expand<\/button><\/div><span class="pk-change-status pk-group-status" data-change-footer="" data-projections-surface="status"><\/span><\/header>/u,
+    /<\/span><span class="pk-group-meta pk-group-aside pk-label"><span class="pk-breakable">.*?<\/span><\/span><\/h2><div class="pk-group-actions"><button type="button" class="pk-button">Expand<\/button><\/div><span class="pk-change-status pk-group-status" data-change-footer="" data-projections-surface="status"><\/span><\/header>/u,
   )
   // Text meta breaks between its words, as the title does, rather than being cut on one line (wrap before truncating).
-  const meta = markup.match(/<span class="pk-group-meta pk-label">(.*?)<\/h2>/u)[1]
+  const meta = markup.match(/<span class="pk-group-meta pk-group-aside pk-label">(.*?)<\/h2>/u)[1]
   assert.match(meta, /^<span class="pk-breakable">3 <span class="pk-wbr"/u)
   assert.equal(plain(meta), '3 hooks')
+  // The meta is the band's aside, at its end (layout.css); the count is not, and stays beside the title.
+  const counted = html({title: 'Files', count: {entries: [{type: 'item', item: 'a'}]}})
+  assert.doesNotMatch(counted, /pk-group-aside/u)
 })
 
 test("a counted group's header counts the entries its rows are drawn from, a closed fold's items included", () => {

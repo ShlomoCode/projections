@@ -2088,7 +2088,7 @@ finds two passes with one name among them.
 | `names` | `pub fn names(&self) -> Vec<&str>` | The passes' names, in the order they run. |
 | `replace` | `pub fn replace(self, name: &str, with: Pass<S>) -> Self` | These passes with the one named `name` replaced by `with`. Without one, the composition fails when it runs. |
 | `run` | `pub fn run(&self, state: &mut <S as State>::At) -> Result<()>` | Checks the composition (`Passes::check`), then runs each pass over `state`, in order. |
-| `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. |
+| `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. Two passes with one name already fail it, whichever this removes. |
 
 ### `passes::Plain`
 

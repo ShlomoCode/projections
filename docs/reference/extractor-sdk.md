@@ -1425,16 +1425,46 @@ pub mod passes
 
 Passes: the named steps a composable built-in runs over its state, and the operations an extension composes them
 with ([the pass contract](https://github.com/githubnext/projections/blob/main/docs/design/extractor-passes.md)). A
-library names its state, `pub type Passes = passes::Passes<State>;`, and its `defaults()`; an extension is the
-defaults with passes of its own put before or after a named one, one replaced or one removed.
+library names its state's `State` family and its `defaults()`; an extension is the defaults with passes of its own
+put before or after a named one, one replaced or one removed. A state that borrows (the extractor's context, say)
+is a family over that borrow, so one composition runs over any of them:
+
+```rust
+use projections_extractor_sdk::passes::{self, State};
+
+pub struct Database<'c> {
+    pub files: &'c [String],
+    pub tables: usize,
+}
+
+/// The family of [`Database`]s, whatever they borrow.
+pub enum Databases {}
+impl State for Databases {
+    type At<'c> = Database<'c>;
+}
+
+pub type Pass = passes::Pass<Databases>;
+pub type Passes = passes::Passes<Databases>;
+
+pub fn defaults() -> Passes {
+    Passes::from(vec![Pass::new("tables", |database| {
+        database.tables = database.files.len();
+        Ok(())
+    })])
+}
+```
+
+A state that borrows nothing is `Plain`: `passes::Passes<Plain<Schema>>`.
 
 A composition that names a pass it doesn't have, or has two passes with one name, fails when it is checked or run,
 before any pass runs, with the first such failure: so an earlier pass's error can't hide it.
 
 | Member | Signature | Description |
 |---|---|---|
-| `Pass` | `pub struct Pass<State> { .. }` | One named step of a composition. |
-| `Passes` | `pub struct Passes<State>(pub Vec<Pass<State>>)` | An ordered composition. Its passes are public, so a library can build one from a list; `Passes::check` still finds two passes with one name among them. |
+| `Pass` | `pub struct Pass<S: State> { .. }` | One named step of a composition. |
+| `Passes` | `pub struct Passes<S: State>(pub Vec<Pass<S>>)` | An ordered composition. Its passes are public, so a library can build one from a list; `Passes::check` still finds two passes with one name among them. |
+| `Plain` | `pub struct Plain<T>(_)` | The family of a state that borrows nothing: `T` itself. |
+| `State` | `pub trait State` | The states a composition's passes run over: one type for each lifetime its state borrows for (`At<'c>`), so a pass written once runs over the state of any run. |
 
 ### `PROTOCOL_VERSION`
 
@@ -1598,6 +1628,19 @@ links, only the columns their tables have.
 |---|---|---|
 | `has_column` | `fn has_column(&self, name: &str) -> bool;` | Whether the table has a column named `name`. |
 | `id` | `fn id(&self) -> &str;` | The table's item ID. |
+
+### `passes::State`
+
+```rust
+pub trait State
+```
+
+The states a composition's passes run over: one type for each lifetime its state borrows for (`At<'c>`), so a
+pass written once runs over the state of any run.
+
+| Member | Signature | Description |
+|---|---|---|
+| `At` | `type At` | The state, borrowing for `'c`. |
 
 ## Types
 
@@ -1983,7 +2026,7 @@ Captured output of a completed tool process.
 ### `passes::Pass`
 
 ```rust
-pub struct Pass<State> { .. }
+pub struct Pass<S: State> { .. }
 ```
 
 One named step of a composition.
@@ -1991,13 +2034,13 @@ One named step of a composition.
 | Member | Signature | Description |
 |---|---|---|
 | `name` | `pub name: String` |  |
-| `new` | `pub fn new(name: &str, run: impl Fn(&mut State) -> Result<()> + 'static) -> Self` | A pass named `name` that runs `run`. |
-| `run` | `pub fn run(&self, state: &mut State) -> Result<()>` | Runs it over `state`. Its failure is the extraction's, as it is: an option that isn't valid says so. |
+| `new` | `pub fn new(name: &str, run: impl Fn(&mut <S as State>::At) -> Result<()> + 'static) -> Self` | A pass named `name` that runs `run`. Name it through the library's alias (`Pass::new`), which fixes the state, so a closure's parameter needs no type. |
+| `run` | `pub fn run(&self, state: &mut <S as State>::At) -> Result<()>` | Runs it over `state`. Its failure is the extraction's, as it is: an option that isn't valid says so. |
 
 ### `passes::Passes`
 
 ```rust
-pub struct Passes<State>(pub Vec<Pass<State>>)
+pub struct Passes<S: State>(pub Vec<Pass<S>>)
 ```
 
 An ordered composition. Its passes are public, so a library can build one from a list; `Passes::check` still
@@ -2005,14 +2048,22 @@ finds two passes with one name among them.
 
 | Member | Signature | Description |
 |---|---|---|
-| `0` | `0: Vec<Pass<State>>` |  |
-| `after` | `pub fn after(self, name: &str, add: impl IntoIterator<Item = Pass<State>>) -> Self` | These passes with `add` inserted after the one named `name`. Without one, the composition fails when it runs. |
-| `before` | `pub fn before(self, name: &str, add: impl IntoIterator<Item = Pass<State>>) -> Self` | These passes with `add` inserted before the one named `name`. Without one, the composition fails when it runs, naming the passes it has. |
+| `0` | `0: Vec<Pass<S>>` |  |
+| `after` | `pub fn after(self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self` | These passes with `add` inserted after the one named `name`. Without one, the composition fails when it runs. |
+| `before` | `pub fn before(self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self` | These passes with `add` inserted before the one named `name`. Without one, the composition fails when it runs, naming the passes it has. |
 | `check` | `pub fn check(&self) -> Result<()>` | Fails, saying what's wrong, when the composition names a pass it doesn't have or has two passes with one name: an extraction checks it before it reads anything, so no other failure comes first. |
 | `names` | `pub fn names(&self) -> Vec<&str>` | The passes' names, in the order they run. |
-| `replace` | `pub fn replace(self, name: &str, with: Pass<State>) -> Self` | These passes with the one named `name` replaced by `with`. Without one, the composition fails when it runs. |
-| `run` | `pub fn run(&self, state: &mut State) -> Result<()>` | Checks the composition (`Passes::check`), then runs each pass over `state`, in order. |
+| `replace` | `pub fn replace(self, name: &str, with: Pass<S>) -> Self` | These passes with the one named `name` replaced by `with`. Without one, the composition fails when it runs. |
+| `run` | `pub fn run(&self, state: &mut <S as State>::At) -> Result<()>` | Checks the composition (`Passes::check`), then runs each pass over `state`, in order. |
 | `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. |
+
+### `passes::Plain`
+
+```rust
+pub struct Plain<T>(_)
+```
+
+The family of a state that borrows nothing: `T` itself.
 
 ### `Program`
 

@@ -1030,7 +1030,10 @@ pub mod api
 
 | Member | Signature | Description |
 |---|---|---|
+| `Access` | `pub struct Access { .. }` | A property's accessors, each with who can use it; an accessor that is absent doesn't exist. |
 | `class` | `pub fn class(id: &str, label: &str, data: &ExportData) -> Entity` | A `class` entity, its `data` the record given. |
+| `Constituent` | `pub struct Constituent { .. }` | One member of a union type. |
+| `Contract` | `pub struct Contract { .. }` | The language-neutral facts compatibility rules read about one declaration. Booleans that are absent are false. Facts only one ecosystem's rules read are in `native`. |
 | `enum` | `pub fn enum(id: &str, label: &str, data: &ExportData) -> Entity` | A `enum` entity, its `data` the record given. |
 | `export` | `pub fn export(id: &str, label: &str, data: &ExportData) -> Entity` | A `export` entity, its `data` the record given. |
 | `ExportData` | `pub struct ExportData { .. }` | What an entity's `data` holds when its kind is `export`, `type`, `member`, `function`, `class`, `interface`, `method`, `property`, `enum`. |
@@ -1038,8 +1041,13 @@ pub mod api
 | `interface` | `pub fn interface(id: &str, label: &str, data: &ExportData) -> Entity` | A `interface` entity, its `data` the record given. |
 | `member` | `pub fn member(id: &str, label: &str, data: &ExportData) -> Entity` | A `member` entity, its `data` the record given. |
 | `method` | `pub fn method(id: &str, label: &str, data: &ExportData) -> Entity` | A `method` entity, its `data` the record given. |
+| `Parameter` | `pub struct Parameter { .. }` | A parameter, in position order. |
 | `property` | `pub fn property(id: &str, label: &str, data: &ExportData) -> Entity` | A `property` entity, its `data` the record given. |
+| `Signature` | `pub struct Signature { .. }` | One way to call or construct a declaration. |
+| `Supertype` | `pub struct Supertype { .. }` | A type a declaration derives from or implements. |
 | `type` | `pub fn type(id: &str, label: &str, data: &ExportData) -> Entity` | A `type` entity, its `data` the record given. |
+| `TypeParameter` | `pub struct TypeParameter { .. }` | A generic parameter. |
+| `TypeRef` | `pub struct TypeRef { .. }` | A type where values flow: its text as the language writes it, and, when the extractor resolves it, its union constituents. |
 
 ### `schema::database`
 
@@ -1507,6 +1515,67 @@ A program a built-in extractor runs, which Projections never installs: `projecti
 | `or` | `pub fn or(self, alternatives: &[&str]) -> Self` | This program, or when it isn't installed the first of `alternatives` that is. |
 | `program` | `pub program: String` | What the extractor runs: a name it finds on `PATH`, or a path from the project. |
 
+### `schema::api::Access`
+
+```rust
+pub struct Access { .. }
+```
+
+A property's accessors, each with who can use it; an accessor that is absent doesn't exist.
+
+| Member | Signature | Description |
+|---|---|---|
+| `init` | `pub init: Option<String>` | An accessor that sets it only while an instance is created: .NET `init`. |
+| `read` | `pub read: Option<String>` | The getter. |
+| `write` | `pub write: Option<String>` | The setter. |
+
+### `schema::api::Constituent`
+
+```rust
+pub struct Constituent { .. }
+```
+
+One member of a union type.
+
+| Member | Signature | Description |
+|---|---|---|
+| `primitive` | `pub primitive: Option<String>` | The primitive it is, or a literal of it widens to, such as `string` or `undefined`; absent for other types. |
+| `text` | `pub text: String` | The constituent as the language writes it, such as `"low"`. |
+
+### `schema::api::Contract`
+
+```rust
+pub struct Contract { .. }
+```
+
+The language-neutral facts compatibility rules read about one declaration. Booleans that are absent are false.
+Facts only one ecosystem's rules read are in `native`.
+
+| Member | Signature | Description |
+|---|---|---|
+| `abstract` | `pub abstract: Option<bool>` | It has no implementation: implementers or subclasses must provide it (.NET `abstract` members and interface members without a default body, TypeScript's `abstract`, Rust trait items without a default, Go interface methods); a class that is abstract can't be instantiated. |
+| `access` | `pub access: Option<Access>` | A property's accessors. |
+| `attributes` | `pub attributes: Option<Vec<String>>` | Its attributes or annotations, each as the language writes it, such as .NET `System.ObsoleteAttribute("Use Run")`. |
+| `constraints` | `pub constraints: Option<Vec<String>>` | What an associated type must satisfy, each as the language writes it. |
+| `declaration` | `pub declaration: String` | What kind of declaration it is. |
+| `hidden_members` | `pub hidden_members: Option<bool>` | It has fields or variants consumers can't see, so they can't construct it from its fields or destructure it exhaustively: Rust private fields and hidden variants. |
+| `native` | `pub native: Option<Map<String, Value>>` | Ecosystem-specific facts, read only by that ecosystem's compatibility rules. Each public API extractor documents its own. |
+| `non_exhaustive` | `pub non_exhaustive: Option<bool>` | It may gain members without a breaking change, so consumers may not match every variant or name every field in literals and patterns: Rust `#[non_exhaustive]`. |
+| `optional` | `pub optional: Option<bool>` | It may be absent: a TypeScript optional (`?`) member. |
+| `readonly` | `pub readonly: Option<bool>` | Consumers can read it but not assign it: .NET `readonly` fields, TypeScript `readonly` properties, Rust statics that aren't `mut`. |
+| `required` | `pub required: Option<bool>` | Code creating an instance must set it: .NET `required` members. |
+| `sealed` | `pub sealed: Option<bool>` | Consumers can't inherit or implement it: a .NET type that is sealed, static or has no accessible constructor; a Rust trait with a supertrait outside the public API; a Go interface with unexported methods. |
+| `signatures` | `pub signatures: Option<Vec<Signature>>` | How it is called or constructed: one signature, or each overload in order. An indexer has one, whose parameters are its keys. |
+| `source` | `pub source: Option<String>` | What a re-export re-exports, as a path. |
+| `static` | `pub static: Option<bool>` | It belongs to its type rather than to instances. |
+| `supertypes` | `pub supertypes: Option<Vec<Supertype>>` | What it derives from or implements, as its ecosystem lists them: .NET base types and every implemented interface, TypeScript heritage clauses, Rust supertraits and the trait an implementation implements, the Go interfaces of the package a type implements. |
+| `term` | `pub term: String` | The ecosystem's own word for the kind of declaration, such as Rust's `trait-method`, Go's `func` or .NET's `record class`; a change of `term` is a change of kind. |
+| `type` | `pub type: Option<TypeRef>` | Its type: a field's, property's, variable's, constant's or event's; the type an alias names; the type an implementation is for; a Go function's or method's type. |
+| `type_parameters` | `pub type_parameters: Option<Vec<TypeParameter>>` | Its generic parameters; a callable's are its signatures'. |
+| `underlying` | `pub underlying: Option<String>` | The type an enum or a defined type is represented by: a .NET enum's, a Go defined type's. |
+| `value` | `pub value: Option<String>` | A constant's or enum member's value, as the language writes it. |
+| `visibility` | `pub visibility: String` | Who can use it. |
+
 ### `schema::api::ExportData`
 
 ```rust
@@ -1518,8 +1587,84 @@ What an entity's `data` holds when its kind is `export`, `type`, `member`, `func
 
 | Member | Signature | Description |
 |---|---|---|
+| `contract` | `pub contract: Option<Contract>` | The facts compatibility rules read about the declaration, in terms every ecosystem shares. |
 | `signature` | `pub signature: String` | The declaration as source shows it, such as `(a: string) => void`. |
 | `unknown` | `pub unknown: Map<String, Value>` | Fields this release doesn't know, kept so that what is read is written back unchanged. |
+
+### `schema::api::Parameter`
+
+```rust
+pub struct Parameter { .. }
+```
+
+A parameter, in position order.
+
+| Member | Signature | Description |
+|---|---|---|
+| `attributes` | `pub attributes: Option<Vec<String>>` | The parameter's attributes, as the language writes them. |
+| `default` | `pub default: Option<String>` | The value an omitted argument takes, as the language writes it. |
+| `name` | `pub name: String` | The parameter's name. |
+| `optional` | `pub optional: bool` | Callers may omit it. |
+| `passing` | `pub passing: String` | How the argument is passed: by `value`, or by reference as .NET `ref`, `out`, `in` and `ref readonly`. |
+| `type` | `pub type: TypeRef` | The parameter's type. |
+| `variadic` | `pub variadic: bool` | It takes any number of arguments: a TypeScript rest parameter, a .NET `params` array. |
+
+### `schema::api::Signature`
+
+```rust
+pub struct Signature { .. }
+```
+
+One way to call or construct a declaration.
+
+| Member | Signature | Description |
+|---|---|---|
+| `parameters` | `pub parameters: Vec<Parameter>` | Its parameters, in order. |
+| `return_attributes` | `pub return_attributes: Option<Vec<String>>` | Attributes of what it returns, as the language writes them. |
+| `returns` | `pub returns: TypeRef` | What a call returns; a constructor its instance, or the language's void. |
+| `type_parameters` | `pub type_parameters: Option<Vec<TypeParameter>>` | Its generic parameters. |
+
+### `schema::api::Supertype`
+
+```rust
+pub struct Supertype { .. }
+```
+
+A type a declaration derives from or implements.
+
+| Member | Signature | Description |
+|---|---|---|
+| `relation` | `pub relation: String` | Whether it derives from the type (a base class, a supertrait, an interface an interface extends) or implements it. |
+| `type` | `pub type: String` | The type, as the language writes it. |
+
+### `schema::api::TypeParameter`
+
+```rust
+pub struct TypeParameter { .. }
+```
+
+A generic parameter.
+
+| Member | Signature | Description |
+|---|---|---|
+| `constraints` | `pub constraints: Vec<String>` | What an argument must satisfy, each as the language writes it: bounds, constraints or a single constraint type. |
+| `default` | `pub default: Option<String>` | The argument used when none is given. |
+| `name` | `pub name: String` | The parameter's name, such as `T` or Rust's lifetime `'a`. |
+| `type` | `pub type: Option<String>` | A value parameter's type, such as a Rust `const` generic's `usize`. |
+
+### `schema::api::TypeRef`
+
+```rust
+pub struct TypeRef { .. }
+```
+
+A type where values flow: its text as the language writes it, and, when the extractor resolves it, its union
+constituents.
+
+| Member | Signature | Description |
+|---|---|---|
+| `text` | `pub text: String` | The type as the language writes it, such as `System.Int32` or `number \| undefined`. |
+| `union` | `pub union: Option<Vec<Constituent>>` | Each constituent of the type, a single one when it is no union; absent when the extractor resolves no unions. |
 
 ### `schema::Capabilities`
 
@@ -1559,7 +1704,7 @@ What an entity's `data` holds when its kind is `column`.
 
 | Member | Signature | Description |
 |---|---|---|
-| `database_type` | `pub database_type: Option<String>` | The column's native database type with its arguments, such as `varchar(200)`; null or absent when unknown. |
+| `database_type` | `pub database_type: Option<Option<String>>` | The column's native database type with its arguments, such as `varchar(200)`; null or absent when unknown. |
 | `list` | `pub list: Option<bool>` | Whether the column holds a list of `type` values, such as Prisma's `String[]`. |
 | `nullable` | `pub nullable: Option<bool>` | Whether the column accepts null. |
 | `primary_key` | `pub primary_key: Option<bool>` | Whether the column is (part of) its table's primary key. |

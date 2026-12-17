@@ -21,14 +21,15 @@ function plain(type, prefix) {
       return 'float'
     case 'json':
       return 'Any'
+    // A JSON object as Mapping, which a TypedDict (a domain kind's data) is too.
     case 'opaque':
-      return 'dict[str, Any]'
+      return 'Mapping[str, Any]'
     case 'enum':
       return `Literal[${type.values.map(value => JSON.stringify(value)).join(', ')}]`
     case 'array':
       return `list[${pythonType(type.items, prefix)}]`
     case 'map':
-      return `dict[str, ${pythonType(type.values, prefix)}]`
+      return `Mapping[str, ${pythonType(type.values, prefix)}]`
     case 'named':
       return JSON.stringify(`${prefix}${type.name}`)
     default:
@@ -69,6 +70,7 @@ export function pythonTypes(protocol, domains) {
       "`Extraction`, `Entity`, ...), and each domain kind's `data` (`DatabaseColumnData`). The module reads and writes plain",
       'dicts, which these describe."""',
       '',
+      'from collections.abc import Mapping',
       'from typing import Any, Literal, Optional, TypedDict',
       '',
       ...declarations(protocol, ''),

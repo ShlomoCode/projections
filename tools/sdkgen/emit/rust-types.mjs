@@ -90,8 +90,20 @@ function rustType(type) {
   }
 }
 
-/** Whether a field may be absent, or null, which the struct reads as `None`. */
-const optional = field => !field.required || field.type.nullable
+/**
+ * A field's Rust type and serde attributes. One that may be absent is an `Option`, left out when `None`; one that may be
+ * null too is an `Option<Option<_>>`, so absent, null and a value stay three states and are written back as they were
+ * read; a required one that may be null is an `Option`, written as null when `None`.
+ */
+function spelled(field) {
+  const rust = rustType(field.type)
+  const attributes = [`rename = ${JSON.stringify(field.name)}`]
+  if (field.required) return {type: field.type.nullable ? `Option<${rust}>` : rust, attributes}
+  attributes.push('default', 'skip_serializing_if = "Option::is_none"')
+  if (!field.type.nullable) return {type: `Option<${rust}>`, attributes}
+  attributes.push('with = "crate::schema::nullable"')
+  return {type: `Option<Option<${rust}>>`, attributes}
+}
 
 /** A named enum: its variants, each renamed to its JSON value. */
 function enumeration(type, indent) {
@@ -104,19 +116,31 @@ function enumeration(type, indent) {
   ]
 }
 
+/** The widest a function-like attribute's arguments are on one line: rustfmt's `attr_fn_like_width` at our width. */
+const ATTRIBUTE_WIDTH = 98
+
+/** `#[serde(…)]` as rustfmt writes it: on one line, or an argument a line when they're too wide. */
+function serdeAttribute(attributes, indent) {
+  const joined = attributes.join(', ')
+  if (joined.length <= ATTRIBUTE_WIDTH) return [`${indent}#[serde(${joined})]`]
+  return [
+    `${indent}#[serde(`,
+    ...attributes.map((attribute, index) => `${indent}    ${attribute}${index < attributes.length - 1 ? ',' : ''}`),
+    `${indent})]`,
+  ]
+}
+
 /** A named record: a struct whose fields keep their JSON names, and whose unknown fields an open record keeps. */
 function record(type, indent) {
-  const defaulted = type.fields.every(optional)
+  const defaulted = type.fields.every(field => !field.required)
   const derives = ['Clone', 'Debug', ...(defaulted ? ['Default'] : []), 'PartialEq', 'Serialize', 'Deserialize']
   const lines = [...documented(type.description, indent), `${indent}#[derive(${derives.join(', ')})]`, `${indent}pub struct ${type.name} {`]
   for (const field of type.fields) {
-    const attributes = [`rename = ${JSON.stringify(field.name)}`]
-    if (optional(field)) attributes.push('default', 'skip_serializing_if = "Option::is_none"')
-    const spelled = rustType(field.type)
+    const {type: rust, attributes} = spelled(field)
     lines.push(
       ...documented(field.description, `${indent}    `),
-      `${indent}    #[serde(${attributes.join(', ')})]`,
-      `${indent}    pub ${identifier(field.name)}: ${optional(field) ? `Option<${spelled}>` : spelled},`,
+      ...serdeAttribute(attributes, `${indent}    `),
+      `${indent}    pub ${identifier(field.name)}: ${rust},`,
     )
   }
   if (type.open) {
@@ -176,6 +200,22 @@ export function rustTypes(protocol, domains) {
     ...(usesBTreeMap(protocol, domains) ? ['use std::collections::BTreeMap;'] : []),
     '',
     ...declarations(protocol, ''),
+    "/// A field that may be absent or null: `None` when absent, `Some(None)` when null, so it's written back as it was read.",
+    'pub(crate) mod nullable {',
+    '    use serde::{Deserialize, Deserializer, Serialize, Serializer};',
+    '',
+    "    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<T>>, D::Error> {",
+    '        Option::<T>::deserialize(deserializer).map(Some)',
+    '    }',
+    '',
+    '    pub fn serialize<T: Serialize, S: Serializer>(value: &Option<Option<T>>, serializer: S) -> Result<S::Ok, S::Error> {',
+    '        match value {',
+    '            Some(inner) => inner.serialize(serializer),',
+    '            None => serializer.serialize_none(),',
+    '        }',
+    '    }',
+    '}',
+    '',
   ]
   for (const {document, model, kinds} of domains) {
     const module = identifier(document.replace(/\/v0\.json$/u, ''))

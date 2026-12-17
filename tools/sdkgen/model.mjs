@@ -96,6 +96,18 @@ function constrainsOnly(node, location) {
   }
 }
 
+/** A record a schema defines once and refers to (`api/v0`'s `$defs/typeRef`): its name, after its definition. */
+function definedRecord(target, node) {
+  const definition = /#\/\$defs\/([^/]+)$/u.exec(target)?.[1]
+  return definition && node.type === 'object' && node.properties ? pascalWords(definition) : undefined
+}
+
+/** `type`, a record, with the fields of `more`, which the schema at `location` adds to it, that it doesn't have. */
+function merged(type, more, location) {
+  if (type.kind !== 'record' || more.kind !== 'record') throw new Error(`${location} adds to a record, but isn't one`)
+  type.fields.push(...more.fields.filter(field => !type.fields.some(known => known.name === field.name)))
+}
+
 /** The JSON value union (`extraction/v0#/$defs/json`): null, a boolean, a string, a number, an array or an object. */
 const jsonTypes = ['null', 'boolean', 'string', 'number', 'array', 'object']
 
@@ -120,6 +132,8 @@ export class Model {
   constructor(schemas, {named = [], opaque = []} = {}) {
     this.schemas = schemas
     this.names = new Map(named.map(({name, at}) => [absolute(at), name]))
+    /** Locations whose records a named record also holds: a domain's refinement that applies to every kind. */
+    this.also = new Map(named.map(({at, also = []}) => [absolute(at), also.map(absolute)]))
     this.opaque = new Set(opaque.map(at => absolute(at)))
     /** Each named type, by name, in the order it was first reached. */
     this.types = new Map()
@@ -144,7 +158,9 @@ export class Model {
     const name = this.names.get(location)
     if (!this.types.has(name)) {
       this.types.set(name, undefined)
-      this.types.set(name, {name, ...this.#definition(this.node(location), location, name)})
+      const type = this.#definition(this.node(location), location, name)
+      for (const extra of this.also.get(location) ?? []) merged(type, this.#type(this.node(extra), extra, name), extra)
+      this.types.set(name, {name, ...type})
     }
     return {kind: 'named', name}
   }
@@ -195,7 +211,14 @@ export class Model {
     const target = resolve(node.$ref, location)
     if (this.opaque.has(target)) return {kind: 'opaque', description}
     if (this.names.has(target)) return {...this.#named(target), description}
-    const resolved = this.#type(this.node(target), target, undefined)
+    const defined = this.node(target)
+    const derived = definedRecord(target, defined)
+    if (derived) {
+      if ([...this.names.values()].includes(derived)) throw new Error(`${target}: two records would be named ${derived}`)
+      this.names.set(target, derived)
+      return {...this.#named(target), description}
+    }
+    const resolved = this.#type(defined, target, undefined)
     return {...resolved, description: description ?? resolved.description}
   }
 

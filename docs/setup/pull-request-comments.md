@@ -61,9 +61,10 @@ only the permissions it needs:
    the `snapshots-branch` input's dedicated branch (by default
    `projections-snapshots`; empty skips it, and the comment links the comparison
    artifact instead).
-3. **comment** (`pull-requests: write`, and `actions: read` to read the compared
-   run) creates or updates the one sticky comment, or deletes it when the pull
-   request changes no projection.
+3. **comment** (`pull-requests: write`, `actions: read` to read the compared
+   run, and `contents: read` to load the workflow's own actions) creates or
+   updates the one sticky comment, or deletes it when the pull request changes
+   no projection.
 
 So the workflow that runs the Action must run on `push` to the base branch as
 well as on `pull_request`, as [the step](ci.md#the-step) does. When the base
@@ -126,6 +127,12 @@ commits of one image, or past the 100 MB it commits at once, stays in the
 artifact, and the comment shows that projection still, saying why. It needs
 Projections 0.7.0 or later: with an older CLI, the comment notes it wasn't
 animated.
+
+**In the Artifacts tab.** With `pr-artifacts: true`, the workflow also publishes
+each projection the pull request changes as a
+[pull request artifact](pull-request-artifacts.md), an interactive viewer in the
+pull request's **Artifacts** tab, and the comment links each one. The comment
+and its images stay as they are.
 
 **Image width.** Each image hugs what it draws, up to the CLI's limit of 4000
 CSS pixels. `max-width` (an input of the workflow and of the compare command)

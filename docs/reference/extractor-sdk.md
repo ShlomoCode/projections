@@ -467,6 +467,16 @@ order mark as Node, npm and .NET do.
 pub fn read_source(root: &Path, relative: &str) -> Result<String>
 ```
 
+### `redaction::without_credentials`
+
+```rust
+pub fn without_credentials(text: &str) -> Cow<'_, str>
+```
+
+`text` with the credentials of every URL in it removed: a password (`https://user:password@host`) always, and a
+user alone over HTTP(S), where a token often stands in for one (`https://ghp_…@github.com`). A user alone over
+another scheme only names an account (`ssh://git@github.com`) and stays. Text without either is borrowed.
+
 ### `relationship`
 
 ```rust
@@ -824,6 +834,18 @@ pub use projections_tokens::latest;
 Token estimates, from the reference estimator: `estimate_tokens(text, version, family)`, the versions it ships and
 the newest of them. `Context::estimate_tokens` takes the version from the definition's `tokens`.
 
+### `redaction`
+
+```rust
+pub mod redaction
+```
+
+Keeping credentials out of what an extractor writes.
+
+| Member | Signature | Description |
+|---|---|---|
+| `without_credentials` | `pub fn without_credentials(text: &str) -> Cow<'_, str>` | `text` with the credentials of every URL in it removed: a password (`https://user:password@host`) always, and a user alone over HTTP(S), where a token often stands in for one (`https://ghp_…@github.com`). A user alone over another scheme only names an account (`ssh://git@github.com`) and stays. Text without either is borrowed. |
+
 ### `relevance`
 
 ```rust
@@ -1179,9 +1201,11 @@ it knows where. Return it with `fail`; `crate::serve` writes it as the failure r
 
 | Member | Signature | Description |
 |---|---|---|
+| `envelope` | `pub fn envelope(&self) -> String` | What the failure says where others read it (a CI artifact, a pull request comment, a job summary): its summary, and its first error's location and code, never that error's message, which is a tool's own text and stays in the run's log: `The build of App.csproj failed with 2 errors. First: src/App.cs:12 CS0103`. |
 | `first` | `pub first: Option<Diagnostic>` |  |
 | `from_json` | `pub fn from_json(value: &Value) -> Option<Self>` | One read from a failure report's `failure`: `None` unless it has a nonempty `summary`. |
 | `json` | `pub fn json(&self) -> Value` | Its JSON, the failure report's `failure`. |
+| `of` | `pub fn of(error: &Error) -> Self` | The failure `error` reports: the `Failed` in its chain, else one whose summary is the chain's own messages, where a tool that failed (`crate::Failure`) says only that it failed, not what it wrote, which stays on stderr. |
 | `summary` | `pub summary: String` |  |
 
 ### `Failure`

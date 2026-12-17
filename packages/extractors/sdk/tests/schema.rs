@@ -11,11 +11,12 @@ const HELPER_CASES: &str = "../../schemas/fixtures/sdk/protocol.json";
 fn every_request_the_shared_cases_send_reads_and_writes_back_unchanged() {
     let cases: Value = serde_json::from_str(&fs::read_to_string(HELPER_CASES).unwrap()).unwrap();
     let mut read = 0;
-    for case in cases["cases"].as_array().unwrap() {
-        // The cases also send requests no runner sends (no protocolVersion, a string for one) to test the messages.
-        let Ok(request) = serde_json::from_value::<Request>(case["stdin"].clone()) else {
-            continue;
-        };
+    // The cases also send requests no runner sends (text, no protocolVersion, a string for one) to test the messages:
+    // every other request must read.
+    let sent = |stdin: &Value| stdin.is_object() && stdin["protocolVersion"] == json!(0);
+    for case in cases["cases"].as_array().unwrap().iter().filter(|case| sent(&case["stdin"])) {
+        let request = serde_json::from_value::<Request>(case["stdin"].clone())
+            .unwrap_or_else(|error| panic!("{}: the request doesn't read: {error}", case["id"]));
         assert_eq!(serde_json::to_value(&request).unwrap(), case["stdin"], "{}", case["id"]);
         read += 1;
     }

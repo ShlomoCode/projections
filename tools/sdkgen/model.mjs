@@ -206,6 +206,9 @@ export class Model {
       return {kind: 'map', values: this.#type(additional, `${location}/additionalProperties`, name && `${name}Value`), description}
     }
     if (!name) throw new Error(`${location} is a record nothing names: name it in tools/sdkgen/selection.mjs`)
+    if (additional !== undefined && typeof additional !== 'boolean') {
+      throw new Error(`${location} types its additional properties beside its own, which sdkgen doesn't map`)
+    }
     constrainsOnly(node, location)
     const required = new Set(node.required ?? [])
     const fields = Object.entries(node.properties).map(([field, schema]) => {
@@ -221,7 +224,9 @@ export class Model {
     const type = this.#type(schema, location, name)
     if (type.kind !== 'record') return type
     if (this.types.has(name)) throw new Error(`${location}: two records would be named ${name}`)
-    this.types.set(name, {name, ...type})
-    return {kind: 'named', name, description: type.description}
+    const {nullable, ...record} = type
+    this.types.set(name, {name, ...record})
+    // A record or null: the reference is nullable, the record itself isn't.
+    return {kind: 'named', name, description: type.description, ...(nullable ? {nullable} : {})}
   }
 }

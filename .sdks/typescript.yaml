@@ -3,7 +3,8 @@
 language: typescript
 title: TypeScript
 root: packages/sdk
-packages: [packages/sdk/src/extractor.ts, packages/sdk/src/extractor, packages/sdk/src/decomposition.ts, packages/sdk/src/decomposition-testing.ts]
+packages:
+  [packages/sdk/src/extractor.ts, packages/sdk/src/extractor, packages/sdk/src/decomposition.ts, packages/sdk/src/decomposition-testing.ts]
 published: '@githubnext/projections-sdk'
 manifest: packages/sdk/package.json
 driver:

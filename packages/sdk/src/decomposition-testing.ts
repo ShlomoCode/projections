@@ -2,7 +2,6 @@ import {ExtractionSchema, JsonValue, SafeNumber} from '@githubnext/projections-s
 import type {Entity, Extraction, Relationship} from '@githubnext/projections-schemas'
 import {Value} from 'typebox/value'
 import {canonicalJson} from './decomposition.ts'
-import {DEFAULT_SCHEMA} from './extractor/constants/contract.generated.ts'
 import {say} from './extractor/messages.ts'
 import {MAX_EXTRACTION_DEPTH} from './decomposition/constants.ts'
 import {sortedItems} from './extractor/result.ts'
@@ -69,7 +68,7 @@ function normalize(document: Extraction): Extraction {
 export async function compose(options: ComposeOptions): Promise<Composition> {
   const drawn = await withFreshSubject(options.builtIn)
   const drawnByExtension = await withFreshSubject(options.extend)
-  if ((drawn.schema ?? DEFAULT_SCHEMA) !== (drawnByExtension.schema ?? DEFAULT_SCHEMA)) throw new Error(say('extensionChangedSchema'))
+  if (drawn.schema !== drawnByExtension.schema) throw new Error(say('extensionChangedSchema'))
   const builtIn = normalize(drawn)
   const extended = normalize(drawnByExtension)
   const repeated = normalize(await withFreshSubject(options.extend))

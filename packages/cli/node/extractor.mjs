@@ -318,6 +318,18 @@ let extracted = false
 function wroteExtraction() {
   extracted = true
 }
+/** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
+function messageOf(thrown) {
+  if (thrown instanceof Error) return thrown.message
+  if (typeof thrown === 'string') return thrown
+  if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
+  if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
+  try {
+    return JSON.stringify(thrown) ?? ''
+  } catch {
+    return ''
+  }
+}
 /**
  * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
  * as the Rust SDK joins an error's chain; the shared words when they say nothing.
@@ -326,13 +338,15 @@ function failureSummary(error) {
   const parts = []
   let at = error
   for (let depth = 0; at !== void 0 && at !== null && depth < 16; depth++) {
-    const message = (at instanceof Error ? at.message : String(at)).trim()
+    const message = messageOf(at).trim()
     if (message && !parts.includes(message)) parts.push(message)
     at = at instanceof Error ? at.cause : void 0
   }
   return parts.length ? parts.join(': ') : say('extractorFailed')
 }
 let reporting = false
+/** Whether an uncaught error is ending the run: the first one's report stands. */
+let ending = false
 /**
  * Makes every error the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the error's
  * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error and its stack on stderr, the
@@ -343,6 +357,8 @@ function reportFailures() {
   if (reporting) return
   reporting = true
   const end = error => {
+    if (ending) return
+    ending = true
     const summary = failureSummary(error)
     if (!extracted) {
       const report = {
@@ -354,7 +370,8 @@ function reportFailures() {
     }
     const stack = error instanceof Error && error.stack ? `${error.stack}\n` : ''
     writeSync(2, `error: ${summary}\n${stack}`)
-    process.exit(1)
+    process.exitCode = 1
+    process.stdout.write('', () => process.exit(1))
   }
   process.on('uncaughtException', end)
   process.on('unhandledRejection', end)

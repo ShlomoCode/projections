@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
 import {basis, basisDigest, canonicalJson, extraction, generations} from '../src/extractor.ts'
+import {failureSummary} from '../src/extractor/report.ts'
 
 // The same digests the Rust SDK's tests expect (packages/extractors/sdk/tests/generation.rs).
 const cart = basis({input: 'class Cart {}', prompt: 'Summarize.', model: 'fake-summarizer@1'})
@@ -149,4 +150,32 @@ test('result names the item whose value JSON cannot hold', () => {
         error.stderr.includes(`The item "b" holds a value JSON can't represent`) && error.stdout === '',
     )
   }
+})
+
+test('a thrown value JSON has no text for has the shared summary', () => {
+  assert.equal(failureSummary({toJSON: () => undefined}), 'The extractor failed')
+  assert.equal(failureSummary(Object.assign(Object.create(null), {reason: 'gone'})), '{"reason":"gone"}')
+})
+
+test('an uncaught error after result leaves the whole extraction on stdout', () => {
+  const report = new URL('../src/extractor/report.ts', import.meta.url).href
+  const script = [
+    `import {reportFailures} from ${JSON.stringify(report)}`,
+    `reportFailures()`,
+    `result({entities: Array.from({length: 20000}, (_, i) => ({id: \`e\${i}\`, kind: 'k', label: 'x'.repeat(100)}))})`,
+    `setTimeout(() => { throw new Error('after the extraction') })`,
+  ].join('\n')
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, ['--input-type=module', '-e', `import {result} from ${JSON.stringify(sdk)}\n${script}`], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: 64 * 1024 * 1024,
+      }),
+    (error: {status: number; stdout: string; stderr: string}) => {
+      const written: unknown = JSON.parse(error.stdout)
+      const entities = typeof written === 'object' && written !== null && 'entities' in written ? written.entities : undefined
+      return error.status === 1 && Array.isArray(entities) && entities.length === 20000 && error.stderr.includes('after the extraction')
+    },
+  )
 })

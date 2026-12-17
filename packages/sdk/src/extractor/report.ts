@@ -121,7 +121,9 @@ function messageOf(thrown: unknown): string {
   if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
   if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
   try {
-    return JSON.stringify(thrown)
+    // Undefined for a value JSON has no text for, such as an object whose `toJSON()` returns nothing.
+    const text = JSON.stringify(thrown) as string | undefined
+    return text ?? ''
   } catch {
     // A cyclic object has no JSON text: the summary then says the extractor failed.
     return ''
@@ -145,6 +147,9 @@ export function failureSummary(error: unknown): string {
 
 let reporting = false
 
+/** Whether an uncaught error is ending the run: the first one's report stands. */
+let ending = false
+
 /**
  * Makes every error the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the error's
  * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error and its stack on stderr, the
@@ -155,6 +160,8 @@ export function reportFailures(): void {
   if (reporting) return
   reporting = true
   const end = (error: unknown): void => {
+    if (ending) return
+    ending = true
     const summary = failureSummary(error)
     if (!extracted) {
       const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
@@ -162,7 +169,9 @@ export function reportFailures(): void {
     }
     const stack = error instanceof Error && error.stack ? `${error.stack}\n` : ''
     writeSync(2, `error: ${summary}\n${stack}`)
-    process.exit(1)
+    // An extraction `result()` wrote may still be on its way through a pipe: exit once stdout has written it.
+    process.exitCode = 1
+    process.stdout.write('', () => process.exit(1))
   }
   process.on('uncaughtException', end)
   process.on('unhandledRejection', end)

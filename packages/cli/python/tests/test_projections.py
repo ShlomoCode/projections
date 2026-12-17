@@ -160,5 +160,16 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(len(shown), 1, "Python's own hook still shows it")
 
 
+    def test_reading_stdin_by_name_installs_the_failure_report(self):
+        saved_hook, saved_stdin = sys.excepthook, sys.stdin
+        sys.excepthook, sys.stdin = lambda *uncaught: None, io.StringIO(json.dumps(REQUEST))
+        try:
+            read_request(sys.stdin)
+            installed = getattr(sys.excepthook, "_projections", False)
+        finally:
+            sys.excepthook, sys.stdin = saved_hook, saved_stdin
+        self.assertTrue(installed)
+
+
 if __name__ == "__main__":
     unittest.main()

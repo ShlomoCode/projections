@@ -197,9 +197,10 @@ def _within(directory, project):
 def read_request(stream=None):
     """Reads the extractor request from `stream` (default: stdin) and returns it as a `Request`."""
     if stream is None:
+        stream = sys.stdin
+    if stream is sys.stdin:
         # An extractor reads its request from stdin; from there on, an exception it doesn't catch is its failure report.
         _report_failures()
-        stream = sys.stdin
     if stream.isatty():
         raise RuntimeError(_say("no_request"))
     data = stream.buffer.read() if hasattr(stream, "buffer") else stream.read()

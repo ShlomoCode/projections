@@ -41,8 +41,10 @@ def _number(value):
 
 
 def _string(value):
-    """A string as JSON.stringify writes it: only quotes, backslashes, control characters and lone surrogates escaped."""
-    written = json.dumps(value, ensure_ascii=False)
+    """A string as JSON.stringify writes it: only quotes, backslashes, control characters and lone surrogates escaped.
+    A surrogate pair Python holds as two code points is the one character it encodes, as JavaScript reads it."""
+    paired = value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+    written = json.dumps(paired, ensure_ascii=False)
     return _SURROGATE.sub(lambda match: f"\\u{ord(match[0]):04x}", written)
 
 

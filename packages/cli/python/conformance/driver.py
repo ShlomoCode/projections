@@ -45,7 +45,8 @@ def _protocol(case):
         check=False,
     )
     stdout = run.stdout.decode("utf-8")
-    stderr = run.stderr.decode("utf-8")
+    # Python writes stderr in text mode, which ends each line with \r\n on Windows.
+    stderr = run.stderr.decode("utf-8").replace("\r\n", "\n")
     # fail() writes its report on stdout and exits with status 1; anything else that writes exits with 0.
     expected = 1 if "fail" in case else 0
     if run.returncode == expected and stdout:

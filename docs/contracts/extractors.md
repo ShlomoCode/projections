@@ -288,12 +288,15 @@ never `first.message` or a line of stderr. A tool's message can quote whatever
 the tool read, a credential in a connection string or a value a running
 application took from its configuration, so it stays in the run's log: the
 terminal, or the CI job's log, where a batch writes each failure in full, URL
-credentials removed. So write `summary` yourself, from your own vocabulary, and
-never put a tool's or an application's text in it; that text belongs in
-`first.message` or on stderr. Both forms add what only the runner knows: what
-the run borrowed, such as the working tree's installed packages for a commit
-whose lockfiles differ, and, where it applies, every workspace strategy that can
-hold the commit.
+credentials removed: its reason, then what its process wrote to stderr (its
+start and end when it is long), so a diagnosis an extractor only printed is
+there too. In a GitHub Actions job, workflow commands are stopped around it, so
+no line of it becomes an annotation. So write `summary` yourself, from your own
+vocabulary, and never put a tool's or an application's text in it; that text
+belongs in `first.message` or on stderr. Both forms add what only the runner
+knows: what the run borrowed, such as the working tree's installed packages for
+a commit whose lockfiles differ, and, where it applies, every workspace strategy
+that can hold the commit.
 
 An extractor that doesn't report one is said, where others read it, by how it
 exited (`python3 exited with exit status: 1`), with a note that its stderr is in

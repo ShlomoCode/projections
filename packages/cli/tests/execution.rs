@@ -2854,6 +2854,7 @@ fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log(
     // The scripts assemble the marker as they run, so only what they write holds it, not their definitions.
     let assemble = "m=pj-canary-; m=\"${m}batch-7d2a\"";
     let reported = r#"{"protocolVersion":0,"failure":{"summary":"The build of app.csproj failed with 1 error","first":{"message":"%s","path":"src/App.cs","line":12,"code":"CS0103"}}}"#;
+    let summarized = r#"{"protocolVersion":0,"failure":{"summary":"The import failed"}}"#;
     let scripts = [
         (
             "reported",
@@ -2862,6 +2863,13 @@ fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log(
         (
             "unreported",
             format!("{assemble}; echo \"ValueError: https://user:$m@db.example.test/x\" >&2; exit 1"),
+        ),
+        // One reports only a summary, its diagnosis on stderr alone, with a line that would be a workflow command.
+        (
+            "summarized",
+            format!(
+                "{assemble}; printf '{summarized}'; echo \"OrdersImport: no column $m\" >&2; f=for; echo \"::error::${{f}}ged\" >&2; exit 1"
+            ),
         ),
     ];
     for (id, script) in &scripts {
@@ -2872,12 +2880,16 @@ fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log(
         .unwrap();
     }
     commit(root.path());
-    let output = run_cli(
-        root.path(),
-        &["show", "--all", "HEAD", "--json", "--output", "batch.json", "--trust", "--in-place"],
-    );
+    // As a GitHub Actions job runs it.
+    let output = Command::new(env!("CARGO_BIN_EXE_projections"))
+        .args(["show", "--all", "HEAD", "--json", "--output", "batch.json", "--trust", "--in-place"])
+        .current_dir(root.path())
+        .env("PROJECTIONS_CACHE_DIR", root.path().join(".git/test-cache"))
+        .env("GITHUB_ACTIONS", "true")
+        .output()
+        .unwrap();
     let batch = fs::read_to_string(root.path().join("batch.json")).unwrap();
-    assert!(!batch.contains(marker), "{batch}");
+    assert!(!batch.contains(marker) && !batch.contains("forged"), "{batch}");
     let batch: Value = serde_json::from_str(&batch).unwrap();
     let message = |id: &str| {
         let result = batch["results"]
@@ -2904,6 +2916,19 @@ fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log(
     );
     assert!(
         stderr.contains("ValueError: https://db.example.test/x") && !stderr.contains(&format!("user:{marker}")),
+        "{stderr}"
+    );
+    assert!(
+        message("summarized").starts_with("The import failed. What the tool said is in the run's log"),
+        "{batch}"
+    );
+    // A diagnosis only on stderr is in the log, and no line a tool wrote is read as a workflow command.
+    assert!(stderr.contains(&format!("\n  OrdersImport: no column {marker}\n")), "{stderr}");
+    let forged = stderr.find("::error::forged").unwrap();
+    let stop = stderr[..forged].rfind("::stop-commands::").unwrap();
+    let token = stderr[stop + "::stop-commands::".len()..].lines().next().unwrap();
+    assert!(
+        !token.is_empty() && stderr[forged..].contains(&format!("\n::{token}::\n")),
         "{stderr}"
     );
 }

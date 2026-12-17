@@ -99,6 +99,43 @@ pub fn detail(error: &anyhow::Error) -> String {
     projections_extractor_sdk::redaction::without_credentials(&message).into_owned()
 }
 
+/// A failure as the run's log records it, which a shared diagnostic points to: [`detail`], then, for a process that
+/// failed, what it wrote to stderr (its start and end when it is long), indented, with URL credentials removed. A
+/// diagnosis a tool wrote only to stderr, under a failure the extractor reported with a summary alone, is there.
+pub fn logged(error: &anyhow::Error) -> String {
+    let mut text = detail(error);
+    let stderr = error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<super::ProcessFailure>())
+        .find(|failure| !failure.is_git())
+        .map(|failure| failure.stderr_without_credentials(super::constants::LOGGED_STDERR_BYTES))
+        .unwrap_or_default();
+    for line in stderr.trim_end().lines().skip_while(|line| line.trim().is_empty()) {
+        text.push_str("\n  ");
+        text.push_str(line);
+    }
+    text
+}
+
+/// Writes `text`, which quotes what a process wrote, to stderr, the run's log, ending its line. In a GitHub Actions
+/// job, workflow commands are stopped around it ([`untrusted`]), so none of its lines is read as one: a line of it
+/// that is `::error::…` is not an annotation.
+pub fn write_untrusted(text: &str) {
+    let actions = std::env::var(super::constants::GITHUB_ACTIONS).is_ok_and(|value| value == "true");
+    let token = actions.then(|| uuid::Uuid::new_v4().simple().to_string());
+    eprint!("{}", untrusted(text, token.as_deref()));
+}
+
+/// `text` as its own lines, between `::stop-commands::{token}` and `::{token}::` when there is a `token`: the runner
+/// reads no workflow command in between, and the token, made after `text` was, can't be in it to end that early.
+fn untrusted(text: &str, token: Option<&str>) -> String {
+    let text = text.trim_end();
+    match token {
+        Some(token) => format!("::stop-commands::{token}\n{text}\n::{token}::\n"),
+        None => format!("{text}\n"),
+    }
+}
+
 /// What a failure says, once: for a process that failed, why (by `reason`) rather than the process's own path and its
 /// whole stderr, which the raw output keeps; then what the runner knows about the run that the extractor doesn't
 /// ([`super::reasons::Circumstance`]).
@@ -114,7 +151,10 @@ fn diagnostic_message(error: &anyhow::Error, reason: fn(&super::ProcessFailure) 
         if let Some(failure) = cause.downcast_ref::<super::ProcessFailure>()
             && !failure.is_git()
         {
-            parts.push(reason(failure).chars().take(1000).collect());
+            // Credentials are removed from the whole reason before it is cut, which could keep a URL's password
+            // without the `@host` that marks it as one.
+            let reason = projections_extractor_sdk::redaction::without_credentials(&reason(failure)).into_owned();
+            parts.push(reason.chars().take(super::constants::MAX_REASON_CHARS).collect());
             return with_circumstances(error, parts.join(": "));
         }
         parts.push(cause.to_string());
@@ -255,5 +295,57 @@ mod tests {
         assert_eq!(message, "`git config --get-regexp x` timed out after 30000 ms");
         let message = runner.git_timeout(&super::super::partial::SHALLOW_PROBE, 30_000);
         assert_eq!(message, "`git rev-parse --is-shallow-repository` timed out after 30000 ms");
+    }
+
+    #[test]
+    fn the_run_s_log_has_a_diagnosis_written_only_to_stderr_without_credentials_or_workflow_commands() {
+        let marker = "pj-canary-log-5e0b";
+        // The extractor reported only a summary; its tool's diagnosis is on stderr alone.
+        let failure = super::super::ProcessFailure {
+            stdout: br#"{"protocolVersion":0,"failure":{"summary":"The import failed"}}"#.to_vec(),
+            ..super::super::ProcessFailure::exited(
+                "projections",
+                "projections exited with 1",
+                &format!(
+                    "\nOrdersImport: table orders has no column {marker}\nfrom https://user:secret-{marker}@db.example.test/x\n::error::forged\n"
+                ),
+                false,
+            )
+        };
+        let error = anyhow::Error::from(failure);
+        let shared = super::diagnostic(&error)["message"].as_str().unwrap().to_owned();
+        assert!(
+            shared.starts_with("The import failed. What the tool said is in the run's log") && !shared.contains(marker),
+            "{shared}"
+        );
+        assert_eq!(
+            super::logged(&error),
+            format!(
+                "The import failed\n  OrdersImport: table orders has no column {marker}\n  from https://db.example.test/x\n  ::error::forged"
+            )
+        );
+        // In a GitHub Actions job, no line of it is a workflow command.
+        assert_eq!(
+            super::untrusted("a\n::error::forged\n", Some("token")),
+            "::stop-commands::token\na\n::error::forged\n::token::\n"
+        );
+        assert_eq!(super::untrusted("a\n::error::forged\n", None), "a\n::error::forged\n");
+    }
+
+    #[test]
+    fn a_reason_s_credentials_are_removed_before_it_is_cut() {
+        // Cut first, the reason would keep the start of the password and lose the `@host` that marks it as one.
+        let stderr = format!(
+            "ValueError: {} https://user:pj-canary-password@db.example.test/x\n",
+            "x".repeat(964)
+        );
+        let error = anyhow::Error::from(super::super::ProcessFailure::exited(
+            "python3",
+            "python3 exited with 1",
+            &stderr,
+            false,
+        ));
+        let detail = super::detail(&error);
+        assert!(!detail.contains("pj-canary") && !detail.contains("user:"), "{detail}");
     }
 }

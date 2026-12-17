@@ -130,6 +130,7 @@ export const generators: Generator[] = [
       'packages/cli/python/projections/schema.py',
       'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Contract/Contract.cs',
       'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Contract/Messages.cs',
+      'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Contract/TokenWeights.cs',
       'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Schema/Protocol.cs',
       'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Schema/Domains/Api.cs',
       'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Schema/Domains/Database.cs',

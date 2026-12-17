@@ -44,11 +44,11 @@ public sealed class FactKinds
 
     /// <summary>
     /// <paramref name="raw"/> as its kind's class, or an <see cref="UnknownFact"/> for a kind these don't name; a
-    /// fact a known kind's schema rejects is an error naming it.
+    /// fact a known kind's schema rejects is an error naming it, as is one that isn't an object with a kind.
     /// </summary>
-    internal Fact Read(JsonObject raw, int index)
+    internal Fact Read(JsonObject? raw, int index)
     {
-        if (raw["kind"] is not JsonValue kindValue || !kindValue.TryGetValue<string>(out var kind) || kind.Length == 0)
+        if (raw?["kind"] is not JsonValue kindValue || !kindValue.TryGetValue<string>(out var kind) || kind.Length == 0)
         {
             throw new FormatException($"Fact {index} has no kind");
         }
@@ -64,6 +64,15 @@ public sealed class FactKinds
             fact = (Fact)raw.Deserialize(known.Type)!;
         }
         catch (JsonException error)
+        {
+            throw new FormatException($"Fact {index}, a {kind}, isn't one: {error.Message}", error);
+        }
+
+        try
+        {
+            fact.Check();
+        }
+        catch (ArgumentException error)
         {
             throw new FormatException($"Fact {index}, a {kind}, isn't one: {error.Message}", error);
         }

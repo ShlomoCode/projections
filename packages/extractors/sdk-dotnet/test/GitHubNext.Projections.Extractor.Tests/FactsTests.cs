@@ -56,6 +56,10 @@ public class FactsTests
     [InlineData("""{"kind": "a.b", "id": "x"}, {"kind": "c.d", "id": "x"}""", "Two facts have the id x: a a.b and a c.d")]
     [InlineData("""{"id": "x"}""", "Fact 0 has no kind")]
     [InlineData("""{"kind": "source.location", "of": "x"}""", "Fact 0, a source.location, isn't one: ")]
+    [InlineData("null", "Fact 0 has no kind")]
+    [InlineData("""{"kind": "source.location", "of": "x", "path": "a.cs", "line": 0}""", "Fact 0, a source.location, isn't one: its line must be at least 1, not 0")]
+    [InlineData("""{"kind": "source.location", "of": "", "path": "a.cs"}""", "Fact 0, a source.location, isn't one: its of must have at least 1 characters, not 0")]
+    [InlineData("""{"kind": "source.location", "id": "", "of": "x", "path": "a.cs"}""", "Fact 0, a source.location, isn't one: its id must have at least 1 characters, not 0")]
     public void ABrokenDocumentIsAnError(string facts, string message)
     {
         var error = Assert.Throws<FormatException>(() => Extractor.Facts.Read(Facts(facts), SharedFacts.Kinds));

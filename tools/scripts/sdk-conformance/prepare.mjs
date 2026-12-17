@@ -120,13 +120,13 @@ function preparedPaths(testCase) {
   return {testCase: {...testCase, root: directory}, cleanup}
 }
 
-/** A processes case's text: a string, `{repeat, times}`, `{hex}` (raw bytes, here as Latin-1) or an array, joined. */
-function text(given) {
-  if (given === undefined) return ''
-  if (typeof given === 'string') return given
-  if (Array.isArray(given)) return given.map(text).join('')
-  if (given.hex !== undefined) return Buffer.from(given.hex, 'hex').toString('latin1')
-  return given.repeat.repeat(given.times)
+/** A processes case's text, as bytes: a string or `{repeat, times}` in UTF-8, `{hex}` raw, or an array of them joined. */
+function bytes(given) {
+  if (given === undefined) return Buffer.alloc(0)
+  if (typeof given === 'string') return Buffer.from(given, 'utf8')
+  if (Array.isArray(given)) return Buffer.concat(given.map(bytes))
+  if (given.hex !== undefined) return Buffer.from(given.hex, 'hex')
+  return Buffer.from(given.repeat.repeat(given.times), 'utf8')
 }
 
 /**
@@ -135,13 +135,13 @@ function text(given) {
  */
 function tool(given, directory) {
   if (given === 'missing') return [join(directory, 'missing-tool')]
-  const writes = {stdout: text(given.stdout), stderr: text(given.stderr), exit: given.exit ?? 0}
+  const writes = {stdout: bytes(given.stdout).toString('base64'), stderr: bytes(given.stderr).toString('base64'), exit: given.exit ?? 0}
   const script = join(directory, 'tool.cjs')
   writeFileSync(
     script,
     `const t = ${JSON.stringify(writes)}
-process.stdout.write(Buffer.from(t.stdout, 'latin1'))
-process.stderr.write(Buffer.from(t.stderr, 'latin1'))
+process.stdout.write(Buffer.from(t.stdout, 'base64'))
+process.stderr.write(Buffer.from(t.stderr, 'base64'))
 process.exitCode = t.exit
 `,
   )
@@ -152,7 +152,8 @@ process.exitCode = t.exit
 function preparedProcesses(testCase) {
   const {directory, cleanup} = temporary()
   const argv = tool(testCase.tool, directory)
-  const expected = testCase.expected && Object.fromEntries(Object.entries(testCase.expected).map(([key, value]) => [key, text(value)]))
+  const expected =
+    testCase.expected && Object.fromEntries(Object.entries(testCase.expected).map(([key, value]) => [key, bytes(value).toString('utf8')]))
   const error = testCase.error?.replaceAll('{tool}', argv[0])
   return {testCase: {...testCase, argv, ...(expected ? {expected} : {}), ...(error ? {error} : {})}, cleanup}
 }

@@ -47,7 +47,9 @@ const SHOWN: usize = 3 * 1024;
 impl Failure {
     /// What the tool said about its failure: the end of its stderr or, for a
     /// tool that reports errors on stdout as Maven and `dotnet restore` do, of
-    /// its stdout. A tool says why it failed last, after its warnings.
+    /// its stdout. A tool says why it failed last, after its warnings. The
+    /// credentials of its URLs are removed before it is cut, which could keep a
+    /// password without the `scheme://` that marks it as one.
     pub fn said(&self) -> String {
         let stderr = String::from_utf8_lossy(&self.stderr);
         let said = if stderr.trim().is_empty() {
@@ -55,7 +57,8 @@ impl Failure {
         } else {
             stderr
         };
-        end(said.trim_start_matches(['\n', '\r']), SHOWN)
+        let said = crate::redaction::without_credentials(said.trim_start_matches(['\n', '\r']));
+        end(&said, SHOWN)
     }
 }
 

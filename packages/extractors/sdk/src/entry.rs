@@ -103,4 +103,23 @@ mod tests {
         let written = super::bounded(&text, 1024);
         assert!(!written.contains("pj-canary") && !written.contains("user:"), "{written}");
     }
+
+    #[test]
+    fn a_failed_tool_s_credentials_are_removed_before_what_it_said_is_cut() {
+        // One line, longer than what a failure keeps of it, whose cut falls inside a URL's password: cut first, the
+        // error would keep the end of the password without the `https://` that marks it as one.
+        let url = "https://user:pj-canary-0123456789-pj-canary@example.test/x";
+        let line = format!("{url}{}", "y".repeat(3 * 1024 - url.len() + 28));
+        let failure = crate::Failure {
+            message: "tool exited with exit status: 1".into(),
+            stdout: vec![],
+            stderr: line.into_bytes(),
+        };
+        let error = anyhow::Error::new(failure).context("Extractor tool tool failed");
+        let written = super::bounded(&format!("{error:#}"), super::MAX_ERROR_BYTES);
+        assert!(
+            !written.contains("canary") && written.contains("https://example.test/x"),
+            "{written}"
+        );
+    }
 }

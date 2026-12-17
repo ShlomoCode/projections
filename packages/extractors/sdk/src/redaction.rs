@@ -75,9 +75,13 @@ mod tests {
 
     #[test]
     fn a_password_may_hold_what_running_text_ends_with() {
-        for password in ["a,b", "it's", "a)b", "a]b", "a;b", "(a)"] {
-            let url = format!("https://user:{password}@example.test/repo.git");
-            assert_eq!(without_credentials(&url), "https://example.test/repo.git", "{password}");
+        for held in ["a,b", "it's", "a)b", "a]b", "a;b", "(a)"] {
+            let url = format!("https://user:{held}@example.test/repo.git");
+            assert_eq!(
+                without_credentials(&url),
+                "https://example.test/repo.git",
+                "a password holding {held}"
+            );
         }
     }
 

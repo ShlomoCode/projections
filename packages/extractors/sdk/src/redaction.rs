@@ -6,6 +6,15 @@ use std::borrow::Cow;
 /// characters a URL can't contain. A comma, an apostrophe or a bracket can be part of a password, so they don't end it.
 const AUTHORITY_ENDS: &[char] = &['/', '?', '#', '"', '<', '>', '`', '\\', '{', '}', '|', '^'];
 
+/// What starts an ANSI control sequence (`ESC [`), as coloured output writes before a URL (`\x1b[31mhttps://…`).
+const CONTROL_SEQUENCE_START: &str = "\x1b[";
+
+/// What separates a colour sequence's numeric parameters (`\x1b[1;31m`, `\x1b[38:5:196m`).
+const CONTROL_SEQUENCE_SEPARATORS: &[char] = &[';', ':'];
+
+/// The characters that end a control sequence (`m` in `\x1b[31m`).
+const CONTROL_SEQUENCE_FINALS: std::ops::RangeInclusive<char> = '\x40'..='\x7e';
+
 /// `text` with the credentials of every URL in it removed: a password (`https://user:password@host`) always, and a
 /// user alone over HTTP(S), where a token often stands in for one (`https://ghp_…@github.com`). A user alone over
 /// another scheme only names an account (`ssh://git@github.com`) and stays. Text without either is borrowed.
@@ -45,8 +54,25 @@ fn web_scheme(before: &str) -> bool {
         .rev()
         .find(|(_, c)| !(c.is_ascii_alphanumeric() || "+.-".contains(*c)))
         .map_or(0, |(at, c)| at + c.len_utf8());
+    let start = past_control_sequence(before, start);
     let scheme = before[start..].rsplit('+').next().unwrap_or_default().to_ascii_lowercase();
     scheme == "http" || scheme == "https"
+}
+
+/// Where a scheme that seems to begin at `start` in `before` does begin: after the end of the control sequence its
+/// first characters finish, if they do, since a sequence ends with a letter (`\x1b[31mhttps` is `https`, not `31mhttps`).
+fn past_control_sequence(before: &str, start: usize) -> usize {
+    // Digits and separators only, so the look back stops at a URL before (`/`) rather than crossing it.
+    let parameter = |c: char| c.is_ascii_digit() || CONTROL_SEQUENCE_SEPARATORS.contains(&c);
+    if !before[..start].trim_end_matches(parameter).ends_with(CONTROL_SEQUENCE_START) {
+        return start;
+    }
+    let rest = &before[start..];
+    let end = rest.find(|c: char| !parameter(c)).unwrap_or(rest.len());
+    match rest[end..].chars().next() {
+        Some(last) if CONTROL_SEQUENCE_FINALS.contains(&last) => start + end + last.len_utf8(),
+        _ => start,
+    }
 }
 
 #[cfg(test)]
@@ -94,6 +120,22 @@ mod tests {
         assert_eq!(without_credentials("git+http://abc@example.test/a"), "git+http://example.test/a");
         assert_eq!(without_credentials("ssh://git@example.test/a.git"), "ssh://git@example.test/a.git");
         assert_eq!(without_credentials("git@example.test:a/b.git"), "git@example.test:a/b.git");
+    }
+
+    #[test]
+    fn a_user_alone_is_removed_from_a_url_that_coloured_output_starts() {
+        for colour in ["\x1b[31m", "\x1b[1;31m", "\x1b[m", "\x1b[38;5;196m", "\x1b[38:5:196m"] {
+            assert_eq!(
+                without_credentials(&format!("{colour}https://ghp_canary@example.test/repo.git\x1b[0m")),
+                format!("{colour}https://example.test/repo.git\x1b[0m"),
+                "{colour:?}"
+            );
+        }
+        // A scheme that only looks like the end of a sequence is still read whole.
+        assert_eq!(
+            without_credentials("31mssh://git@example.test/a.git"),
+            "31mssh://git@example.test/a.git"
+        );
     }
 
     #[test]

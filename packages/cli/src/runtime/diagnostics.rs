@@ -356,4 +356,22 @@ mod tests {
         let detail = super::detail(&error);
         assert!(!detail.contains("pj-canary") && !detail.contains("user:"), "{detail}");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stderr_line_longer_than_what_is_kept_and_cut_inside_a_password_leaves_none_of_it() {
+        // The last of what is kept begins inside the password, so the `https://` that marks it as one is cut off first.
+        let password = "pj-canary-0123456789-pj-canary";
+        let kept = format!("{}@example.test/x/", &password[10..]);
+        let ys = "y".repeat(super::super::process::STDERR_TAIL - kept.len() - 1);
+        let line = format!("fatal: could not read https://user:{password}@example.test/x/{ys}\n");
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("stderr"), line).unwrap();
+        let argv = ["/bin/sh", "-c", "/bin/cat stderr >&2; exit 1"].map(str::to_owned);
+        let runner = Runner::new(root.path().into(), false);
+        let error = runner.run_argv(&argv, root.path(), None, 30_000, &Default::default()).unwrap_err();
+        for said in [super::detail(&error), super::logged(&error)] {
+            assert!(!said.contains("pj-canary") && !said.contains("0123456789"), "{said}");
+        }
+    }
 }

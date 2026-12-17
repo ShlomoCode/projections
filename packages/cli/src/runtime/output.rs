@@ -103,7 +103,8 @@ pub(super) fn read_tail(mut pipe: Box<dyn Read + Send>, keep: usize, log: Option
 
 /// `kept`, the end of a longer output: whole when it begins a line (`at_line_start`), else from the line after the
 /// first newline in it or, when none follows, after its first whitespace, so it never begins inside a word whose start
-/// was cut off, such as a URL's userinfo without the `scheme://` that marks it as one.
+/// was cut off, such as a URL's userinfo without the `scheme://` that marks it as one. With nothing after either (no
+/// whitespace, or only a final newline), none of it is kept: all of it is that word.
 fn from_a_boundary(kept: &[u8], at_line_start: bool) -> &[u8] {
     if at_line_start {
         return kept;
@@ -111,7 +112,7 @@ fn from_a_boundary(kept: &[u8], at_line_start: bool) -> &[u8] {
     let after = |at: Option<usize>| at.filter(|at| at + 1 < kept.len()).map(|at| at + 1);
     let start = after(kept.iter().position(|byte| *byte == b'\n'))
         .or_else(|| after(kept.iter().position(u8::is_ascii_whitespace)))
-        .unwrap_or(0);
+        .unwrap_or(kept.len());
     &kept[start..]
 }
 
@@ -142,6 +143,10 @@ mod tests {
         let url = "https://user:pj-canary-0123456789-pj-canary@example.test/x";
         let line = format!("{url}{} the end\n", "y".repeat(keep - url.len() + 20));
         assert_eq!(kept(&line, keep), "[earlier output omitted]\nthe end\n");
+        // With no whitespace after the cut, or only a final newline, all that is kept is the end of that word: none of it.
+        let ys = "y".repeat(keep - url.len() + 20);
+        assert_eq!(kept(&format!("{url}{ys}"), keep), "[earlier output omitted]\n");
+        assert_eq!(kept(&format!("{url}{}\n", &ys[1..]), keep), "[earlier output omitted]\n");
         // Cut inside a line, it is kept from the next line; cut where one begins, from that line.
         assert_eq!(
             kept(&format!("{}\nlast\n", "a".repeat(keep)), keep),

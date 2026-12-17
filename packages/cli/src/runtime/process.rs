@@ -22,7 +22,7 @@ pub(super) const GIT_TIMEOUT_MS: u64 = 30_000;
 
 /// How much of a process's stderr is kept in memory: its end, as a tool says
 /// why it failed last. The rest goes to the run's log, when it has one.
-const STDERR_TAIL: usize = 1024 * 1024;
+pub(super) const STDERR_TAIL: usize = 1024 * 1024;
 
 /// What a process may write: up to `stdout` bytes on stdout, counting on past
 /// that to `drain` bytes to say how much it wrote, and stderr of any length,

@@ -60,6 +60,9 @@ public class FactsTests
     [InlineData("""{"kind": "source.location", "of": "x", "path": "a.cs", "line": 0}""", "Fact 0, a source.location, isn't one: its line must be at least 1, not 0")]
     [InlineData("""{"kind": "source.location", "of": "", "path": "a.cs"}""", "Fact 0, a source.location, isn't one: its of must have at least 1 characters, not 0")]
     [InlineData("""{"kind": "source.location", "id": "", "of": "x", "path": "a.cs"}""", "Fact 0, a source.location, isn't one: its id must have at least 1 characters, not 0")]
+    [InlineData("""{"kind": "source.location", "of": "x", "path": null}""", "Fact 0, a source.location, isn't one: path is null, which its schema doesn't allow")]
+    [InlineData("""{"kind": "source.location", "of": "x", "path": "a.cs", "line": null}""", "Fact 0, a source.location, isn't one: line is null, which its schema doesn't allow")]
+    [InlineData("""{"kind": "source.location", "id": null, "of": "x", "path": "a.cs"}""", "Fact 0, a source.location, isn't one: id is null, which its schema doesn't allow")]
     public void ABrokenDocumentIsAnError(string facts, string message)
     {
         var error = Assert.Throws<FormatException>(() => Facts.Read(Document(facts), SharedFacts.Kinds));

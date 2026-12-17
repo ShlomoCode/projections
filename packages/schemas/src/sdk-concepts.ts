@@ -103,6 +103,16 @@ export const sdkConcepts: readonly SdkConcept[] = [
     },
   },
   {
+    concept: "The extractor's cache",
+    cells: {
+      typescript: ['Request.cacheDirectory'],
+      python: ['Request.cache_directory'],
+      rust: ['Context::cache_directory'],
+      go: ['Request.CacheDirectory'],
+      dotnet: ['Request.CacheDirectory'],
+    },
+  },
+  {
     concept: 'Trust',
     cells: {
       typescript: ['Request.trusted'],

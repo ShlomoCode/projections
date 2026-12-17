@@ -164,7 +164,7 @@ public sealed class PathsTests : IDisposable
     private Request Request(string repository)
     {
         var fields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(repository)!;
-        fields["mode"] = JsonSerializer.SerializeToElement("in-place");
+        fields["mode"] = JsonSerializer.SerializeToElement("materialized");
         fields["root"] = JsonSerializer.SerializeToElement(root);
         fields["revision"] = JsonSerializer.SerializeToElement(new { kind = "commit", @ref = "HEAD", commit = "0123", dirty = false });
         return JsonSerializer.Deserialize<Request>($$$"""

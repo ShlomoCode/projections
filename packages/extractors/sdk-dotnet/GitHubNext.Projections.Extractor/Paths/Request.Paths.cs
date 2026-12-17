@@ -34,8 +34,16 @@ public sealed partial class Request
     /// <exception cref="InvalidOperationException">The request has no <c>repository.root</c>.</exception>
     public byte[] ReadBytes(string relative, int maxBytes = RepositoryPaths.MaxReadBytes)
     {
-        var normalized = Readable(relative);
-        return RepositoryPaths.ReadFile(RepositoryPaths.Resolve(RevisionRoot(), normalized), maxBytes);
+        var normalized = ReadableInScope(relative);
+        // A symlink is refused before the listing is read, so the refusal says why.
+        var resolved = RepositoryPaths.Resolve(RevisionRoot(), normalized);
+        if (!RevisionFiles().Contains(normalized))
+        {
+            throw new ExtractorInputException(
+                $"{normalized} is not a file of the examined revision (it doesn't exist, or Git ignores it)", relative);
+        }
+
+        return RepositoryPaths.ReadFile(resolved, maxBytes);
     }
 
     /// <summary>
@@ -79,9 +87,9 @@ public sealed partial class Request
 
     /// <summary>
     /// The repository-relative path of <paramref name="relative" /> (in the project), when it is one of the revision's
-    /// files the extractor may read: within the declared scope, and among the revision's files.
+    /// files the extractor may read: within the declared scope.
     /// </summary>
-    private string Readable(string relative)
+    private string ReadableInScope(string relative)
     {
         var normalized = RepositoryPath(relative);
         if (Repository.Scope is { } scope)
@@ -93,12 +101,6 @@ public sealed partial class Request
                     $"The extractor read {normalized}, outside its declared scope ({string.Join(", ", paths)}); declare it in the definition's scope",
                     relative);
             }
-        }
-
-        if (!RevisionFiles().Contains(normalized))
-        {
-            throw new ExtractorInputException(
-                $"{normalized} is not a file of the examined revision (it doesn't exist, or Git ignores it)", relative);
         }
 
         return normalized;

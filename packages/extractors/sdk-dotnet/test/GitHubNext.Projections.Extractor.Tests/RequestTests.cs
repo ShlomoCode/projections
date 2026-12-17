@@ -31,6 +31,16 @@ public class RequestTests
         Assert.StartsWith(message, error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("0.0")]
+    [InlineData("0e0")]
+    public void ProtocolZeroIsReadHoweverJsonWritesIt(string version)
+    {
+        var request = Request.Read(RequestJson().Replace("\"protocolVersion\": 0", $"\"protocolVersion\": {version}", StringComparison.Ordinal));
+
+        Assert.Equal(0L, request.ProtocolVersion);
+    }
+
     [Fact]
     public void TheAccessorsAnswerForTheProject()
     {

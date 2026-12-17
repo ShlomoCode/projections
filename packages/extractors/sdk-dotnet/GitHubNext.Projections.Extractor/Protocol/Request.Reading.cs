@@ -62,6 +62,8 @@ public sealed partial class Request
                 ("protocolVersion", protocolVersion)));
         }
 
+        // 0.0 and 0e0 are this protocol's too, which reading the version as an integer wouldn't accept.
+        request["protocolVersion"] = Contract.ProtocolVersion;
         return request.Deserialize<Request>() ?? throw new FormatException(Messages.RequestNotObject);
     }
 

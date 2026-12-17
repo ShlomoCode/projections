@@ -34,11 +34,14 @@ built-in-specific state. `Default(options)` returns the ordered built-in passes.
 `Before`, `After`, `Replace`, and `Without` produce a new composition; they
 never modify the original. A missing target fails with the target and available
 pass names, no later than execution. Pass names are stable extension points.
-Duplicated names must be rejected, so a target is unambiguous. Run passes in
-order and stop at the first failure, identifying the failing pass; do not return
-a partial extraction as success. The Go pilot currently finds the first matching
-name; rejecting duplicates is a proposed tightening for new implementations, not
-a claim about the existing API.
+Duplicated names are rejected, so a target is unambiguous. Run passes in order
+and stop at the first failure, identifying the failing pass; do not return a
+partial extraction as success. The SDKs share these primitives and their words
+(the SDK contract's `passMissing` and `passDuplicate` messages): Rust's
+`projections_extractor_sdk::passes` and Go's `extractor/passes` record a missing
+target or a second pass with one name where the operation meets it and fail the
+composition with the first, when it is checked or run, before any pass runs;
+TypeScript's `Passes` throws when it is composed.
 
 An **entry** is a named starting point and the steps it runs. A pass adds it
 before the pass that reaches it; a late addition is an error. A **graph**
@@ -70,16 +73,19 @@ the extractor definition, and require `--trust` when executing repository code.
 ## Conformance
 
 Each public library supplies a harness that runs a fresh default analysis and
-composition, then a fresh additive extension twice on the same fixture. It
-normalizes and validates each extraction, checks unique IDs and that every
-relationship endpoint exists, and compares repeated extension output for
-determinism. Every default item must remain unchanged, including its kind,
-label, evidence, data, confidence, previous IDs and relationship endpoints. A
-built-in may document narrowly scoped, justified exceptions: the pilot allows a
-function's role and folds to change when a new entry makes it independently
-reachable. The harness returns both extractions and added IDs for the caller's
-own assertions. Tests should assert the house convention's behavior, not just
-invoke the harness.
+composition, then a fresh additive extension twice on the same fixture. The SDKs
+share its checks and words: `compose()` in TypeScript's
+`/decomposition-testing`, `testing::compose` in the Rust SDK's `testing` feature
+and `passes.Preserve` in Go, which a library's harness wraps with its fixture
+and documented exceptions. It normalizes and validates each extraction, checks
+unique IDs and that every relationship endpoint exists, and compares repeated
+extension output for determinism. Every default item must remain unchanged,
+including its kind, label, evidence, data, confidence, previous IDs and
+relationship endpoints. A built-in may document narrowly scoped, justified
+exceptions: the pilot allows a function's role and folds to change when a new
+entry makes it independently reachable. The harness returns both extractions and
+added IDs for the caller's own assertions. Tests should assert the house
+convention's behavior, not just invoke the harness.
 
 `Replace` and `Without` are supported composition operations, but their
 intentional changes may not pass additive preservation conformance. Their

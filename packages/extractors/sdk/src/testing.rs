@@ -2,6 +2,10 @@
 //!
 //! Enabled by the `testing` feature, which only extractor dev-dependencies use.
 
+mod preservation;
+
+pub use preservation::{Composition, compose, compose_with};
+
 use crate::{Context, Output};
 use serde_json::{Value, json};
 use std::fs;

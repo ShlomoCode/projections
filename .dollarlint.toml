@@ -431,6 +431,14 @@ file = "packages/schemas/fixtures/sdk/processes.json"
 schema = "./packages/schemas/internal/sdk-cases.json"
 
 [[schemas.associations]]
+file = "packages/schemas/fixtures/sdk/composition.json"
+schema = "./packages/schemas/internal/sdk-cases.json"
+
+[[schemas.associations]]
+file = "packages/schemas/fixtures/sdk/preservation.json"
+schema = "./packages/schemas/internal/sdk-cases.json"
+
+[[schemas.associations]]
 file = "packages/schemas/fixtures/sdk/gaps.json"
 schema = "./packages/schemas/internal/sdk-gaps.json"
 

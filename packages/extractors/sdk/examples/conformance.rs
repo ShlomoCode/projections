@@ -3,10 +3,11 @@
 //! [`serve`] in a process of its own with the request on stdin, so its extraction, failure report and exit are the entry
 //! point's.
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
+use projections_extractor_sdk::passes::{Pass, Passes};
 use projections_extractor_sdk::{
     Basis, Context, Diagnostic, Failure, Generations, canonical_json, contract, fail, path, project_path, schema, serve, slashed,
-    spawn_bounded, windows_reason,
+    spawn_bounded, testing, windows_reason,
 };
 use serde_json::{Map, Value, json};
 use std::io::{Read, Write};
@@ -44,6 +45,8 @@ fn answer(input: &str) -> Result<Value> {
         // The SDK's message, without the operating system's words for the cause it wraps.
         "paths" => paths(case).map_err(|error| anyhow::anyhow!("{error}")),
         "processes" => processes(case).map_err(|error| anyhow::anyhow!("{error}")),
+        "composition" => composition(case),
+        "preservation" => preservation(case),
         "contract" => contract_value(case["name"].as_str().unwrap_or_default()),
         "tokens" => tokens(case),
         family => bail!("this driver has no family {family}"),
@@ -249,6 +252,54 @@ fn processes(case: &Value) -> Result<Value> {
             None => Err(error),
         },
     }
+}
+
+/// A composition case: its passes composed as the case says, then checked, or run (each pass records its name, and
+/// one named `fails` fails), with the names in order.
+fn composition(case: &Value) -> Result<Value> {
+    let pass = |name: &str| -> Pass<Vec<String>> {
+        let named = name.to_owned();
+        Pass::new(name, move |ran: &mut Vec<String>| {
+            ensure!(named != "fails", "the pass `fails` ran");
+            ran.push(named.clone());
+            Ok(())
+        })
+    };
+    let names = |value: &Value| -> Vec<String> { serde_json::from_value(value.clone()).unwrap_or_default() };
+    let mut passes = Passes(names(&case["passes"]).iter().map(|name| pass(name)).collect());
+    for operation in case["operations"].as_array().into_iter().flatten() {
+        let name = operation[1].as_str().unwrap_or_default();
+        passes = match operation[0].as_str().unwrap_or_default() {
+            "before" => passes.before(name, names(&operation[2]).iter().map(|name| pass(name))),
+            "after" => passes.after(name, names(&operation[2]).iter().map(|name| pass(name))),
+            "replace" => passes.replace(name, pass(operation[2].as_str().unwrap_or_default())),
+            "without" => passes.without(name),
+            other => bail!("no operation {other}"),
+        };
+    }
+    if case["run"].as_bool().unwrap_or_default() {
+        let mut ran = Vec::new();
+        passes.run(&mut ran)?;
+        return Ok(Value::from(ran));
+    }
+    passes.check()?;
+    Ok(Value::from(passes.names()))
+}
+
+/// A preservation case: the harness over the built-in's extraction and the extension's (`again` the second time).
+fn preservation(case: &Value) -> Result<Value> {
+    let mut runs = 0;
+    let composition = testing::compose(
+        || Ok(case["builtIn"].clone()),
+        || {
+            runs += 1;
+            Ok(match case.get("again") {
+                Some(again) if runs > 1 => again.clone(),
+                _ => case["extended"].clone(),
+            })
+        },
+    )?;
+    Ok(json!({"added": composition.added}))
 }
 
 /// A contract constant by its name in the contract: the value this SDK uses.

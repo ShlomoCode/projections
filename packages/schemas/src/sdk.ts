@@ -295,6 +295,46 @@ export const sdkMessages: readonly SdkMessage[] = [
     placeholders: {function: "the SDK's name for reporting a failure", summary: value},
   },
   {
+    name: 'passMissing',
+    when: "a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have",
+    template: "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}",
+    placeholders: {
+      place: '`before`, `after`, `in place of` or `without`',
+      name: "the pass's name",
+      passes: "the composition's passes, in order, separated by `, `",
+    },
+  },
+  {
+    name: 'passDuplicate',
+    when: 'a composition has two passes with one name',
+    template: 'the composition has two passes named `{name}`; its passes are {passes}',
+    placeholders: {name: "the passes' name", passes: "the composition's passes, in order, separated by `, `"},
+  },
+  {
+    name: 'extensionLostItem',
+    when: "an extension's extraction lacks an item the built-in's has",
+    template: 'The extension lost built-in item {id}',
+    placeholders: {id: "the item's ID"},
+  },
+  {
+    name: 'extensionChangedItem',
+    when: "an extension's extraction has an item of the built-in's, changed",
+    template: 'The extension changed built-in item {id}',
+    placeholders: {id: "the item's ID"},
+  },
+  {
+    name: 'extensionChangedSchema',
+    when: "an extension's extraction has another schema than the built-in's",
+    template: 'The extension changed the built-in schema',
+    placeholders: {},
+  },
+  {
+    name: 'extensionNotDeterministic',
+    when: 'an extension draws another extraction when run again on the same input',
+    template: 'The extension is not deterministic',
+    placeholders: {},
+  },
+  {
     name: 'numberNotFinite',
     when: 'a value to write as JSON holds a number JSON cannot hold',
     template: 'JSON numbers are finite, not {value}',
@@ -444,6 +484,14 @@ export const sdkConcepts: readonly SdkConcept[] = [
     cells: {typescript: ['canonicalJson()'], python: ['canonical_json()'], rust: ['canonical_json'], go: ['CanonicalJSON']},
   },
   {concept: 'The basis limits', constants: ['maxBasisParts', 'maxBasisPartBytes'], gaps: {python: 'not yet'}},
+  {
+    concept: 'Compose passes',
+    cells: {typescript: ['Passes'], python: notYetShort, rust: ['passes::Passes'], go: ['passes.Passes']},
+  },
+  {
+    concept: "Check an extension preserves the built-in's items",
+    cells: {typescript: ['compose()'], python: notYetShort, rust: ['testing::compose'], go: ['passes.Preserve']},
+  },
   {
     concept: 'Report a warning',
     cells: {typescript: ['warn()'], python: ['warn()'], rust: ['Context::warn'], go: ['Request.Warn']},

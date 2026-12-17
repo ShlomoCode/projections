@@ -463,4 +463,25 @@ mod tests {
         assert!(diagnostics.ends_with("warning: a long line of build output\nerror: the last line\n"));
         assert!(diagnostics.len() <= 32 * 1024 + super::OMITTED.len());
     }
+
+    #[test]
+    fn a_long_one_line_diagnostic_s_credentials_are_removed_before_it_is_cut() {
+        let request = serde_json::json!({
+            "protocolVersion": 0,
+            "projection": {"id": "t", "definition": {"id": "t", "extractor": "t"}},
+            "repository": {"root": "/", "revision": {"kind": "working-tree", "ref": "working-tree", "commit": "0".repeat(40), "dirty": false}},
+            "capabilities": {"trusted": true, "network": false}
+        });
+        let cx = crate::Context::new("t", request).unwrap();
+        // One line longer than the diagnostics keep, whose cut falls inside a URL's password: cut first, they would
+        // keep the end of the password without the `https://` that marks it as one.
+        // Cut first, the 32 KiB kept would start with the password's last word; without its credentials, the line is
+        // still one byte longer than that.
+        let url = "https://user:pj-canary-0123456789-pj-canary-0123456789-pj-canary@example.test/x";
+        let line = format!("{url}{}", "y".repeat(32 * 1024 - url.len() + 57));
+        cx.diagnose(&line);
+        let diagnostics = cx.diagnostics();
+        assert!(diagnostics.starts_with(super::OMITTED), "{}", &diagnostics[..80]);
+        assert!(!diagnostics.contains("canary"), "{}", &diagnostics[..80]);
+    }
 }

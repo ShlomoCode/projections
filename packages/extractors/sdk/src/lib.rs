@@ -10,6 +10,7 @@ mod descriptor;
 mod entry;
 mod generation;
 mod lines;
+pub mod passes;
 mod paths;
 mod process;
 pub mod relevance;

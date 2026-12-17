@@ -39,7 +39,7 @@ const languages = {
   rust: {
     source: name => name.endsWith('.rs'),
     declares: name => [
-      new RegExp(`\\bpub\\s+(?:fn|struct|enum|const|type|trait)\\s+${name}\\b`, 'u'),
+      new RegExp(`\\bpub\\s+(?:fn|struct|enum|const|type|trait|mod)\\s+${name}\\b`, 'u'),
       // A re-export under its SDK name (`pub use projections_tokens::{estimate as estimate_tokens}`).
       new RegExp(`\\bas\\s+${name}\\b`, 'u'),
     ],
@@ -48,7 +48,7 @@ const languages = {
     source: name => name.endsWith('.go') && !name.endsWith('_test.go'),
     declares: name => [
       new RegExp(`^func\\s+(?:\\([^)]*\\)\\s+)?${name}[[(]`, 'mu'),
-      new RegExp(`^(?:type|const|var)\\s+${name}\\b`, 'mu'),
+      new RegExp(`^(?:type|const|var|package)\\s+${name}\\b`, 'mu'),
       // A constant in a block, or a struct's field.
       new RegExp(`^\\t+${name}\\s+[\\w*[\\].]+`, 'mu'),
     ],

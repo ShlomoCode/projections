@@ -7,6 +7,6 @@ packages: [packages/extractors/sdk/src]
 published: projections-extractor-sdk
 manifest: packages/extractors/sdk/Cargo.toml
 driver:
-  build: {argv: [cargo, build, --quiet, --locked, -p, projections-extractor-sdk, --example, conformance]}
+  build: {argv: [cargo, build, --quiet, --locked, -p, projections-extractor-sdk, --features, testing, --example, conformance]}
   run: {argv: ['{cargo-target}/debug/examples/conformance']}
-tiers: [core, paths-and-processes, generated-values, tokens]
+tiers: [core, paths-and-processes, generated-values, tokens, decomposition]

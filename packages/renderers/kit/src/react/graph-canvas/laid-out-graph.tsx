@@ -14,7 +14,7 @@ import {boundariesHoldingChanges} from '../../graph-canvas/holds-changes.js'
 import {EntityCard} from './entity-card.js'
 import {GraphFooter, noStrip, useFocusBackOnClose, type StripRoom} from './graph-footer.js'
 import {EdgeOrigins} from './edge-origins.js'
-import {Arrowheads, drawnLinks, GraphLink, linkRecedes, RaisedLink, raisedLinks} from './graph-link.js'
+import {Arrowheads, drawnLinks, GraphLink, linkRecedes, RaisedLink, raisedLinks, edgeStroke} from './graph-link.js'
 import {GroupNode} from './group-node.js'
 import {BlockTray} from './block-tray.js'
 import type {TransitionEdge} from '../../graph-transition.js'
@@ -258,6 +258,10 @@ export function LaidOutGraph(props: LaidOutGraphProps) {
               />
               <EdgeLabelLayer
                 placed={labels.placed}
+                strokeOf={key => {
+                  const link = linkByKey.get(key)
+                  return link && edgeStroke(link)
+                }}
                 opacityOf={key => labels.opacities.get(key) ?? 0}
                 recedes={key => {
                   const link = linkByKey.get(key)

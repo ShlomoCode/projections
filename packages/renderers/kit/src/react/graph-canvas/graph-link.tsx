@@ -96,16 +96,17 @@ export function linkRecedes({edge}: DrawnLink, {props, receded}: Drawing): boole
 
 /** A relationship's line: emphasis is its own stroke, ending at the arrowhead's base like the shaft. */
 function EdgeLine({link}: {link: DrawnLink}) {
-  const {arrow, relationship, emphasis, change, paint} = link
-  return (
-    <path
-      d={arrow.d}
-      data-projections-edge="line"
-      className={`graph-edge ${relationship.confidence === 'inferred' ? 'inferred' : ''} ${isDrawn(emphasis) ? `graph-edge-emphasis ${change}` : ''}`}
-      style={paint}
-      strokeDasharray={isDrawn(emphasis) && change === 'removed' ? '5 3' : undefined}
-    />
-  )
+  return <path d={link.arrow.d} data-projections-edge="line" {...edgeStroke(link)} />
+}
+
+/** A relationship line's stroke as drawn: its classes, paint and dash (`EdgeLine`); also an edge label's leader's. */
+export function edgeStroke(link: DrawnLink): {className: string; style: DrawnLink['paint']; strokeDasharray: string | undefined} {
+  const {relationship, emphasis, change, paint} = link
+  return {
+    className: `graph-edge ${relationship.confidence === 'inferred' ? 'inferred' : ''} ${isDrawn(emphasis) ? `graph-edge-emphasis ${change}` : ''}`,
+    style: paint,
+    strokeDasharray: isDrawn(emphasis) && change === 'removed' ? '5 3' : undefined,
+  }
 }
 
 /**

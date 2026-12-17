@@ -1,6 +1,7 @@
 // Edge labels as drawn (#739): pills on their routes, and a note under a drawing whose labels didn't all fit.
 import {labelText, type EdgeLabel, type EdgeLabelPart} from '../../graph-canvas/edge-labels.js'
-import type {PlacedEdgeLabel} from '../../graph-canvas/edge-label-placement.js'
+import {edgeLabelWrapMode, type LabelBox, type PlacedEdgeLabel} from '../../graph-canvas/edge-label-placement.js'
+import type {Point} from '../../edge-arrows.js'
 import {keyed} from '@githubnext/projections-renderer-sdk/presentation'
 import {edgeLabelMetrics} from '../../constants/react.js'
 import {changeTextFill} from '../../emphasis.js'
@@ -23,8 +24,11 @@ export function EdgeLabelLayer({
   placed,
   opacityOf,
   recedes,
+  strokeOf,
 }: {
   placed: readonly PlacedEdgeLabel[]
+  /** PROTOTYPE (option D-leader): the stroke of the line that carries a label (`edgeStroke`), for its leader. */
+  strokeOf?: (key: string) => {className: string; style: object; strokeDasharray: string | undefined} | undefined
   opacityOf: (key: string) => number
   /** Whether the arrow carrying a label recedes outside the focus (GraphCanvas `focus`, `linkRecedes`): its pill does too. */
   recedes: (key: string) => boolean
@@ -34,7 +38,7 @@ export function EdgeLabelLayer({
   if (!placed.length) return null
   return (
     <g ref={layer} className="pk-edge-labels" aria-hidden="true">
-      {placed.map(({label, box, centre, wrapped}) => (
+      {placed.map(({label, box, centre, wrapped, anchor}) => (
         <g
           key={label.key}
           className={`pk-edge-label${recedes(label.key) ? ' receded' : ''}`}
@@ -42,8 +46,10 @@ export function EdgeLabelLayer({
           data-edge-label-of={label.key}
           data-edge-label-centre={`${centre.x},${centre.y}`}
           {...(wrapped ? {'data-edge-label-wrapped': wrapped.lines.length} : {})}
+          {...(anchor ? {'data-edge-label-beside': ''} : {})}
         >
           <title>{labelText(label)}</title>
+          {anchor && edgeLabelWrapMode() === 'L' ? <Leader box={box} anchor={anchor} stroke={strokeOf?.(label.key)} /> : null}
           <rect
             className="pk-edge-label-back"
             x={box.x}
@@ -77,6 +83,34 @@ export function EdgeLabelLayer({
         </g>
       ))}
     </g>
+  )
+}
+
+/**
+ * PROTOTYPE (option D-leader): a pill set beside its line, joined to it by a leader from the pill's nearest edge to the
+ * point of the line it sits by, stroked as the line is (`edgeStroke`): its color, weight and dash.
+ */
+function Leader({
+  box,
+  anchor,
+  stroke,
+}: {
+  box: LabelBox
+  anchor: Point
+  stroke: ReturnType<NonNullable<Parameters<typeof EdgeLabelLayer>[0]['strokeOf']>>
+}) {
+  const from = {x: Math.min(Math.max(anchor.x, box.x), box.x + box.width), y: Math.min(Math.max(anchor.y, box.y), box.y + box.height)}
+  return (
+    <line
+      x1={from.x}
+      y1={from.y}
+      x2={anchor.x}
+      y2={anchor.y}
+      className={`pk-edge-label-leader ${stroke?.className ?? 'graph-edge'}`}
+      style={stroke?.style}
+      strokeDasharray={stroke?.strokeDasharray}
+      fill="none"
+    />
   )
 }
 

@@ -27,15 +27,17 @@ export interface PlacedEdgeLabel {
   centre: Point
   /** PROTOTYPE: its lines when wrapped (one kind each), with the first baseline below its top and the line height. */
   wrapped?: {lines: EdgeLabelPart[][]; firstBaseline: number; lineHeight: number; radius: number}
+  /** PROTOTYPE (options D, D-near, D-leader): set beside its line rather than on it; the point of the line it sits by. */
+  anchor?: Point
 }
 
 /** PROTOTYPE: which wrapping the mock-up draws, read from the page (`__projectionsEdgeLabelWrap`): A is today's. */
-export type EdgeLabelWrapMode = 'A' | 'B' | 'C' | 'D'
+export type EdgeLabelWrapMode = 'A' | 'B' | 'C' | 'D' | 'N' | 'L'
 
 /** PROTOTYPE: the mock-up's wrapping, set on the page by the sheet's capture script; today's single line otherwise. */
 export function edgeLabelWrapMode(): EdgeLabelWrapMode {
   const mode: unknown = Reflect.get(globalThis, '__projectionsEdgeLabelWrap')
-  return mode === 'B' || mode === 'C' || mode === 'D' ? mode : 'A'
+  return typeof mode === 'string' && ['B', 'C', 'D', 'N', 'L'].includes(mode) ? (mode as EdgeLabelWrapMode) : 'A'
 }
 
 /** PROTOTYPE: a label's lines when wrapped: one per kind, broken only at its separators; none when it has one kind. */
@@ -189,13 +191,15 @@ export function placeEdgeLabels(
       continue
     }
     const own = new Set(request.label.members)
+    const nearOnly = edgeLabelWrapMode() === 'N'
     const pill = candidates(request, measure, obstacles.scale ?? 1)
-      .map(({centre, size, wrapped}) => ({
+      .map(({centre, size, wrapped, anchor}) => ({
         centre,
         box: {x: Math.round(centre.x - size.width / 2), y: Math.round(centre.y - size.height / 2), ...size},
         ...(wrapped ? {wrapped} : {}),
+        ...(anchor ? {anchor} : {}),
       }))
-      .find(candidate => fits(candidate.box, own))
+      .find(candidate => fits(candidate.box, own) && (!nearOnly || !candidate.anchor || nearestOwn(candidate.box, own, samples)))
     if (edgeLabelWrapMode() !== 'A' || Reflect.get(globalThis, '__projectionsEdgeLabelDebugOn'))
       debugRecord(request, measure, obstacles, placed, samples, own, Boolean(pill))
     if (pill) placed.push({label: request.label, ...pill})
@@ -248,12 +252,35 @@ interface Candidate {
   centre: Point
   size: {width: number; height: number}
   wrapped?: PlacedEdgeLabel['wrapped']
+  /** Set beside its line: the point of the line it sits by. */
+  anchor?: Point
+}
+
+/** PROTOTYPE: how far a point lies from a box: 0 inside it. */
+function distanceToBox(point: Point, box: LabelBox): number {
+  const dx = Math.max(box.x - point.x, 0, point.x - (box.x + box.width))
+  const dy = Math.max(box.y - point.y, 0, point.y - (box.y + box.height))
+  return Math.hypot(dx, dy)
+}
+
+/**
+ * PROTOTYPE (option D-near): whether a box set beside its line is nearer its own line than any other line by
+ * `edgeLabelWrapMetrics.besideNearMargin`, so the pill can't be read as another relationship's.
+ */
+function nearestOwn(box: LabelBox, own: ReadonlySet<string>, samples: readonly {key: string; points: Point[]}[]): boolean {
+  const nearest = (lines: readonly {points: Point[]}[]) =>
+    Math.min(Infinity, ...lines.flatMap(line => line.points.map(point => distanceToBox(point, box))))
+  const mine = nearest(samples.filter(line => own.has(line.key)))
+  const others = nearest(samples.filter(line => !own.has(line.key)))
+  return others >= mine + edgeLabelWrapMetrics.besideNearMargin
 }
 
 /**
  * PROTOTYPE: the places a label's pill may take, in the order tried, by the mock-up's option (`edgeLabelWrapMode`).
  * A: today's one line. B: one line everywhere first, then wrapped everywhere. C: on a vertical run the wrapped form
  * first, otherwise as B. D: C, then (only where nothing on the line fits) beside the line, one line before wrapped.
+ * D-near (N) and D-leader (L): B, then beside the line as D; D-near keeps a beside place only when it is clearly
+ * nearer its own line (`nearestOwn`), and D-leader draws a leader to its line.
  */
 function candidates(request: EdgeLabelRequest, measure: TextMeasure, scale: number): Candidate[] {
   const {route, label} = request
@@ -272,8 +299,13 @@ function candidates(request: EdgeLabelRequest, measure: TextMeasure, scale: numb
     lineHeight: edgeLabelWrapMetrics.lineHeight * scale,
     radius: edgeLabelWrapMetrics.radius * scale,
   }
-  const two = (centre: Point): Candidate[] => (wrapped ? [at(size, wrapped)(centre)] : [])
-  if (mode === 'B') return [...centres(route, single).map(at(single)), ...(wrapped ? centres(route, size).map(at(size, wrapped)) : [])]
+  const besides = (): Candidate[] => [
+    ...beside(route, single).map(({centre, anchor}) => ({centre, anchor, size: single})),
+    ...(wrapped ? beside(route, size).map(({centre, anchor}) => ({centre, anchor, size, wrapped})) : []),
+  ]
+  const onLineB = [...centres(route, single).map(at(single)), ...(wrapped ? centres(route, size).map(at(size, wrapped)) : [])]
+  if (mode === 'B') return onLineB
+  if (mode === 'N' || mode === 'L') return [...onLineB, ...besides()]
   const vertical = (run: ReturnType<typeof straightRuns>[number]) => Math.abs(run.direction.y) > Math.abs(run.direction.x)
   const runs = straightRuns(route)
   const onRuns = runs.flatMap(run => {
@@ -289,15 +321,16 @@ function candidates(request: EdgeLabelRequest, measure: TextMeasure, scale: numb
     ...(wrapped ? curveCentres(route, size).map(at(size, wrapped)) : []),
   ]
   if (mode === 'C') return onLine
-  return [...onLine, ...beside(route, single).map(at(single)), ...(wrapped ? beside(route, size).flatMap(two) : [])]
+  return [...onLine, ...besides()]
 }
 
 /**
- * PROTOTYPE (option D): centres beside a route rather than on it: at points along it from its middle out, where it runs
- * mostly straight, a box set `edgeLabelWrapMetrics.besideGap` to one side of the line (right, then left, of a vertical
- * stretch; above, then below, a horizontal one). Every other check still applies.
+ * PROTOTYPE (options D, D-near, D-leader): centres beside a route rather than on it: at points along it from its middle
+ * out, where it runs mostly straight, a box set `edgeLabelWrapMetrics.besideGap` to one side of the line (right, then
+ * left, of a vertical stretch; above, then below, a horizontal one), with the point it sits by. Every other check still
+ * applies.
  */
-function beside(route: Spline, size: {width: number; height: number}): Point[] {
+function beside(route: Spline, size: {width: number; height: number}): {centre: Point; anchor: Point}[] {
   const {besideGap, besideStraightness} = edgeLabelWrapMetrics
   const points = sampleSpline(route, edgeLabelMetrics.slide)
   const middle = (points.length - 1) / 2
@@ -312,15 +345,15 @@ function beside(route: Spline, size: {width: number; height: number}): Point[] {
     if (Math.abs(way.y) >= besideStraightness) {
       const off = besideGap + size.width / 2
       return [
-        {x: point.x + off, y: point.y},
-        {x: point.x - off, y: point.y},
+        {centre: {x: point.x + off, y: point.y}, anchor: point},
+        {centre: {x: point.x - off, y: point.y}, anchor: point},
       ]
     }
     if (Math.abs(way.x) >= besideStraightness) {
       const off = besideGap + size.height / 2
       return [
-        {x: point.x, y: point.y - off},
-        {x: point.x, y: point.y + off},
+        {centre: {x: point.x, y: point.y - off}, anchor: point},
+        {centre: {x: point.x, y: point.y + off}, anchor: point},
       ]
     }
     return []

@@ -215,6 +215,11 @@ export const edgeLabelWrapMetrics = {
   besideGap: 4,
   /** Option D: the share of a route's way that must run across a pill's side for it to sit beside there (mostly straight). */
   besideStraightness: 0.9,
+  /**
+   * Option D-near: how much nearer its own line than any other line a pill set beside its line must be, in layout units:
+   * two pill gaps, so with the pill 4 from its own line, every other line is at least 12 away.
+   */
+  besideNearMargin: 8,
 } as const
 
 /**

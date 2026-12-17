@@ -123,6 +123,7 @@ func (p Passes[State]) Run(state *State) error {
 // Before is p with add inserted before the pass named name. Without one, the composition fails when it runs, naming the
 // passes it has.
 func (p Passes[State]) Before(name string, add ...Pass[State]) Passes[State] {
+	p = p.unique()
 	at := p.index(name)
 	if at < 0 {
 		return p.missing("before", name)
@@ -132,6 +133,7 @@ func (p Passes[State]) Before(name string, add ...Pass[State]) Passes[State] {
 
 // After is p with add inserted after the pass named name. Without one, the composition fails when it runs.
 func (p Passes[State]) After(name string, add ...Pass[State]) Passes[State] {
+	p = p.unique()
 	at := p.index(name)
 	if at < 0 {
 		return p.missing("after", name)
@@ -141,6 +143,7 @@ func (p Passes[State]) After(name string, add ...Pass[State]) Passes[State] {
 
 // Replace is p with the pass named name replaced by with. Without one, the composition fails when it runs.
 func (p Passes[State]) Replace(name string, with Pass[State]) Passes[State] {
+	p = p.unique()
 	at := p.index(name)
 	if at < 0 {
 		return p.missing("in place of", name)
@@ -150,8 +153,10 @@ func (p Passes[State]) Replace(name string, with Pass[State]) Passes[State] {
 	return out.unique()
 }
 
-// Without is p without the pass named name. Without one, the composition fails when it runs.
+// Without is p without the pass named name. Without one, the composition fails when it runs. Two passes with one name
+// already fail it, whichever this removes.
 func (p Passes[State]) Without(name string) Passes[State] {
+	p = p.unique()
 	at := p.index(name)
 	if at < 0 {
 		return p.missing("without", name)

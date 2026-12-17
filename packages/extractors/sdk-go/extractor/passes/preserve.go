@@ -1,6 +1,7 @@
 package passes
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -22,23 +23,30 @@ type Equivalent func(before, after any) bool
 
 // Preserve runs builtIn and extend (twice), each a fresh extraction of the same input, and fails unless the extension
 // builds on the built-in rather than changing what it finds: it keeps every built-in item unchanged (or, with
-// equivalent, equivalent), keeps its schema, draws the same extraction when run again, and draws a well-formed one
-// (extractor.Normalize).
+// equivalent, equivalent), keeps its schema, draws the same extraction when run again, and both draw a well-formed one
+// (extractor.Normalize, with every relationship's endpoints drawn).
 func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent Equivalent) (Composition, error) {
 	before, err := builtIn()
 	if err != nil {
 		return Composition{}, err
 	}
-	if before, err = extractor.Normalize(before); err != nil {
+	if before, err = drawn(before); err != nil {
 		return Composition{}, err
 	}
-	// Each built-in item as it was, before the extension runs and could change what the built-in's run shares with it.
+	// The built-in's extraction as it was, a copy sharing nothing with its run, which the extension could change.
+	if before, err = snapshot(before); err != nil {
+		return Composition{}, err
+	}
 	kept := map[string]string{}
 	for _, entity := range before.Entities {
-		kept[entity.ID] = canonical(entity)
+		if kept[entity.ID], err = canonical(entity); err != nil {
+			return Composition{}, err
+		}
 	}
 	for _, relationship := range before.Relationships {
-		kept[relationship.ID] = canonical(relationship)
+		if kept[relationship.ID], err = canonical(relationship); err != nil {
+			return Composition{}, err
+		}
 	}
 	extended, err := extend()
 	if err != nil {
@@ -51,7 +59,10 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 		return Composition{}, err
 	}
 	// The extension's first run as it was, before the second could change what the two runs share.
-	first := canonical(extended)
+	first, err := canonical(extended)
+	if err != nil {
+		return Composition{}, err
+	}
 	again, err := extend()
 	if err != nil {
 		return Composition{}, err
@@ -59,7 +70,11 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 	if again, err = drawn(again); err != nil {
 		return Composition{}, err
 	}
-	if canonical(again) != first {
+	second, err := canonical(again)
+	if err != nil {
+		return Composition{}, err
+	}
+	if second != first {
 		return Composition{}, errors.New(messageExtensionNotDeterministic)
 	}
 	if err := preserved(before, extended, kept, equivalent); err != nil {
@@ -93,13 +108,27 @@ func drawn(e extractor.Extraction) (extractor.Extraction, error) {
 	return e, nil
 }
 
-// canonical is v's canonical JSON text, or empty when it has none.
-func canonical(v any) string {
+// snapshot is a copy of e that shares no slice or map with it, read back from the protocol's JSON.
+func snapshot(e extractor.Extraction) (extractor.Extraction, error) {
+	text, err := json.Marshal(e)
+	if err != nil {
+		return e, err
+	}
+	var copied extractor.Extraction
+	if err := json.Unmarshal(text, &copied); err != nil {
+		return e, err
+	}
+	copied.Schema = e.Schema
+	return copied, nil
+}
+
+// canonical is v's canonical JSON text, failing for a value that has none, such as one holding NaN.
+func canonical(v any) (string, error) {
 	text, err := extractor.CanonicalJSON(v)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return string(text)
+	return string(text), nil
 }
 
 // schema is e's schema, the default when it names none.
@@ -141,7 +170,11 @@ func check(id, was string, before, after any, found bool, equivalent Equivalent)
 	if !found {
 		return errors.New(say(messageExtensionLostItem, "id", id))
 	}
-	if canonical(after) != was && (equivalent == nil || !equivalent(before, after)) {
+	now, err := canonical(after)
+	if err != nil {
+		return err
+	}
+	if now != was && (equivalent == nil || !equivalent(before, after)) {
 		return errors.New(say(messageExtensionChangedItem, "id", id))
 	}
 	return nil

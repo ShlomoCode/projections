@@ -7,13 +7,14 @@ import {dirname, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {readContract, readWeights} from './contract.mjs'
 import {domainKinds} from './domains.mjs'
-import {loadSchemas, Model} from './model.mjs'
-import {domainSchemas, opaqueTypes, protocolTypes} from './selection.mjs'
+import {loadSchemas, Model, schemaBase} from './model.mjs'
+import {domainSchemas, factKinds, factsOpaque, factsTypes, opaqueTypes, protocolTypes} from './selection.mjs'
 import {pythonTypes} from './emit/python-types.mjs'
 import {rustTypes} from './emit/rust-types.mjs'
 import {conceptsPath, withConceptTable} from './concepts.mjs'
 import {csharp} from './emit/csharp.mjs'
 import {csharpTypes} from './emit/csharp-types.mjs'
+import {csharpFacts, kindClass} from './emit/csharp-facts.mjs'
 import {go} from './emit/go.mjs'
 import {goTypes} from './emit/go-types.mjs'
 import {python} from './emit/python.mjs'
@@ -33,6 +34,12 @@ const domains = domainSchemas
   .filter(({kinds}) => kinds.length)
   .map(domain => ({...domain, model: new Model(schemas, {named: domain.named})}))
 
+/** The facts envelope, whose facts stay JSON, and the model of every kind a library reads. */
+const facts = new Model(schemas, {named: factsTypes, opaque: factsOpaque})
+const kinds = [...new Set(Object.values(factKinds).flat())]
+const factKindsModel = new Model(schemas, {named: kinds.map(kind => ({name: kindClass(kind), at: `facts/${kind}/v0.json#`}))})
+const kindSchema = kind => schemas.get(`${schemaBase}facts/${kind}/v0.json`)
+
 /** Every file sdkgen writes, and its text. */
 const outputs = Object.entries({
   ...typescript(contract, weights),
@@ -44,6 +51,7 @@ const outputs = Object.entries({
   ...pythonTypes(protocol, domains),
   ...csharp(contract),
   ...csharpTypes(protocol, domains),
+  ...csharpFacts(facts, factKindsModel, factKinds, kindSchema),
 }).map(([path, lines]) => [path, lines.join('\n')])
 outputs.push([conceptsPath, withConceptTable(readFileSync(join(repository, conceptsPath), 'utf8'), contract)])
 

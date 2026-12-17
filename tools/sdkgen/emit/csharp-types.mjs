@@ -6,8 +6,8 @@
 // `dotnet format` writes it, which CI's .NET job holds it to.
 import {commented, header, pascal} from '../contract.mjs'
 
-const root = 'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Schema'
-const namespace = 'GitHubNext.Projections.Extractor'
+export const root = 'packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/Schema'
+export const namespace = 'GitHubNext.Projections.Extractor'
 
 /** The name of the property an open record keeps unknown fields in. */
 const UNKNOWN = 'Unknown'
@@ -21,7 +21,7 @@ const xml = text =>
     .replaceAll(/\x60([^\x60]+)\x60/gu, '<c>$1</c>')
 
 /** A `<summary>` comment at `indent`, wrapped as the repository's comments are. */
-const summary = (text, indent) => [`${indent}/// <summary>`, ...commented(xml(text), `${indent}/// `), `${indent}/// </summary>`]
+export const summary = (text, indent) => [`${indent}/// <summary>`, ...commented(xml(text), `${indent}/// `), `${indent}/// </summary>`]
 
 /** A type's C# spelling, without the `?` an absent field adds: a named enum is a string, as every enum is. */
 function csharpType(type, enums) {
@@ -58,7 +58,7 @@ const isJson = type => type.kind === 'json'
  * that may be absent is nullable and left out when null; one that may be absent or null is a `Maybe<T>`, left out
  * when absent and written as null when null, so it's written back as it was read.
  */
-function property(field, enums) {
+export function property(field, enums) {
   const type = csharpType(field.type, enums)
   if (field.required) {
     const nullable = field.type.nullable || isJson(field.type)
@@ -92,7 +92,7 @@ function record(type, indent, enums) {
     lines.push(
       ...summary("Fields this release doesn't know, kept so that what is read is written back unchanged.", `${indent}    `),
       `${indent}    [JsonExtensionData]`,
-      `${indent}    public JsonObject? ${UNKNOWN} { get; set; }`,
+      `${indent}    public Dictionary<string, JsonElement>? ${UNKNOWN} { get; set; }`,
       '',
     )
   }
@@ -121,7 +121,7 @@ function enumeration(type, indent) {
 }
 
 /** Every named type of a model, records and enums, a blank line between each. */
-function declarations(model, indent) {
+export function declarations(model, indent) {
   const enums = new Set([...model.types.values()].filter(type => type.kind === 'enum').map(type => type.name))
   return [...model.types.values()].flatMap((type, index) => [
     ...(index ? [''] : []),
@@ -129,8 +129,19 @@ function declarations(model, indent) {
   ])
 }
 
-/** The usings a file's types need: collections, JSON attributes and nodes. */
-const usings = ['using System.Text.Json.Nodes;', 'using System.Text.Json.Serialization;']
+/** Each namespace a generated file may use, and what in its body uses it. */
+const namespaces = [
+  ['System.Diagnostics.CodeAnalysis', /\[Experimental\(/u],
+  ['System.Text.Json', /\bJsonElement\b/u],
+  ['System.Text.Json.Nodes', /\bJson(?:Node|Object|Array)\b/u],
+  ['System.Text.Json.Serialization', /\[Json[A-Z]\w*[(\]]/u],
+]
+
+/** The `using` directives `body`'s lines need, and no others, which the build would reject as unnecessary. */
+export function usingsFor(body) {
+  const text = body.join('\n')
+  return namespaces.filter(([, uses]) => uses.test(text)).map(([name]) => `using ${name};`)
+}
 
 /** A domain kind's factory: the item of that kind, its `data` the record. */
 function factory({collection, kind, data}, indent) {
@@ -172,18 +183,25 @@ function domainFile({document, model, kinds}) {
   for (const {kind} of factories) {
     if (model.types.has(pascal(kind))) throw new Error(`${document}'s kind ${kind} and a record would both be named ${pascal(kind)}`)
   }
-  return [
-    `// ${header.replace('contract.json', 'contract.json and the published schemas')}`,
-    ...usings,
-    '',
-    `namespace ${namespace}.Domains;`,
-    '',
+  return generatedFile(`${namespace}.Domains`, [
     ...summary(`\`${document.replace(/\.json$/u, '')}\`'s kinds, what their \`data\` holds, and a factory per kind.`, ''),
     `public static class ${name}`,
     '{',
     ...declarations(withDocumentedData(model, kinds), '    '),
     ...factories.flatMap(entry => ['', ...factory(entry, '    ')]),
     '}',
+  ])
+}
+
+/** A generated file: the header, the usings its body needs, its namespace and its body. */
+export function generatedFile(space, body) {
+  return [
+    `// ${header.replace('contract.json', 'contract.json and the published schemas')}`,
+    ...usingsFor(body),
+    '',
+    `namespace ${space};`,
+    '',
+    ...body,
     '',
   ]
 }
@@ -191,15 +209,7 @@ function domainFile({document, model, kinds}) {
 /** The protocol's types in one file, and a file per domain schema that refines kinds. */
 export function csharpTypes(protocol, domains) {
   return {
-    [`${root}/Protocol.cs`]: [
-      `// ${header.replace('contract.json', 'contract.json and the published schemas')}`,
-      ...usings,
-      '',
-      `namespace ${namespace};`,
-      '',
-      ...declarations(protocol, ''),
-      '',
-    ],
+    [`${root}/Protocol.cs`]: generatedFile(namespace, declarations(protocol, '')),
     ...Object.fromEntries(
       domains.map(domain => [`${root}/Domains/${pascal(domain.document.replace(/\/v0\.json$/u, ''))}.cs`, domainFile(domain)]),
     ),

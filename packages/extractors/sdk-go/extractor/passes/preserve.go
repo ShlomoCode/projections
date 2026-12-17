@@ -56,7 +56,10 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 	if extended, err = drawn(extended); err != nil {
 		return Composition{}, err
 	}
-	// The extension's first run as it was, before the second could change what the two runs share.
+	// The extension's first run as it was, a copy sharing nothing with the second run, which could change it.
+	if extended, err = snapshot(extended); err != nil {
+		return Composition{}, err
+	}
 	first, err := canonical(extended)
 	if err != nil {
 		return Composition{}, err
@@ -84,7 +87,7 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 			added = append(added, id)
 		}
 	}
-	slices.Sort(added)
+	slices.SortFunc(added, extractor.CompareUTF16)
 	return Composition{BuiltIn: before, Extraction: extended, Added: added}, nil
 }
 

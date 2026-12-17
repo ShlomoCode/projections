@@ -4,7 +4,7 @@
 
 pub mod apart;
 mod context;
-mod contract;
+pub mod contract;
 pub mod database;
 mod descriptor;
 mod entry;
@@ -14,6 +14,7 @@ mod paths;
 mod process;
 pub mod relevance;
 mod report;
+mod say;
 pub mod schema;
 mod source;
 #[cfg(feature = "testing")]

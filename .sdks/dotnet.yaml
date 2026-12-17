@@ -3,12 +3,25 @@
 language: dotnet
 title: C#
 root: packages/extractors/sdk-dotnet
-packages: [packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor]
+packages:
+  [packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor, packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor.Testing]
 published: GitHubNext.Projections.Extractor
 manifest: packages/extractors/sdk-dotnet/GitHubNext.Projections.Extractor/GitHubNext.Projections.Extractor.csproj
 driver:
   build:
-    argv: [dotnet, build, conformance/GitHubNext.Projections.Extractor.Conformance.csproj, -c, Release, -o, '{out}/driver', --nologo, -p:RestoreLockedMode=true, --disable-build-servers]
+    argv:
+      [
+        dotnet,
+        build,
+        conformance/GitHubNext.Projections.Extractor.Conformance.csproj,
+        -c,
+        Release,
+        -o,
+        '{out}/driver',
+        --nologo,
+        -p:RestoreLockedMode=true,
+        --disable-build-servers,
+      ]
     cwd: packages/extractors/sdk-dotnet
   run: {argv: [dotnet, '{out}/driver/GitHubNext.Projections.Extractor.Conformance.dll'], cwd: packages/extractors/sdk-dotnet}
 tiers: [core, paths-and-processes, generated-values, tokens, decomposition]

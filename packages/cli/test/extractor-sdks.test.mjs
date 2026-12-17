@@ -53,6 +53,14 @@ const languages = {
       new RegExp(`^\\t+${name}\\s+[\\w*[\\].]+`, 'mu'),
     ],
   },
+  dotnet: {
+    source: name => name.endsWith('.cs'),
+    declares: name => [
+      new RegExp(`\\b(?:class|record|struct|interface|enum)\\s+${name}\\b`, 'u'),
+      // A public member: a method, a property or a constant.
+      new RegExp(`^\\s*public\\s+[^;=(){}\\n]*\\b${name}\\s*(?:[({<=;]|=>)`, 'mu'),
+    ],
+  },
 }
 
 /** Each SDK `.sdks/` declares, by the title its column has: its packages' sources and how they declare a name. */

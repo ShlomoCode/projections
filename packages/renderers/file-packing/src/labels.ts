@@ -77,13 +77,22 @@ function namedGlyphY(r: number, font: number): number {
  * widest (`widestText`): a difference a held pane draws as its side's value, so a line placed fits there too.
  */
 export function statusWords(row: Circle['row'], changes: readonly ChangePart[]): string[] {
-  return statusParts(row).map(part => (part.status === 'modified' && changes.length ? changes.map(widestText).join(' ') : part.label))
+  return statusPhrases(row, changes).map(phrase => phrase.join(' '))
 }
 
-/** Width of a status line in CSS px, estimated from the label size (sans, about 0.56 em per character). */
+/** Each status part's words: its word alone, or for a modified item each change it names, apart. */
+function statusPhrases(row: Circle['row'], changes: readonly ChangePart[]): string[][] {
+  return statusParts(row).map(part => (part.status === 'modified' && changes.length ? changes.map(widestText) : [part.label]))
+}
+
+/**
+ * Width of a status line in CSS px, estimated from the label size (sans, about 0.56 em per character). Each status part
+ * after the first, and each change after the first, is drawn `statusPartGap` after the one before it.
+ */
 export function statusWidth(row: Circle['row'], font: number, changes: readonly ChangePart[] = []): number {
-  const words = statusWords(row, changes)
-  return words.reduce((sum, word) => sum + (word.length + 2) * font * statusAdvance, 0) + (words.length - 1) * statusPartGap
+  const phrases = statusPhrases(row, changes)
+  const width = (phrase: readonly string[]) => (phrase.join('').length + 2) * font * statusAdvance + (phrase.length - 1) * statusPartGap
+  return phrases.reduce((sum, phrase) => sum + width(phrase), 0) + (phrases.length - 1) * statusPartGap
 }
 
 /** Chord length of a circle of radius `r` at distance `y` from its centre. */

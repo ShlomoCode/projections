@@ -79,7 +79,7 @@
  * Names and status are drawn without a halo, in the ink that contrasts with what they stand on (`data-ink`, the rule
  * `labelInk`): the text color, or on a fill too dark or light for it the stage color, with a muted shade of either.
  */
-.fp-labels [data-ink]:not([data-ink='accent']) {
+.fp-labels [data-ink='text'] {
   --fp-ink: var(--text);
   --fp-ink-muted: var(--muted);
 }

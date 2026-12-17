@@ -28,7 +28,7 @@ import {packSnapshot} from '../node_modules/.cache/test/pack/packing.js'
 import {createPackingTransition, diffPacking} from '../node_modules/.cache/test/transition.js'
 import {sideSnapshot} from '../node_modules/.cache/test/snapshots.js'
 import {depthControl, folderControls} from '../node_modules/.cache/test/controls.js'
-import {liesWithin, placeLabels, statusWords} from '../node_modules/.cache/test/labels.js'
+import {liesWithin, placeLabels, statusWidth, statusWords} from '../node_modules/.cache/test/labels.js'
 import {changeText, circleChanges, distinctNumbers, widestText} from '../node_modules/.cache/test/changes.js'
 
 const engine = createNativeEngine()
@@ -375,6 +375,18 @@ test('a status line is measured at its widest: a difference a held pane draws as
   assert.equal(widestText(delta), '1,000,000,000 B')
   const row = {id: 'f', status: 'modified', before: {id: 'f', kind: 'file', label: 'f'}, after: {id: 'f', kind: 'file', label: 'f'}}
   assert.deepEqual(statusWords(row, [delta]), ['1,000,000,000 B'])
+})
+
+test('a status line is measured with the gap drawn between its changes', async () => {
+  const {statusAdvance, statusPartGap} = await import('../node_modules/.cache/test/constants.js')
+  const row = {id: 's', status: 'modified', before: {id: 's', kind: 'setting', label: 's'}, after: {id: 's', kind: 'setting', label: 's'}}
+  const changes = [
+    {type: 'flag', flag: 'Secret', gained: true},
+    {type: 'flag', flag: 'Beta', gained: false},
+  ]
+  const characters = changes.reduce((sum, change) => sum + changeText(change).length, 0)
+  // The glyph and its space, each change's text, and the gap `StatusLine` draws between the two changes.
+  assert.equal(statusWidth(row, 12, changes), (characters + 2) * 12 * statusAdvance + statusPartGap)
 })
 
 /**

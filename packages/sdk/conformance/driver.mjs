@@ -49,9 +49,8 @@ function protocol(testCase) {
     encoding: 'utf8',
     env: {...process.env, PROJECTIONS_CONFORMANCE_CASE: JSON.stringify(testCase)},
   })
-  if (run.status === 0) return {value: JSON.parse(run.stdout)}
-  // fail() writes its report on stdout and exits with status 1.
-  if (testCase.fail && run.status === 1 && run.stdout) return {value: JSON.parse(run.stdout)}
+  // fail() writes its report on stdout and exits with status 1; anything else that writes exits with 0.
+  if (run.status === (testCase.fail ? 1 : 0) && run.stdout) return {value: JSON.parse(run.stdout)}
   const error = /^error: (.*)$/mu.exec(run.stderr)
   return error ? {error: error[1]} : {error: `the extractor exited with ${run.status}: ${run.stderr}`}
 }

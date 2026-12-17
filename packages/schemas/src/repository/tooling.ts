@@ -95,7 +95,8 @@ const SdkCommand = Closed({
 /**
  * `.sdks/<language>.yaml`: an extractor SDK, as `.built-ins/` declares each built-in. Its root, packages, published
  * name and manifest; its conformance driver (built once, then run once per case, `{out}` naming a directory the runner
- * makes for its build); and the conformance tiers it implements (docs/contracts/extractors.md#conformance). The
+ * makes for its build, `{cargo-target}` Cargo's target directory and `{python}` the Python 3 launcher the runner finds);
+ * and the conformance tiers it implements (docs/contracts/extractors.md#conformance). The
  * conformance runner (tools/scripts/sdk-conformance.mjs) and extractor-sdks.test.mjs read it.
  */
 export const SdkSchema = Closed({

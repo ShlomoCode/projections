@@ -13,6 +13,7 @@ import {pythonTypes} from './emit/python-types.mjs'
 import {rustTypes} from './emit/rust-types.mjs'
 import {conceptsPath, withConceptTable} from './concepts.mjs'
 import {csharp} from './emit/csharp.mjs'
+import {csharpTypes} from './emit/csharp-types.mjs'
 import {go} from './emit/go.mjs'
 import {goTypes} from './emit/go-types.mjs'
 import {python} from './emit/python.mjs'
@@ -42,6 +43,7 @@ const outputs = Object.entries({
   ...rustTypes(protocol, domains),
   ...pythonTypes(protocol, domains),
   ...csharp(contract),
+  ...csharpTypes(protocol, domains),
 }).map(([path, lines]) => [path, lines.join('\n')])
 outputs.push([conceptsPath, withConceptTable(readFileSync(join(repository, conceptsPath), 'utf8'), contract)])
 

@@ -30,6 +30,11 @@ pub struct Request {
     /// Earlier generated values to reuse for an equal basis. Absent when the store is empty or the run regenerates.
     #[serde(rename = "generations", default, skip_serializing_if = "Option::is_none")]
     pub generations: Option<GenerationSnapshot>,
+    /// A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the examined
+    /// revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and
+    /// under container isolation.
+    #[serde(rename = "cache", default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<ExtractorCache>,
 }
 
 /// The projection's ID and definition.
@@ -344,6 +349,18 @@ pub struct GenerationSnapshot {
     /// generated declaration's `path` and its basis digest.
     #[serde(rename = "file")]
     pub file: String,
+}
+
+/// A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the examined
+/// revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and under
+/// container isolation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExtractorCache {
+    /// A directory the extractor may write, also named in `PROJECTIONS_EXTRACTOR_CACHE`: the projection's own, kept
+    /// across runs and revisions and trimmed to a budget, or a private one removed when the run ends when there is
+    /// none.
+    #[serde(rename = "directory")]
+    pub directory: String,
 }
 
 /// A field that may be absent or null: `None` when absent, `Some(None)` when null, so it's written back as it was read.

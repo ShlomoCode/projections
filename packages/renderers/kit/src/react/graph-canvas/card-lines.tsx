@@ -11,7 +11,9 @@ import {
 import type {Entity} from '@githubnext/projections-schemas'
 import type {TransitionNode} from '../../graph-transition.js'
 import {
+  cardLabelRunLines,
   cardTextMetrics,
+  cardWidthRange,
   cardTextWidth,
   contextLength,
   cutText,
@@ -19,7 +21,6 @@ import {
   entityKindLine,
   kindNote,
   kindText,
-  labelRunLines,
   type KindLineText,
 } from '../../card-text.js'
 import {cardLabelRuns} from '../../label-runs.js'
@@ -134,8 +135,11 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
   const besideLabel = fileNode && detailWidth ? cardTextMetrics.detailGap + detailWidth : 0
   const labelRoom = (fileNode ? textRight : labelRight) - textLeft - besideLabel
   const lineLimit = fileNode ? 1 : props.labelLines
-  const shown = labelRunLines(runsOf(entity), labelRoom, lineLimit, textScale)
-  const labels = [node.before, node.after].map(side => (side ? labelRunLines(runsOf(side), labelRoom, lineLimit, textScale) : shown))
+  // Where a label breaks: the card label wrap rule, as a diff card's label breaks (see `cardLabelRunLines`).
+  const widest = cardWidthRange.max - 2 * cardTextMetrics.inset
+  const labelLinesOf = (side: Entity) => cardLabelRunLines(runsOf(side), labelRoom, widest, lineLimit, textScale)
+  const shown = labelLinesOf(entity)
+  const labels = [node.before, node.after].map(side => (side ? labelLinesOf(side) : shown))
   const labelBottom = labelY + (Math.max(...labels.map(lines => lines.length)) - 1) * cardTextMetrics.labelLine
   const cutDetails = details.filter((text, index) => text !== undefined && fileDetails[index] !== shownDetails[index])
   const whole = [

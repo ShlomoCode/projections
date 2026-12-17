@@ -1,0 +1,36 @@
+{
+  "entities": [
+    {
+      "confidence": "authoritative",
+      "data": {
+        "presentation": "formatted",
+        "text": "a\tb\r\n  c  \n\n"
+      },
+      "id": "output:spacing",
+      "kind": "output",
+      "label": "spacing",
+      "labelFormat": "text"
+    },
+    {
+      "confidence": "authoritative",
+      "data": {
+        "presentation": "formatted",
+        "text": "no newline"
+      },
+      "id": "output:unterminated",
+      "kind": "output",
+      "label": "unterminated",
+      "labelFormat": "text"
+    }
+  ],
+  "metadata": {
+    "limitations": [
+      "Command output may depend on external state or tool versions; run in a pinned, trusted environment."
+    ],
+    "source": "CLI stdout"
+  },
+  "presence": "present",
+  "protocolVersion": 0,
+  "relationships": [],
+  "schema": "graph/v0"
+}

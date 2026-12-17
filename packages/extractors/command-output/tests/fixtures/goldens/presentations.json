@@ -1,0 +1,47 @@
+{
+  "entities": [
+    {
+      "confidence": "authoritative",
+      "data": {
+        "presentation": "formatted",
+        "text": "a\n"
+      },
+      "id": "output:default",
+      "kind": "output",
+      "label": "Default",
+      "labelFormat": "text"
+    },
+    {
+      "confidence": "authoritative",
+      "data": {
+        "presentation": "prose",
+        "text": "b\n"
+      },
+      "id": "output:prose",
+      "kind": "output",
+      "label": "Prose",
+      "labelFormat": "text"
+    },
+    {
+      "confidence": "authoritative",
+      "data": {
+        "presentation": "formatted",
+        "text": "c\n"
+      },
+      "id": "output:formatted",
+      "kind": "output",
+      "label": "Formatted",
+      "labelFormat": "text"
+    }
+  ],
+  "metadata": {
+    "limitations": [
+      "Command output may depend on external state or tool versions; run in a pinned, trusted environment."
+    ],
+    "source": "CLI stdout"
+  },
+  "presence": "present",
+  "protocolVersion": 0,
+  "relationships": [],
+  "schema": "graph/v0"
+}

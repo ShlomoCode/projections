@@ -163,14 +163,18 @@ export function cardLabelWidth(label: string, style: 'mono' | 'label', room: num
 /**
  * The card label wrap rule: the characters a line of a label holds on a card whose label lines hold `fits` (both
  * counted in the label's own style), when it may wrap onto `lines` lines on lines of `room` characters (a line of the
- * widest card). Where it wraps onto a narrower balanced block (`wrappedLabelRoom`, the block `cardLabelWidth` sizes
- * the card for), it breaks at that block's width, so where an unchanged card's label breaks depends on the label
- * alone, never on the width its graph's cards share. Otherwise (one line, a label that fits, or a word longer than a
- * line, which no narrower block holds) it uses all the card holds, `fits`.
+ * widest card, see `cardWidthRange`). A label that fits the card's line stays on one line. A longer one breaks at the
+ * balanced block it wraps onto (`wrappedLabelRoom`, the block `cardLabelWidth` sizes the card for) on the widest line
+ * a card reaches: `room`, or this card's own `fits` where the graph's shared width is wider still (a header metric
+ * on another card widens them all), so it takes no more lines than its card needs. Where it breaks then depends only on
+ * the label and the card's width, which is the same at every progress, in every mode that draws the card that wide.
+ * Otherwise (one line, or a word longer than a line, which no narrower block holds) it uses all the card holds, `fits`.
  */
 export function cardLabelWrapRoom(label: string, room: number, fits: number, lines: number = titleLines): number {
-  const block = wrappedLabelRoom(label, room, lines)
-  return lines > 1 && block < room ? Math.min(fits, block) : fits
+  if (lines <= 1 || label.length <= fits) return fits
+  const reach = Math.max(room, fits)
+  const block = wrappedLabelRoom(label, reach, lines)
+  return block < reach ? Math.min(fits, block) : fits
 }
 
 /**
@@ -364,6 +368,26 @@ export function labelRunLines(
   }
   lines.push(line)
   return lines.map(normalizedRuns)
+}
+
+/**
+ * A graph card's label runs on lines `room` card units wide, on a graph whose widest card's label lines are `widest`
+ * units. Runs of one format break by the card label wrap rule (`cardLabelWrapRoom`), by characters of their font, as
+ * an undeclared label always has; mixed runs as `labelRunLines` lays them out in `room`.
+ */
+export function cardLabelRunLines(
+  runs: readonly LabelRun[],
+  room: number,
+  widest: number,
+  max: number = titleLines,
+  textScale = 1,
+): LabelRun[][] {
+  const format = runsFormat(runs)
+  if (format === 'mixed') return labelRunLines(runs, room, max, textScale)
+  const advance = runAdvance(format, textScale)
+  const text = runs.map(run => run.text).join('')
+  const fits = Math.floor(room / advance)
+  return asRuns(cardLabelLines(text, cardLabelWrapRoom(text, Math.floor(widest / advance), fits, max), max), format)
 }
 
 /**

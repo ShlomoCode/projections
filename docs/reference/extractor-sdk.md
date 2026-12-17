@@ -371,6 +371,15 @@ pub const PRIMARY_KEY: &str = "primary-key"
 
 A constraint's `type` for a primary key.
 
+### `EXTRACTOR_CACHE`
+
+```rust
+pub const EXTRACTOR_CACHE: &str = "PROJECTIONS_EXTRACTOR_CACHE"
+```
+
+The variable naming a custom extractor's own cache directory for its projection, the request's
+`cache.directory`: kept across runs and revisions for what it builds and downloads, never its extractions.
+
 ### `TOOLCHAIN_CACHES`
 
 ```rust
@@ -1391,6 +1400,7 @@ so a document read and written back is unchanged.
 | `Entity` | `pub struct Entity { .. }` | One thing an extraction describes. |
 | `Evidence` | `pub struct Evidence { .. }` | Where an item was found: a file and, optionally, a place in it. |
 | `Extraction` | `pub struct Extraction { .. }` | One aspect of the code at one revision, as produced by an extractor on stdout. |
+| `ExtractorCache` | `pub struct ExtractorCache { .. }` | A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the examined revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and under container isolation. |
 | `FileList` | `pub struct FileList { .. }` | The examined revision's own files: what Git lists for it (a commit's tree; in the working tree, tracked files and untracked ones Git doesn't ignore), listed before any prepare step ran, so installed dependencies and generated files are never among them, whatever the mode. The SDKs' `files()` lists these, with `buildOutputs`, within `scope`. Files under `root` that aren't listed (prepare output) can still be read by path. Absent in `git-objects` mode, where the Git tree is the list. |
 | `GenerationSnapshot` | `pub struct GenerationSnapshot { .. }` | Earlier generated values to reuse for an equal basis. Absent when the store is empty or the run regenerates. |
 | `GitObjects` | `pub struct GitObjects { .. }` | In `git-objects` mode: the Git directory and the examined tree. |
@@ -1558,6 +1568,7 @@ same whoever starts it.
 
 | Member | Signature | Description |
 |---|---|---|
+| `cache_directory` | `pub fn cache_directory(&self) -> Option<PathBuf>` | The custom extractor's own cache directory for its projection (`cache.directory`, also in `EXTRACTOR_CACHE`): kept across runs and revisions for what it builds and downloads, never its extractions. `None` for a built-in and under container isolation. |
 | `checkout` | `pub fn checkout(&self) -> Result<PathBuf>` | Where the project's dependencies (such as `node_modules`) are installed for this run: the project's directory in the root itself in place or in a prepared workspace, or in the user's working checkout when a materialized revision borrows them. |
 | `compare` | `pub fn compare(&self, request: &ComparisonRequest<'_>) -> Result<Value>` | The comparison of two extractions (normalized, of one domain schema) by the default comparator or a comparator file, validated against them: for an extractor whose data includes comparisons, such as fixture scenarios. The runner computes it in the same sandbox as any comparison, so it runs no repository code and needs no trust. Only runners that provide the service (the `projections` CLI, for its built-in extractors) can; others fail with an error saying so. |
 | `definition` | `pub fn definition(&self) -> &Value` | The projection definition. |
@@ -2189,6 +2200,20 @@ One aspect of the code at one revision, as produced by an extractor on stdout.
 | `vocabularies` | `pub vocabularies: Option<Vec<String>>` | Vocabularies the extraction follows: typed conventions over its schema, such as `dependency-injection/v0` over `architecture/v0`. The engine checks their rules too. |
 | `volatile` | `pub volatile: Option<Vec<Volatile>>` | Data that may vary between runs at the same revision, such as durations or measurements, and how much. Part of the digest. |
 
+### `schema::ExtractorCache`
+
+```rust
+pub struct ExtractorCache { .. }
+```
+
+A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the examined
+revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and under
+container isolation.
+
+| Member | Signature | Description |
+|---|---|---|
+| `directory` | `pub directory: String` | A directory the extractor may write, also named in `PROJECTIONS_EXTRACTOR_CACHE`: the projection's own, kept across runs and revisions and trimmed to a budget, or a private one removed when the run ends when there is none. |
+
 ### `schema::FileList`
 
 ```rust
@@ -2322,6 +2347,7 @@ The document an extractor receives on stdin.
 
 | Member | Signature | Description |
 |---|---|---|
+| `cache` | `pub cache: Option<ExtractorCache>` | A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the examined revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and under container isolation. |
 | `capabilities` | `pub capabilities: Capabilities` | Whether the run is trusted and may use the network. |
 | `generations` | `pub generations: Option<GenerationSnapshot>` | Earlier generated values to reuse for an equal basis. Absent when the store is empty or the run regenerates. |
 | `projection` | `pub projection: Projection` | The projection's ID and definition. |

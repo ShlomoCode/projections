@@ -49,6 +49,19 @@ public sealed class SourceLocation : Fact
     [JsonPropertyName("column")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Column { get; set; }
+
+    /// <summary>
+    /// Checks the fact's fields against the constraints of its kind's schema.
+    /// </summary>
+    protected internal override void Check()
+    {
+        base.Check();
+        CheckMinLength("of", Of, 1);
+        CheckMinLength("path", Path, 1);
+        CheckMaxLength("path", Path, 1024);
+        CheckMinimum("line", Line, 1);
+        CheckMinimum("column", Column, 1);
+    }
 }
 
 /// <summary>

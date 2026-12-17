@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace GitHubNext.Projections.Extractor;
 
@@ -29,6 +31,61 @@ public abstract class Fact
     /// <summary>Fields this release doesn't know, kept so that what is read is written back unchanged.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unknown { get; set; }
+
+    /// <summary>
+    /// Checks the fact against its kind's schema where its type can't: lengths, patterns and bounds. A kind's generated
+    /// class overrides it; an error says which field and why.
+    /// </summary>
+    /// <exception cref="ArgumentException">A field breaks its kind's schema.</exception>
+    protected internal virtual void Check() => CheckMinLength("id", Id, 1);
+
+    /// <summary><paramref name="value"/>, the field <paramref name="field"/>, has at least <paramref name="least"/> characters, when it is there.</summary>
+    protected static void CheckMinLength(string field, string? value, int least)
+    {
+        if (value is not null && Characters(value) < least)
+        {
+            throw new ArgumentException($"its {field} must have at least {least} characters, not {Characters(value)}");
+        }
+    }
+
+    /// <summary><paramref name="value"/>, the field <paramref name="field"/>, has at most <paramref name="most"/> characters, when it is there.</summary>
+    protected static void CheckMaxLength(string field, string? value, int most)
+    {
+        if (value is not null && Characters(value) > most)
+        {
+            throw new ArgumentException($"its {field} must have at most {most} characters, not {Characters(value)}");
+        }
+    }
+
+    /// <summary><paramref name="value"/>, the field <paramref name="field"/>, matches <paramref name="pattern"/>, when it is there.</summary>
+    protected static void CheckPattern(string field, string? value, string pattern)
+    {
+        if (value is not null && !Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant))
+        {
+            throw new ArgumentException($"its {field} must match {pattern}, not {JsonSerializer.Serialize(value)}");
+        }
+    }
+
+    /// <summary><paramref name="value"/>, the field <paramref name="field"/>, is at least <paramref name="least"/>, when it is there.</summary>
+    protected static void CheckMinimum(string field, double? value, double least)
+    {
+        if (value < least)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"its {field} must be at least {least}, not {value}"));
+        }
+    }
+
+    /// <summary><paramref name="value"/>, the field <paramref name="field"/>, is at most <paramref name="most"/>, when it is there.</summary>
+    protected static void CheckMaximum(string field, double? value, double most)
+    {
+        if (value > most)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"its {field} must be at most {most}, not {value}"));
+        }
+    }
+
+    /// <summary>How many characters JSON Schema counts in <paramref name="value"/>: Unicode code points.</summary>
+    private static int Characters(string value) => value.EnumerateRunes().Count();
 }
 
 /// <summary>A fact of a kind the reader doesn't type: its kind and ID, and the whole object as it was read.</summary>

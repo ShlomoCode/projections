@@ -51,7 +51,7 @@ const outputs = Object.entries({
   ...pythonTypes(protocol, domains),
   ...csharp(contract, weights),
   ...csharpTypes(protocol, domains),
-  ...csharpFacts(facts, factKindsModel, factKinds, kindSchema),
+  ...csharpFacts(facts, factKindsModel, factKinds, kindSchema, id => schemas.get(id)),
 }).map(([path, lines]) => [path, lines.join('\n')])
 outputs.push([conceptsPath, withConceptTable(readFileSync(join(repository, conceptsPath), 'utf8'), contract)])
 

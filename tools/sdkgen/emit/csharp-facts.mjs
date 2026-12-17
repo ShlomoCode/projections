@@ -23,8 +23,44 @@ const libraries = {
   shared: {directory: root, namespace, holder: 'SharedFacts', description: 'The fact kinds every library reads.'},
 }
 
+/** The checks a field's schema asks for beyond its type, by keyword: `Fact`'s helper and the value it takes. */
+const checks = [
+  ['minLength', 'CheckMinLength', String],
+  ['maxLength', 'CheckMaxLength', String],
+  ['pattern', 'CheckPattern', JSON.stringify],
+  ['minimum', 'CheckMinimum', String],
+  ['maximum', 'CheckMaximum', String],
+]
+
+/** The schema at `node`, its `$ref` followed (`#/$defs/id` in the kind's own document, or another's). */
+function resolved(node, document, schemaAt) {
+  if (!node.$ref) return node
+  const [target, pointer = ''] = node.$ref.startsWith('#') ? [document, node.$ref.slice(1)] : node.$ref.split('#')
+  const found = pointer
+    .split('/')
+    .slice(1)
+    .reduce((at, part) => at?.[part], schemaAt(target))
+  if (!found) throw new Error(`${document}: ${node.$ref} names nothing`)
+  return {...resolved(found, target, schemaAt), ...Object.fromEntries(Object.entries(node).filter(([key]) => key !== '$ref'))}
+}
+
+/** The `Check()` of a kind's fields: a line per constraint its schema puts on a field beyond its type. */
+function checkLines(schema, schemaAt) {
+  const lines = []
+  for (const [field, node] of Object.entries(schema.properties ?? {})) {
+    if (field === 'kind' || field === 'id') continue
+    const constrained = resolved(node, schema.$id, schemaAt)
+    for (const [keyword, helper, literal] of checks) {
+      if (constrained[keyword] !== undefined) {
+        lines.push(`        ${helper}(${JSON.stringify(field)}, ${pascal(field)}, ${literal(constrained[keyword])});`)
+      }
+    }
+  }
+  return lines
+}
+
 /** A kind's class: its fields beside `kind` and `id`, which `Fact` holds with the fields this release doesn't know. */
-function kindDeclaration(kind, type, schema) {
+function kindDeclaration(kind, type, schema, schemaAt) {
   const name = kindClass(kind)
   const experimental = schema.stability === 'experimental'
   const lines = [
@@ -63,14 +99,26 @@ function kindDeclaration(kind, type, schema) {
       `    public ${modifiers}${spelledType} ${property_} { get; set; }`,
     )
   }
+  const constraints = checkLines(schema, schemaAt)
+  if (constraints.length) {
+    lines.push(
+      '',
+      ...summary("Checks the fact's fields against the constraints of its kind's schema.", '    '),
+      '    protected internal override void Check()',
+      '    {',
+      '        base.Check();',
+      ...constraints,
+      '    }',
+    )
+  }
   lines.push('}')
   return {lines, experimental, requiresId: type.fields.some(field => field.name === 'id' && field.required)}
 }
 
 /** A library's file: its kinds' classes, and the kinds its reader types. */
-function libraryFile(library, kinds, schemas, model) {
+function libraryFile(library, kinds, schemas, model, schemaAt) {
   const {namespace: space, holder, description} = libraries[library]
-  const declared = kinds.map(kind => ({kind, ...kindDeclaration(kind, model.types.get(kindClass(kind)), schemas(kind))}))
+  const declared = kinds.map(kind => ({kind, ...kindDeclaration(kind, model.types.get(kindClass(kind)), schemas(kind), schemaAt)}))
   const anyExperimental = declared.some(({experimental}) => experimental)
   const registered = declared.map(
     ({kind, requiresId}) => `.With<${kindClass(kind)}>(${kindClass(kind)}.KindName, requiresId: ${requiresId})`,
@@ -90,13 +138,13 @@ function libraryFile(library, kinds, schemas, model) {
 }
 
 /** The envelope's file, and each library's. */
-export function csharpFacts(envelope, kindsModel, factKinds, schemaOf) {
+export function csharpFacts(envelope, kindsModel, factKinds, schemaOf, schemaAt) {
   return {
     [`${root}/Facts.cs`]: generatedFile(namespace, declarations(envelope, '')),
     ...Object.fromEntries(
       Object.entries(factKinds).map(([library, kinds]) => [
         `${libraries[library].directory}/${libraries[library].holder}.cs`,
-        libraryFile(library, kinds, schemaOf, kindsModel),
+        libraryFile(library, kinds, schemaOf, kindsModel, schemaAt),
       ]),
     ),
   }

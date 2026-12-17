@@ -87,4 +87,18 @@ export const sdkFamilies: readonly SdkFamily[] = [
     cases: 'token-estimates.json',
     description: "Text, an estimator version and a family; the reference estimator's estimate, or its message.",
   },
+  {
+    name: 'composition',
+    tier: 'decomposition',
+    cases: 'sdk/composition.json',
+    description:
+      'Passes and operations on them (before, after, in place of, without); the order they run in, or the shared message for a pass the composition lacks or has twice.',
+  },
+  {
+    name: 'preservation',
+    tier: 'decomposition',
+    cases: 'sdk/preservation.json',
+    description:
+      "A built-in's extraction and an extension's; the items the extension adds, or the shared message for one it lost or changed, another schema or another extraction when run again.",
+  },
 ]

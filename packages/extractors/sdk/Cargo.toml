@@ -26,8 +26,13 @@ yaml-rust2 = { version = "0.13.0", default-features = false }
 libc = "0.2"
 
 [features]
-# Test contexts and golden-file helpers for extractor tests.
+# Test contexts, golden-file helpers and the extension conformance harness for extractor tests.
 testing = []
+
+# The conformance driver (.sdks/rust.yaml) runs the harness.
+[[example]]
+name = "conformance"
+required-features = ["testing"]
 
 [dev-dependencies]
 tempfile = "3"

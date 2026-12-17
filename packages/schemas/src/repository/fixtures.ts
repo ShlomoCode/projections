@@ -404,7 +404,7 @@ export const SdkGapsSchema = Closed({
 
 /**
  * `packages/schemas/fixtures/sdk/<family>.json` for the families whose cases have no shape of their own here (files,
- * canonical, generations, paths, processes): each case has an `id`, what it gives, and an `expected` value or an
+ * canonical, generations, paths, processes, composition, preservation): each case has an `id`, what it gives, and an `expected` value or an
  * `error`, as the family's `description` says.
  */
 export const SdkCasesSchema = Closed({

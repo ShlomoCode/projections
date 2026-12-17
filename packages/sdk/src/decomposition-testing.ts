@@ -2,6 +2,8 @@ import {ExtractionSchema, JsonValue, SafeNumber} from '@githubnext/projections-s
 import type {Entity, Extraction, Relationship} from '@githubnext/projections-schemas'
 import {Value} from 'typebox/value'
 import {canonicalJson} from './decomposition.ts'
+import {DEFAULT_SCHEMA} from './extractor/constants/contract.generated.ts'
+import {say} from './extractor/messages.ts'
 import {MAX_EXTRACTION_DEPTH} from './decomposition/constants.ts'
 import {sortedItems} from './extractor/result.ts'
 import {withFreshSubject} from './extractor/subject.ts'
@@ -65,11 +67,13 @@ function normalize(document: Extraction): Extraction {
 
 /** Check additive preservation, determinism and extraction structure; return the extractions for assertions. */
 export async function compose(options: ComposeOptions): Promise<Composition> {
-  const builtIn = normalize(await withFreshSubject(options.builtIn))
-  const extended = normalize(await withFreshSubject(options.extend))
+  const drawn = await withFreshSubject(options.builtIn)
+  const drawnByExtension = await withFreshSubject(options.extend)
+  if ((drawn.schema ?? DEFAULT_SCHEMA) !== (drawnByExtension.schema ?? DEFAULT_SCHEMA)) throw new Error(say('extensionChangedSchema'))
+  const builtIn = normalize(drawn)
+  const extended = normalize(drawnByExtension)
   const repeated = normalize(await withFreshSubject(options.extend))
-  if (builtIn.schema !== extended.schema) throw new Error('The extension changed the built-in schema')
-  if (canonicalJson(extended) !== canonicalJson(repeated)) throw new Error('The extension is not deterministic')
+  if (canonicalJson(extended) !== canonicalJson(repeated)) throw new Error(say('extensionNotDeterministic'))
   const compare = (before: Entity | Relationship, after: Entity | Relationship) =>
     canonicalJson(before) === canonicalJson(after) || options.equivalent?.(structuredClone(before), structuredClone(after)) === true
   for (const [before, after] of [
@@ -79,8 +83,8 @@ export async function compose(options: ComposeOptions): Promise<Composition> {
     const byId = new Map(after.map(item => [item.id, item]))
     for (const item of before) {
       const found = byId.get(item.id)
-      if (!found) throw new Error(`The extension lost built-in item ${item.id}`)
-      if (!compare(item, found)) throw new Error(`The extension changed built-in item ${item.id}`)
+      if (!found) throw new Error(say('extensionLostItem', {id: item.id}))
+      if (!compare(item, found)) throw new Error(say('extensionChangedItem', {id: item.id}))
     }
   }
   const existing = new Set([...builtIn.entities, ...builtIn.relationships].map(item => item.id))

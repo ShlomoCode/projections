@@ -12,8 +12,7 @@ import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual, parseArgs} from 'node:util'
 import {parse} from 'yaml'
 import {cargoTargetDirectory} from './cargo-target-directory.mjs'
-import {baseRevision} from './check-built-ins/base.mjs'
-import {addedGaps} from './sdk-conformance/ratchet.mjs'
+import {ratchet} from './sdk-conformance/ratchet.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
@@ -207,6 +206,12 @@ function runSdk(sdk, {contract, gaps}, options) {
             encoding: 'utf8',
           })
           ran++
+          // A driver answers an SDK's failure as JSON and exits 0: a crash or another exit is the driver's own failure.
+          if (answered.error || answered.status !== 0) {
+            const why = answered.error?.message ?? `exited with ${answered.status ?? answered.signal}`
+            failures.push({family: family.name, id: given.id, message: `the driver ${why}: ${answered.stderr}`})
+            continue
+          }
           let answer
           try {
             answer = JSON.parse(answered.stdout)
@@ -241,27 +246,6 @@ function selectorProblems({contract, sdks}, options) {
   return problems
 }
 
-/** Runs Git in the repository: whether it succeeded, and what it wrote. */
-function git(...args) {
-  const ran = spawnSync('git', args, {cwd: root, encoding: 'utf8'})
-  return {ok: ran.status === 0, output: (ran.stdout ?? '').trim()}
-}
-
-/**
- * The gaps added for cases an SDK ran in the base revision (`--base`, else as check-built-ins finds it), which only
- * shrink. Without a base it can't tell: a problem in CI, which must compare, and unchecked elsewhere.
- */
-function ratchet(loaded) {
-  const base = baseRevision(git, process.argv, process.env)
-  if (!base) {
-    return process.env.CI ? ['No base revision to compare gaps.json with: fetch the base branch, or pass --base <revision>'] : []
-  }
-  return addedGaps(loaded.gaps, base, path => {
-    const shown = git('show', `${base}:${path}`)
-    return shown.ok ? shown.output : undefined
-  })
-}
-
 function main() {
   const {values: options} = parseArgs({
     options: {
@@ -273,7 +257,7 @@ function main() {
     },
   })
   const loaded = suite()
-  const problems = [...gapProblems(loaded), ...ratchet(loaded), ...selectorProblems(loaded, options)]
+  const problems = [...gapProblems(loaded), ...ratchet(loaded.gaps, root), ...selectorProblems(loaded, options)]
   const results = loaded.sdks
     .filter(sdk => !options.sdk || options.sdk.includes(sdk.language))
     .map(sdk => ({sdk: sdk.language, ...runSdk(sdk, loaded, options)}))

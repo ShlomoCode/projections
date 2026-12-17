@@ -72,19 +72,25 @@ export {presenceFigures, presenceSentence, viewPresence} from './presence.js'
 export {
   enforcementWords,
   exceptedText,
+  exceptionProblemWords,
+  markdownCode,
   resolveSummaryFilter,
   rowViolations,
   verificationAnnotations,
+  verificationFigureKey,
   verificationPasses,
   verificationSentence,
   verificationStatus,
+  verificationToggle,
   verificationView,
   violationItemsOf,
+  violationStanding,
   violationsFilter,
   violationsText,
 } from './verification.js'
 export type {ExceptionProblem, RuleViolation, UnjudgedRule, VerificationView, ViolationItem} from './verification.js'
 export type {SummaryFigure, SummaryFilter, SummaryKind} from './summary.js'
+export {summaryFactIconVariant} from './constants.js'
 export {chooseFitPlan, fitWidth, toolbarHysteresis, useFitPlan} from './fit-plan.js'
 export type {FitChoice, FitHysteresis, FitPlanOptions} from './fit-plan.js'
 export {
@@ -211,6 +217,7 @@ export {copilotCanvasThemeTokens, copilotCanvasVariableNames, readCopilotCanvasT
 export type {CopilotCanvasTheme, CopilotCanvasVariables} from './copilot-canvas-theme.js'
 export {formatThemeSeed, parseThemeSeed, parseThemeSeedText, themeSeedKeys, themeSeedMaxLength, themeSeedTokens} from './theme-seed.js'
 export type {ThemeSeed, ThemeSeedColors, ThemeSeedResult} from './theme-seed.js'
+export {githubThemeSeed, githubThemeTokens} from './github-theme.js'
 export {
   rendererContentSecurityPolicy,
   rendererMetaContentSecurityPolicy,
@@ -222,10 +229,13 @@ export {
   badgeIconNames,
   controlIcons,
   controlValues,
+  defaultIconVariant,
   defaultThemeTokens,
   iconMaskStyle,
   iconNames,
   iconToken,
+  iconVariants,
+  variantIconNames,
   isControlValue,
   isIconValue,
   isPropertyPath,
@@ -265,6 +275,8 @@ export type {
   ThemeTokenName,
   IconName,
   IconTokenName,
+  IconVariant,
+  VariantIconName,
 } from '@githubnext/projections-renderer-sdk/protocol'
 export {
   kindCountText,

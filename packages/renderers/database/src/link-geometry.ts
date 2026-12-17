@@ -33,7 +33,7 @@ export function linkHead(link: FrameLink, outset = 0) {
  * way its turns take the kit's one radius (`orthogonalSpline`) and it ends
  * with a straight lead-in along the arrowhead's axis.
  */
-export function linkRoute(link: FrameLink): Spline {
+export function linkRoute(link: Pick<FrameLink, 'points' | 'sides' | 'shape' | 'tracks'>): Spline {
   const points = link.points
   if (link.shape === 'orthogonal') {
     // Leaves its side, runs along a lane and comes back: drawn as every route is, then the lead-in into its side.

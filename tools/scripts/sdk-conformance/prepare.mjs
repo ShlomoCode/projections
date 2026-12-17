@@ -81,9 +81,13 @@ function preparedFiles(testCase) {
   written(revision, testCase.files)
   if (testCase.git) {
     git(revision, 'init', '-q')
+    // The SDKs list a checkout with git ls-files, which would read the user's own excludes: none, so only the case's.
+    writeFileSync(join(directory, 'excludes'), '')
+    git(revision, 'config', 'core.excludesFile', join(directory, 'excludes'))
     written(revision, testCase.git.tracked)
     git(revision, 'add', '-A')
     git(revision, 'commit', '-q', '-m', 'conformance')
+    for (const name of testCase.git.deleted ?? []) rmSync(join(revision, name))
     written(revision, [...(testCase.git.untracked ?? []), ...(testCase.git.ignored ?? [])])
     if (testCase.git.ignored) writeFileSync(join(revision, '.gitignore'), `${testCase.git.ignored.join('\n')}\n`)
   }
@@ -125,23 +129,32 @@ function text(given) {
   return given.repeat.repeat(given.times)
 }
 
-/** The tool a processes case runs: this Node with a script writing what the case says, or one that doesn't exist. */
-function tool(given) {
-  if (given === 'missing') return [join(tmpdir(), 'projections-conformance-missing-tool')]
+/**
+ * The tool a processes case runs: this Node with a script, in `directory`, writing what the case says (a file, since
+ * its output can be longer than Windows allows a command line), or one that doesn't exist.
+ */
+function tool(given, directory) {
+  if (given === 'missing') return [join(directory, 'missing-tool')]
   const writes = {stdout: text(given.stdout), stderr: text(given.stderr), exit: given.exit ?? 0}
-  const script = `const t = ${JSON.stringify(writes)}
+  const script = join(directory, 'tool.cjs')
+  writeFileSync(
+    script,
+    `const t = ${JSON.stringify(writes)}
 process.stdout.write(Buffer.from(t.stdout, 'latin1'))
 process.stderr.write(Buffer.from(t.stderr, 'latin1'))
-process.exitCode = t.exit`
-  return [process.execPath, '-e', script]
+process.exitCode = t.exit
+`,
+  )
+  return [process.execPath, script]
 }
 
 /** A processes case ready for a driver: its tool's argv, its expected texts written out and `{tool}` filled. */
 function preparedProcesses(testCase) {
-  const argv = tool(testCase.tool)
+  const {directory, cleanup} = temporary()
+  const argv = tool(testCase.tool, directory)
   const expected = testCase.expected && Object.fromEntries(Object.entries(testCase.expected).map(([key, value]) => [key, text(value)]))
   const error = testCase.error?.replaceAll('{tool}', argv[0])
-  return {testCase: {...testCase, argv, ...(expected ? {expected} : {}), ...(error ? {error} : {})}}
+  return {testCase: {...testCase, argv, ...(expected ? {expected} : {}), ...(error ? {error} : {})}, cleanup}
 }
 
 /** A case ready for a driver: with what its family needs on disk, and how to remove it. */

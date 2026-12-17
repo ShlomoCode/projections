@@ -4,7 +4,11 @@
 //! point's.
 
 use anyhow::{Context as _, Result, bail, ensure};
-use projections_extractor_sdk::passes::{Pass, Passes};
+use projections_extractor_sdk::passes::{self, Plain};
+
+/// A composition case's state: the names of the passes that ran.
+type Pass = passes::Pass<Plain<Vec<String>>>;
+type Passes = passes::Passes<Plain<Vec<String>>>;
 use projections_extractor_sdk::{
     Basis, Context, Diagnostic, Failure, Generations, canonical_json, contract, fail, path, project_path, schema, serve, slashed,
     spawn_bounded, testing, windows_reason,
@@ -257,7 +261,7 @@ fn processes(case: &Value) -> Result<Value> {
 /// A composition case: its passes composed as the case says, then checked, or run (each pass records its name, and
 /// one named `fails` fails), with the names in order.
 fn composition(case: &Value) -> Result<Value> {
-    let pass = |name: &str| -> Pass<Vec<String>> {
+    let pass = |name: &str| -> Pass {
         let named = name.to_owned();
         Pass::new(name, move |ran: &mut Vec<String>| {
             ensure!(named != "fails", "the pass `fails` ran");
@@ -266,7 +270,7 @@ fn composition(case: &Value) -> Result<Value> {
         })
     };
     let names = |value: &Value| -> Vec<String> { serde_json::from_value(value.clone()).unwrap_or_default() };
-    let mut passes = Passes(names(&case["passes"]).iter().map(|name| pass(name)).collect());
+    let mut passes = Passes::from(names(&case["passes"]).iter().map(|name| pass(name)).collect::<Vec<_>>());
     for operation in case["operations"].as_array().into_iter().flatten() {
         let name = operation[1].as_str().unwrap_or_default();
         passes = match operation[0].as_str().unwrap_or_default() {

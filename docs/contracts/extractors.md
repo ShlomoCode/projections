@@ -406,7 +406,6 @@ rather than the table:
 | The definition | `Request.definition` | `Request.definition` | `Context::definition` | `Request.Definition` |
 | Its inputs | `Request.inputs` | `Request.inputs` | `input` | `Request.Inputs`, `Request.DecodeInputs` |
 | Installed dependencies | `Request.checkout` | `Request.checkout` | `Context::checkout` | `Request.Checkout` |
-| The extractor's cache | `Request.cacheDirectory` | `Request.cache_directory` | `Context::cache_directory` | `Request.CacheDirectory` |
 | Trust | `Request.trusted` | `Request.trusted` | `Context::trusted` | `Request.Trusted` |
 | Upstream extractions | `Request.upstream` | `Request.upstream` | `Context::upstream` | `Request.Upstream` |
 | A subject anchor, a path | `Request.subjectExists()` | `Request.subject_exists()` | `Context::subject_exists` | `Request.SubjectExists` |

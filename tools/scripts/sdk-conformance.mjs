@@ -3,7 +3,7 @@
 // minus the gaps `packages/schemas/fixtures/sdk/gaps.json` declares, comparing what the driver answers with what the
 // case expects. `tools test sdk-conformance` runs it.
 //
-//   node tools/scripts/sdk-conformance.mjs [--sdk <language>] [--family <name>] [--filter <text>] [--base <revision>] [--json]
+//   node tools/scripts/sdk-conformance.mjs [--sdk <language>]… [--family <name>] [--filter <text>] [--base <revision>] [--json]
 import {spawnSync} from 'node:child_process'
 import {mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -79,8 +79,7 @@ export function gapProblems({contract, sdks, gaps}, repository = root) {
 const pathFamilies = new Set(['protocol'])
 
 /** `value` with Windows separators written as `/`, as the cases are, in a family whose answers hold paths. */
-const portable = (family, value) =>
-  pathFamilies.has(family) ? JSON.parse(JSON.stringify(value).replaceAll('\\\\', '/')) : value
+const portable = (family, value) => (pathFamilies.has(family) ? JSON.parse(JSON.stringify(value).replaceAll('\\\\', '/')) : value)
 
 /** `value`'s fields that `wanted` has. */
 const pick = (value, wanted) => Object.fromEntries(Object.keys(wanted).map(key => [key, value?.[key]]))
@@ -231,8 +230,10 @@ function runSdk(sdk, {contract, gaps}, options) {
 /** A selector that names no SDK or family, which would otherwise run nothing and pass. */
 function selectorProblems({contract, sdks}, options) {
   const problems = []
-  if (options.sdk && !sdks.some(sdk => sdk.language === options.sdk)) {
-    problems.push(`--sdk ${options.sdk}: .sdks/ declares ${sdks.map(sdk => sdk.language).join(', ')}`)
+  for (const language of options.sdk ?? []) {
+    if (!sdks.some(sdk => sdk.language === language)) {
+      problems.push(`--sdk ${language}: .sdks/ declares ${sdks.map(sdk => sdk.language).join(', ')}`)
+    }
   }
   if (options.family && !contract.families.some(family => family.name === options.family)) {
     problems.push(`--family ${options.family}: the contract's families are ${contract.families.map(family => family.name).join(', ')}`)
@@ -264,7 +265,7 @@ function ratchet(loaded) {
 function main() {
   const {values: options} = parseArgs({
     options: {
-      sdk: {type: 'string'},
+      sdk: {type: 'string', multiple: true},
       family: {type: 'string'},
       filter: {type: 'string'},
       base: {type: 'string'},
@@ -274,7 +275,7 @@ function main() {
   const loaded = suite()
   const problems = [...gapProblems(loaded), ...ratchet(loaded), ...selectorProblems(loaded, options)]
   const results = loaded.sdks
-    .filter(sdk => !options.sdk || sdk.language === options.sdk)
+    .filter(sdk => !options.sdk || options.sdk.includes(sdk.language))
     .map(sdk => ({sdk: sdk.language, ...runSdk(sdk, loaded, options)}))
   const failed = problems.length > 0 || results.some(result => result.failures.length > 0)
   if (options.json) process.stdout.write(`${JSON.stringify({status: failed ? 'fail' : 'pass', problems, results}, null, 2)}\n`)

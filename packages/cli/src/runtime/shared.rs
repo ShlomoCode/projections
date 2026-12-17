@@ -17,7 +17,12 @@ pub fn shared_reason(failure: &super::ProcessFailure) -> String {
 pub(crate) fn shared_reason_in(failure: &super::ProcessFailure, log: Option<&str>) -> String {
     let place = log.map_or_else(|| "the run's log".to_owned(), |url| format!("the run's log ({url})"));
     if let Some(failed) = structured(failure) {
-        let envelope = failed.envelope();
+        // The summary is bounded on its own, so its first error's location and code, and where the rest is, are kept.
+        let envelope = projections_extractor_sdk::Failed {
+            summary: bounded_summary(&failed.summary),
+            ..failed.clone()
+        }
+        .envelope();
         let withheld = failed.first.is_some() || !failure.stderr.is_empty();
         return if withheld {
             sentence(&envelope, &format!("What the tool said is in {place}."))
@@ -55,6 +60,17 @@ pub(crate) fn run_log(variable: impl Fn(&str) -> Option<String>) -> Option<Strin
         && number(&run)
         && number(&attempt);
     valid.then(|| format!("https://{host}/{owner}/{name}/actions/runs/{run}/attempts/{attempt}"))
+}
+
+/// An extractor's `summary`, its credentials removed from all of it before it is cut to
+/// [`super::constants::MAX_SHARED_SUMMARY_CHARS`] characters with an ellipsis, since a cut could keep a URL's password
+/// without the `@host` that marks it as one.
+fn bounded_summary(summary: &str) -> String {
+    let summary = projections_extractor_sdk::redaction::without_credentials(summary);
+    match summary.char_indices().nth(super::constants::MAX_SHARED_SUMMARY_CHARS) {
+        Some((at, _)) => format!("{}…", &summary[..at]),
+        None => summary.into_owned(),
+    }
 }
 
 /// `first`, then `then`, as two sentences.
@@ -97,6 +113,40 @@ pub(crate) mod tests {
             }
         };
         assert_eq!(super::run_log(odd), None);
+    }
+
+    #[test]
+    fn a_long_summary_keeps_its_first_error_s_location_and_code_and_the_whole_log_reference() {
+        let url = "https://github.com/example/shop/actions/runs/4242/attempts/2";
+        let reported = |summary: &str| {
+            let report = serde_json::json!({"protocolVersion": 0, "failure": {"summary": summary,
+                "first": {"message": "pj-canary-message", "path": "src/App.cs", "line": 12, "code": "CS0103"}}});
+            super::super::ProcessFailure {
+                stdout: report.to_string().into_bytes(),
+                ..super::super::ProcessFailure::exited("projections", "projections exited with 1", "", false)
+            }
+        };
+        let tail = format!(". First: src/App.cs:12 CS0103. What the tool said is in the run's log ({url}).");
+        for length in [1000, 990, 600] {
+            let shared = super::shared_reason_in(&reported(&"x".repeat(length)), Some(url));
+            assert!(
+                shared.ends_with(&format!("{}…{tail}", "x".repeat(super::super::constants::MAX_SHARED_SUMMARY_CHARS))),
+                "{shared}"
+            );
+        }
+        // A password across where the summary is cut is removed, not cut in two.
+        let at = super::super::constants::MAX_SHARED_SUMMARY_CHARS - 20;
+        let shared = super::shared_reason_in(
+            &reported(&format!("{} https://user:pj-canary-secret@db.example.test/x", "x".repeat(at))),
+            Some(url),
+        );
+        assert!(
+            !shared.contains("pj-canary") && !shared.contains("user:") && shared.ends_with(&tail),
+            "{shared}"
+        );
+        // A short one is whole.
+        let shared = super::shared_reason_in(&reported("The build failed"), Some(url));
+        assert_eq!(shared, format!("The build failed{tail}"));
     }
 
     #[test]

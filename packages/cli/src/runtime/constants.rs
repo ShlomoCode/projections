@@ -1,8 +1,12 @@
 //! Sizes and names the runtime's failure reporting uses.
 
-/// The most characters a failed process's reason keeps in a diagnostic or in the run's log line that names it: a
-/// reason is one line someone reads.
+/// The most characters a failed process's reason keeps in the run's log line that names it: a reason is one line
+/// someone reads.
 pub(super) const MAX_REASON_CHARS: usize = 1000;
+
+/// The most characters of an extractor's summary a shared diagnostic keeps: bounded apart from its first error's
+/// location and code and the reference to the run's log, which are always kept whole after it.
+pub(super) const MAX_SHARED_SUMMARY_CHARS: usize = 500;
 
 /// The most bytes of a failed process's stderr the run's log repeats (its start and end when it is longer), as the
 /// CLI's own error report keeps.

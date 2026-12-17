@@ -95,8 +95,19 @@ pub fn diagnostic(error: &anyhow::Error) -> Value {
 /// A failure as the run's log says it: [`diagnostic`]'s message with, for a process that failed, what it or its tool
 /// said ([`super::reasons::process_reason`]), its URL credentials removed.
 pub fn detail(error: &anyhow::Error) -> String {
-    let message = diagnostic_message(error, super::reasons::process_reason);
+    let message = diagnostic_message(error, logged_reason);
     projections_extractor_sdk::redaction::without_credentials(&message).into_owned()
+}
+
+/// Why a process failed, as the run's log says it ([`super::reasons::process_reason`]): its credentials removed from
+/// all of it before it is cut to [`super::constants::MAX_REASON_CHARS`], since a cut could keep a URL's password
+/// without the `@host` that marks it as one.
+fn logged_reason(failure: &super::ProcessFailure) -> String {
+    let reason = super::reasons::process_reason(failure);
+    projections_extractor_sdk::redaction::without_credentials(&reason)
+        .chars()
+        .take(super::constants::MAX_REASON_CHARS)
+        .collect()
 }
 
 /// A failure as the run's log records it, which a shared diagnostic points to: [`detail`], then, for a process that
@@ -136,9 +147,9 @@ fn untrusted(text: &str, token: Option<&str>) -> String {
     }
 }
 
-/// What a failure says, once: for a process that failed, why (by `reason`) rather than the process's own path and its
-/// whole stderr, which the raw output keeps; then what the runner knows about the run that the extractor doesn't
-/// ([`super::reasons::Circumstance`]).
+/// What a failure says, once: for a process that failed, why (by `reason`, which bounds what it says) rather than the
+/// process's own path and its whole stderr, which the raw output keeps; then what the runner knows about the run that
+/// the extractor doesn't ([`super::reasons::Circumstance`]).
 fn diagnostic_message(error: &anyhow::Error, reason: fn(&super::ProcessFailure) -> String) -> String {
     use super::reasons::{Circumstance, with_circumstances};
     let mut parts = vec![];
@@ -151,10 +162,7 @@ fn diagnostic_message(error: &anyhow::Error, reason: fn(&super::ProcessFailure) 
         if let Some(failure) = cause.downcast_ref::<super::ProcessFailure>()
             && !failure.is_git()
         {
-            // Credentials are removed from the whole reason before it is cut, which could keep a URL's password
-            // without the `@host` that marks it as one.
-            let reason = projections_extractor_sdk::redaction::without_credentials(&reason(failure)).into_owned();
-            parts.push(reason.chars().take(super::constants::MAX_REASON_CHARS).collect());
+            parts.push(reason(failure));
             return with_circumstances(error, parts.join(": "));
         }
         parts.push(cause.to_string());

@@ -1,0 +1,411 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using GitHubNext.Projections.Extractor;
+
+namespace GitHubNext.Projections.Extractors.Dotnet.Tests;
+
+public sealed class DotnetHelperTests
+{
+    private static readonly HelperContract Api = new("dotnet-public-api", "api/v0", Composition: false, _ => { });
+
+    // The fake helper output's schema; only the orchestration is under test.
+    private static readonly HelperContract Services = new("dotnet-di", "api/v0", Composition: true, _ => { });
+
+    /// <summary>The variable that names the user's home where the tests run.</summary>
+    private static readonly string Home = OperatingSystem.IsWindows() ? "USERPROFILE" : "HOME";
+
+    [Fact]
+    public void AnInstalledHelperRunsPrebuiltWithoutRestoringOrBuildingIt()
+    {
+        using var fake = new FakeDotnet("installed");
+
+        fake.Collect(Api);
+
+        var runs = fake.Runs();
+        Assert.Equal(["nuget", "msbuild", "build", fake.Helper], runs.Select(argv => argv[1]));
+        var build = runs[2];
+        Assert.EndsWith("App.csproj", build[2], StringComparison.Ordinal);
+        Assert.Contains(DotnetHelper.NoAudit, build);
+        // It would make the restore download the Windows targeting packs, which only a Windows-only project needs.
+        Assert.DoesNotContain(DotnetHelper.WindowsTargeting, build);
+        // Build output goes outside the checkout, so a stopped run leaves nothing there.
+        var artifacts = build[build.IndexOf("--artifacts-path") + 1];
+        Assert.False(NativePaths.StartsWith(artifacts, fake.Root), artifacts);
+        // The public API build reports its compiler invocation.
+        Assert.All(DotnetHelper.DesignTime, flag => Assert.Contains(flag, build));
+        Assert.Equal([fake.Executable, fake.Helper], runs[3]);
+        Assert.DoesNotContain(runs.SelectMany(argv => argv), argument => argument.Contains("Projections.Dotnet.csproj", StringComparison.Ordinal) || argument is "restore" or "publish");
+        // The helper reads the request on stdin, and what to read from its environment.
+        Assert.Equal("api", JsonNode.Parse(fake.Stdin(4))!["projection"]!["id"]!.GetValue<string>());
+        var helper = fake.Environments()[3];
+        Assert.Equal("dotnet-public-api", helper[DotnetHelper.ExtractorVariable]);
+        Assert.Equal(artifacts, helper["PROJECTIONS_DOTNET_ARTIFACTS"]);
+    }
+
+    [Fact]
+    public void EveryDotnetCommandTurnsOffTheSdksFirstRunChangesToTheMachine()
+    {
+        using var fake = new FakeDotnet("first-run");
+        // A definition granting the variables, in any spelling Windows treats as theirs, doesn't turn the changes back on.
+        foreach (var (name, _) in Dotnet.FirstRun)
+        {
+            fake.User[name] = "1";
+            fake.User[name.ToLowerInvariant()] = "1";
+        }
+
+        fake.Collect(Api);
+
+        var (runs, environments) = (fake.Runs(), fake.Environments());
+        Assert.Equal(["nuget", "msbuild", "build"], runs.Take(3).Select(argv => argv[1]));
+        Assert.EndsWith(DotnetHelper.HelperAssembly, runs[3][1], StringComparison.Ordinal);
+        foreach (var environment in environments)
+        {
+            foreach (var (name, value) in Dotnet.FirstRun)
+            {
+                var spellings = environment.Where(variable => string.Equals(variable.Key, name, StringComparison.OrdinalIgnoreCase)).ToList();
+                // Windows' environment holds one spelling of a name.
+                Assert.Equal(OperatingSystem.IsWindows() ? 1 : 2, spellings.Count);
+                Assert.All(spellings, spelling => Assert.Equal(value, spelling.Value));
+            }
+        }
+    }
+
+    [Fact]
+    public void CompositionNeedsOnlyTheProjectAndPairsFactoryInputs()
+    {
+        using var fake = new FakeDotnet("composition");
+
+        fake.Collect(Services);
+
+        var runs = fake.Runs();
+        var build = runs.First(argv => argv[1] == "build");
+        // The application build reports its assembly.
+        Assert.All(DotnetHelper.Composition, flag => Assert.Contains(flag, build));
+        Assert.DoesNotContain(build, argument => argument.StartsWith("-getItem", StringComparison.Ordinal));
+        // Small property results stay on stdout.
+        Assert.DoesNotContain(runs, argv => argv[1] == "msbuild");
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Services, new JsonObject { ["project"] = "App.csproj", ["factoryType"] = "App.Adapter" }));
+        Assert.Contains("together, or neither", error.Message, StringComparison.Ordinal);
+        error = Assert.ThrowsAny<Exception>(() => fake.Collect(Services, new JsonObject { ["factoryType"] = "App.Adapter", ["factoryMethod"] = "Services" }));
+        Assert.Contains("inputs.assembly", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailedHelperLeadsWithItsExceptionWhateverCameBeforeAndAfterIt()
+    {
+        using var fake = new FakeDotnet("helper-failure");
+        const string requested = "System.Diagnostics.DiagnosticSource, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51";
+        const string summary = $"""
+            System.TypeInitializationException: The type initializer for 'OpenTelemetry.Sdk' threw an exception.
+            Caused by System.IO.FileLoadException: Could not load file or assembly '{requested}'.
+            Requested assembly: {requested}
+            """;
+        var trace = Repeat("   at Projections.Dotnet.Hosting.RunEntryPoint(Assembly application, String[] args)\n", 80);
+        var logs = Repeat("info: Microsoft.Hosting.Lifetime[0] The application wrote this while starting.\n", 60);
+        fake.FailedHelper = $"{logs}Projections.Dotnet trace:\n{summary}\n{trace}Projections.Dotnet failure:\n{summary}\n";
+
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Api)).Message;
+
+        Assert.Contains(summary, error, StringComparison.Ordinal);
+        // As much of the trace as fits follows.
+        Assert.Contains("Hosting.RunEntryPoint", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("The application wrote this", error, StringComparison.Ordinal);
+        Assert.Contains("more lines of output omitted", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailedHelpersSummarySurvivesATraceLongerThanTheStderrKept()
+    {
+        using var fake = new FakeDotnet("helper-trace");
+        const string summary = """
+            System.AggregateException: One or more errors occurred.
+            Caused by System.InvalidOperationException: The application's factory failed.
+            """;
+        const string frame = "   at Projections.Dotnet.Composition.Collect(String extractor, String root)\n";
+        var written = $"Projections.Dotnet trace:\n{summary}\n{Repeat(frame, 2 * Contract.MaxStderr / frame.Length)}Projections.Dotnet failure:\n{summary}\n";
+        // The SDK keeps the end of the helper's stderr, which the trace cuts its own marker from.
+        Assert.DoesNotContain("Projections.Dotnet trace:", written[^Contract.MaxStderr..], StringComparison.Ordinal);
+        fake.FailedHelper = written;
+
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Api)).Message;
+
+        var shown = error.IndexOf(summary, StringComparison.Ordinal);
+        Assert.True(shown >= 0, $"the summary leads: {error}");
+        // As much of the trace as fits follows.
+        Assert.Contains("Composition.Collect", error[shown..], StringComparison.Ordinal);
+        Assert.Contains("more lines of output omitted", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApplicationRestoresReuseTheUsersNugetPackagesFolder()
+    {
+        Assert.Equal((Path.Join("/users/me", ".nuget", "packages"), true), RestorePackages([(Home, "/users/me")]));
+        Assert.Equal(
+            (Path.Join("/cli", ".nuget", "packages"), true),
+            RestorePackages([(Home, "/users/me"), ("DOTNET_CLI_HOME", "/cli")]));
+        var (isolated, _) = RestorePackages([]);
+        Assert.Contains(".projections-dotnet-", isolated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheRepositorysNugetConfigurationWinsOverTheUsersFolder()
+    {
+        // nuget.config sets globalPackagesFolder: NuGet chooses, so nothing is set.
+        Assert.Equal(((string?)null, true), RestorePackages([(Home, "/users/me")], "/repository/packages"));
+        // An explicit NUGET_PACKAGES overrides configuration, as in NuGet itself.
+        Assert.Equal(("/ci/nuget", false), RestorePackages([(Home, "/users/me"), ("NUGET_PACKAGES", "/ci/nuget")], "/repository/packages"));
+    }
+
+    [Fact]
+    public void ConcurrentExtractionsShareNugetsLocks()
+    {
+        // NuGet's default scratch (and so its lock folder) is under each extraction's private temporary directory or CLI
+        // home; this one is the same for all of them.
+        Assert.Equal(Path.Join("/users/me", ".nuget", "projections-scratch"), Scratch([(Home, "/users/me")]));
+        // A granted scratch folder wins.
+        Assert.Equal("/ci/scratch", Scratch([(Home, "/users/me"), ("NUGET_SCRATCH", "/ci/scratch")]));
+        // Without a home, an explicit packages folder, which others may share, holds it.
+        Assert.Equal(Path.Join("/ci/nuget", ".projections-scratch"), Scratch([("NUGET_PACKAGES", "/ci/nuget")]));
+        // Without either, packages are private, so there are no locks to share.
+        Assert.Null(Scratch([]));
+    }
+
+    [Theory]
+    [InlineData("17.11.48.46605", true)]
+    [InlineData("17.8.43.35803", false)]
+    public void CompilerArgumentsGoToAFileWhereMsbuildSupportsIt(string msbuild, bool toFile)
+    {
+        using var fake = new FakeDotnet("results") { Msbuild = msbuild };
+
+        fake.Collect(Api);
+
+        var build = fake.Runs().First(argv => argv[1] == "build");
+        Assert.Equal(toFile, build.Any(argument => argument.StartsWith("-getResultOutputFile:", StringComparison.Ordinal)));
+        Assert.EndsWith("build.json", fake.Environments()[^1]["PROJECTIONS_DOTNET_BUILD"], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, "This Projections distribution was built without the prebuilt .NET helper (")]
+    [InlineData(false, "The prebuilt .NET helper is missing from this source checkout (")]
+    public void AMissingPrebuiltHelperFailsExplicitly(bool installed, string message)
+    {
+        using var fake = new FakeDotnet("incomplete");
+        File.Delete(fake.Helper);
+
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Api, installed: installed));
+
+        Assert.StartsWith(message + fake.Helper, error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("extraction never builds or restores the helper", error.Message, StringComparison.Ordinal);
+        Assert.Empty(fake.Runs());
+    }
+
+    [Fact]
+    public void AMissingDotnetReportsTheRuntimeRequirement()
+    {
+        using var fake = new FakeDotnet("missing");
+        var missing = Path.Join(fake.Root, "no-dotnet", "dotnet");
+
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Api, new JsonObject { ["project"] = "App.csproj", ["dotnet"] = missing }));
+
+        Assert.StartsWith(
+            $".NET extraction requires the repository's .NET SDK (8.0 or newer); `{missing}` could not be run. Install it in CI (for example with actions/setup-dotnet) or set inputs.dotnet to its executable: Could not start {missing}",
+            error.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMissingSdkLeadsWithTheVersionGlobalJsonRequests()
+    {
+        // As `dotnet nuget` reports it, the SDK among the reasons a command couldn't load.
+        const string said = "dotnet exited with exit code 155: The command could not be loaded, possibly because:\n  * You intended to execute a .NET application:\n      The application 'nuget' does not exist or is not a managed .dll or .exe.\n  * You intended to execute a .NET SDK command:\n      A compatible .NET SDK was not found.\n\nRequested SDK version: 10.0.0\nglobal.json file: /tmp/x/global.json\n\nLearn about SDK resolution:\nhttps://aka.ms/dotnet/sdk-not-found\n";
+
+        var error = Dotnet.SdkNotFound(new ContextException("Extractor tool dotnet failed", new InvalidOperationException(said)));
+
+        Assert.StartsWith("A compatible .NET SDK was not found: the repository's global.json requests SDK 10.0.0.", error.Message, StringComparison.Ordinal);
+        // What dotnet said is kept.
+        Assert.Contains("The application 'nuget' does not exist", error.Message, StringComparison.Ordinal);
+        var other = new InvalidOperationException("dotnet exited with exit code 1: error CS0246");
+        Assert.Same(other, Dotnet.SdkNotFound(other));
+    }
+
+    [Fact]
+    public void AFailedBuildNamesItsErrorsBeforeTheWarningsAfterThem()
+    {
+        using var fake = new FakeDotnet("errors");
+        // MSBuild names files by their absolute paths in the workspace.
+        var r = fake.Repository;
+        string Error(string name) =>
+            $"{r}/src/Api/Handlers.cs(12,9): error CS0103: The name '{name}' does not exist in the current context [{r}/src/Api/Api.csproj]\n";
+        string Warning(int index) =>
+            $"{r}/src/Api/Model{index}.cs(4,17): warning CA1822: Member 'Run' does not access instance data and can be marked as static [{r}/src/Api/Api.csproj]\n";
+        // As a large project's build fails: its errors early, then thousands of analyzer warnings and the summary.
+        var output = new StringBuilder("  Determining projects to restore...\n");
+        foreach (var index in Enumerable.Range(0, 300))
+        {
+            output.Append(Error($"value{index}"));
+        }
+
+        foreach (var index in Enumerable.Range(0, 4000))
+        {
+            output.Append(Warning(index));
+        }
+
+        output.Append("Build FAILED.\n");
+        // MSBuild's summary repeats them.
+        output.Append(Error("value0"));
+        fake.FailedBuild = output.ToString();
+
+        // Reported as the extractor protocol's failure: the project, how many errors, and the first, located, and since a
+        // name doesn't exist, that the repository may generate it. Its paths are the workspace's, relative to the project.
+        var failed = Assert.Throws<ExtractorFailedException>(() => fake.Collect(Api));
+
+        Assert.StartsWith(
+            "The build of src/Api/Api.csproj failed with 300 errors: a name its sources use doesn't exist, which the repository may generate before it builds",
+            failed.Summary,
+            StringComparison.Ordinal);
+        Assert.Equal("src/Api/Handlers.cs:12:9 CS0103: The name 'value0' does not exist in the current context", failed.First!.ToString());
+        // What the build said, errors first, stays on stderr.
+        var shown = fake.Diagnostics.ToString();
+        const string exited = "exited with exit code 1: ";
+        var said = shown[(shown.IndexOf(exited, StringComparison.Ordinal) + exited.Length)..];
+        Assert.StartsWith(Error("value0").TrimEnd(), said, StringComparison.Ordinal);
+        Assert.Contains("error CS0103: The name 'value1' does not exist", said, StringComparison.Ordinal);
+        // It fits whole.
+        Assert.DoesNotContain("[earlier output omitted]", said, StringComparison.Ordinal);
+        Assert.Contains(" more errors, ", said, StringComparison.Ordinal);
+        Assert.Contains(" warnings and 1 other line omitted]\n", said, StringComparison.Ordinal);
+        // Then how the output ended.
+        Assert.EndsWith("Build FAILED.", said.TrimEnd(), StringComparison.Ordinal);
+        Assert.True(Encoding.UTF8.GetByteCount(said) < 3 * 1024, said);
+    }
+
+    [Fact]
+    public void AWindowsOnlyProjectBuildsAgainWithWindowsTargeting()
+    {
+        using var fake = new FakeDotnet("windows") { Windows = true };
+
+        fake.Collect(Api);
+
+        var runs = fake.Runs();
+        Assert.Equal([false, true], runs.Where(argv => argv[1] == "build").Select(argv => argv.Contains(DotnetHelper.WindowsTargeting)));
+        // The helper reads the build.
+        Assert.EndsWith(DotnetHelper.HelperAssembly, runs[^1][1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWindowsOnlyProjectThatStillCannotBeBuiltIsSkippedWithALimitation()
+    {
+        // A project that overrides EnableWindowsTargeting (TreatAsLocalProperty) still refuses this operating system.
+        using var fake = new FakeDotnet("windows-refused") { Windows = true, WindowsFailure = $"{FakeDotnet.Netsdk1100} [/r/App.csproj]\n" };
+
+        var read = fake.Collect(Api);
+
+        Assert.Equal(HelperReadKind.Extraction, read.Kind);
+        Assert.Empty(read.Value!["entities"]!.AsArray());
+        Assert.Equal(
+            """["Skipped App.csproj (NETSDK1100): it targets Windows, which this operating system can't build it for even with EnableWindowsTargeting."]""",
+            read.Value!["metadata"]!["limitations"]!.ToJsonString(Unescaped));
+        // Nothing was built to read.
+        Assert.DoesNotContain(fake.Runs(), argv => argv[1].EndsWith(DotnetHelper.HelperAssembly, StringComparison.Ordinal));
+
+        // Building it with EnableWindowsTargeting needs the Windows targeting packs, which the feeds may not have.
+        fake.WindowsFailure = "/r/App.csproj : error NU1101: Unable to find package Microsoft.WindowsDesktop.App.Ref. No packages exist with this id in source(s): offline [/r/App.csproj]\n";
+        read = fake.Collect(Api);
+
+        Assert.Equal(
+            "Skipped App.csproj (NU1101: Unable to find package Microsoft.WindowsDesktop.App.Ref. No packages exist with this id in source(s): offline): it targets Windows, and building it on this operating system with EnableWindowsTargeting failed.",
+            read.Value!["metadata"]!["limitations"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnApplicationThatTargetsWindowsKeepsTheSdksError()
+    {
+        // Its services and model are read by running it, which the Windows desktop runtime it needs can't off Windows.
+        using var fake = new FakeDotnet("windows-application") { Windows = true };
+
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Services));
+
+        Assert.Contains("NETSDK1100: To build a project targeting Windows", error.Message, StringComparison.Ordinal);
+        Assert.Single(fake.Runs(), argv => argv[1] == "build");
+    }
+
+    [Fact]
+    public void ASourcePathTheCompilerReportedRelativeIsResolvedAgainstTheProjectThatBuiltIt()
+    {
+        using var fake = new FakeDotnet("relative");
+        // With `GenerateFullPaths=false`, the file is relative to the project's directory.
+        fake.FailedBuild = $"Program.cs(12,9): error CS0103: The name 'value' does not exist in the current context [{fake.Repository}/src/Api/Api.csproj]\n";
+
+        var failed = Assert.Throws<ExtractorFailedException>(() => fake.Collect(Api));
+
+        Assert.Equal("src/Api/Program.cs", failed.First!.Path);
+    }
+
+    [Fact]
+    public void ASnapshotIsReadWithoutTrustAndAMissingOneIsAbsent()
+    {
+        using var fake = new FakeDotnet("snapshot");
+        File.WriteAllText(Path.Join(fake.Repository, "api.json"), """{"protocolVersion":0,"schema":"api/v0","entities":[{"id":"type:A","kind":"type"}],"relationships":[]}""");
+        var inputs = new JsonObject { ["snapshot"] = "api.json" };
+        Assert.False(DotnetHelper.RequiresTrust(inputs));
+
+        var read = DotnetHelper.Read(fake.Request(inputs, Api.Id, trusted: false), Api, fake.Helper, facts: true);
+
+        Assert.Equal(HelperReadKind.Extraction, read.Kind);
+        Assert.Equal("type:A", read.Value!["entities"]![0]!["id"]!.GetValue<string>());
+        var absent = DotnetHelper.Read(fake.Request(new JsonObject { ["snapshot"] = "old.json" }, Api.Id, trusted: false), Api, fake.Helper, facts: true);
+        Assert.Empty(absent.Value!["entities"]!.AsArray());
+        Assert.Empty(fake.Runs());
+    }
+
+    [Fact]
+    public void ARevisionWithoutTheProjectDescribesNothing()
+    {
+        using var fake = new FakeDotnet("absent");
+
+        var read = fake.Collect(Api, new JsonObject { ["project"] = "Later.csproj", ["dotnet"] = fake.Executable });
+
+        Assert.Equal(HelperReadKind.Extraction, read.Kind);
+        Assert.Empty(read.Value!["entities"]!.AsArray());
+        Assert.Empty(fake.Runs());
+    }
+
+    /// <summary>JSON without escapes beyond what it requires, for comparing messages.</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions Unescaped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+    /// <summary>The build's NUGET_PACKAGES, if any, and whether NuGet was asked about the repository.</summary>
+    private static (string? Packages, bool Asked) RestorePackages((string Name, string Value)[] user, string? repository = null)
+    {
+        using var fake = new FakeDotnet("packages") { RepositoryPackages = repository };
+        foreach (var (name, value) in user)
+        {
+            fake.User[name] = value;
+        }
+
+        fake.Collect(Api);
+
+        var runs = fake.Runs();
+        var environment = fake.Environments()[runs.FindIndex(argv => argv[1] == "build")];
+        // HOME reaches the build only as granted.
+        Assert.Equal(user.FirstOrDefault(variable => variable.Name == "HOME").Value, environment.GetValueOrDefault("HOME"));
+        return (environment.GetValueOrDefault("NUGET_PACKAGES"), runs.Any(argv => argv[1] == "nuget"));
+    }
+
+    /// <summary>The NUGET_SCRATCH every run had, which is the same for all of them.</summary>
+    private static string? Scratch((string Name, string Value)[] user)
+    {
+        using var fake = new FakeDotnet("scratch");
+        foreach (var (name, value) in user)
+        {
+            fake.User[name] = value;
+        }
+
+        fake.Collect(Api);
+
+        var scratch = fake.Environments().Select(environment => environment.GetValueOrDefault("NUGET_SCRATCH")).Distinct().ToList();
+        Assert.Single(scratch);
+        return scratch[0];
+    }
+}

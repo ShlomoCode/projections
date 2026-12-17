@@ -1,6 +1,6 @@
 // Edge labels as drawn (#739): pills on their routes, and a note under a drawing whose labels didn't all fit.
 import {labelText, type EdgeLabel, type EdgeLabelPart} from '../../graph-canvas/edge-labels.js'
-import {edgeLabelWrapMode, type LabelBox, type PlacedEdgeLabel} from '../../graph-canvas/edge-label-placement.js'
+import {edgeLabelStyle, edgeLabelWrapMode, type LabelBox, type PlacedEdgeLabel} from '../../graph-canvas/edge-label-placement.js'
 import type {Point} from '../../edge-arrows.js'
 import {keyed} from '@githubnext/projections-renderer-sdk/presentation'
 import {edgeLabelMetrics} from '../../constants/react.js'
@@ -38,7 +38,7 @@ export function EdgeLabelLayer({
   if (!placed.length) return null
   return (
     <g ref={layer} className="pk-edge-labels" aria-hidden="true">
-      {placed.map(({label, box, centre, wrapped, anchor}) => (
+      {placed.map(({label, box, centre, wrapped, anchor, textShift = 0, throughText, hung}) => (
         <g
           key={label.key}
           className={`pk-edge-label${recedes(label.key) ? ' receded' : ''}`}
@@ -47,16 +47,18 @@ export function EdgeLabelLayer({
           data-edge-label-centre={`${centre.x},${centre.y}`}
           {...(wrapped ? {'data-edge-label-wrapped': wrapped.lines.length} : {})}
           {...(anchor ? {'data-edge-label-beside': ''} : {})}
+          {...(throughText ? {'data-edge-label-through-text': ''} : {})}
+          {...(hung ? {'data-edge-label-hung': ''} : {})}
         >
           <title>{labelText(label)}</title>
           {anchor && edgeLabelWrapMode() === 'L' ? <Leader box={box} anchor={anchor} stroke={strokeOf?.(label.key)} /> : null}
           <rect
-            className="pk-edge-label-back"
             x={box.x}
             y={box.y}
             width={box.width}
             height={box.height}
             rx={wrapped ? wrapped.radius : box.height / 2}
+            {...pillShape(strokeOf?.(label.key))}
           />
           {wrapped ? (
             <text className="pk-edge-label-text" textAnchor="middle">
@@ -73,7 +75,7 @@ export function EdgeLabelLayer({
           ) : (
             <text
               className="pk-edge-label-text"
-              x={box.x + box.width / 2}
+              x={box.x + box.width / 2 + textShift}
               y={box.y + box.height / 2 + (edgeLabelMetrics.baseline * box.height) / edgeLabelMetrics.height}
               textAnchor="middle"
             >
@@ -112,6 +114,26 @@ function Leader({
       fill="none"
     />
   )
+}
+
+/**
+ * PROTOTYPE (option E): a pill's shape as the mock-up's style draws it (`edgeLabelStyle`): today's (the stage's color,
+ * no border), a fill on the cards' surface, a border in its edge's own stroke (color, weight and dash), or both.
+ */
+function pillShape(stroke: ReturnType<NonNullable<Parameters<typeof EdgeLabelLayer>[0]['strokeOf']>>): {
+  className: string
+  style?: object
+  strokeDasharray?: string
+} {
+  const style = edgeLabelStyle()
+  if (style === 'none') return {className: 'pk-edge-label-back'}
+  const fill = style === 'border' ? 'none' : 'var(--surface)'
+  if (style === 'fill') return {className: 'pk-edge-label-back', style: {fill}}
+  return {
+    className: `pk-edge-label-back ${stroke?.className ?? 'graph-edge'}`,
+    style: {...stroke?.style, fill},
+    ...(stroke?.strokeDasharray ? {strokeDasharray: stroke.strokeDasharray} : {}),
+  }
 }
 
 /** A label's runs of text, each in its tone. */

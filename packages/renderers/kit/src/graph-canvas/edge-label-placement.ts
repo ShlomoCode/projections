@@ -29,15 +29,39 @@ export interface PlacedEdgeLabel {
   wrapped?: {lines: EdgeLabelPart[][]; firstBaseline: number; lineHeight: number; radius: number}
   /** PROTOTYPE (options D, D-near, D-leader): set beside its line rather than on it; the point of the line it sits by. */
   anchor?: Point
+  /** PROTOTYPE (option E): how far its text's centre sits right of the box's centre (E3's text starts after its cap). */
+  textShift?: number
+  /** PROTOTYPE (option E): whether its own edge passes through its text, not only its padding or cap. */
+  throughText?: boolean
+  /** PROTOTYPE (option E): how it is placed: hung on a vertical stretch, or centred on its line. */
+  hung?: boolean
 }
 
 /** PROTOTYPE: which wrapping the mock-up draws, read from the page (`__projectionsEdgeLabelWrap`): A is today's. */
-export type EdgeLabelWrapMode = 'A' | 'B' | 'C' | 'D' | 'N' | 'L'
+export type EdgeLabelWrapMode = 'A' | 'B' | 'C' | 'D' | 'N' | 'L' | 'E1' | 'E2' | 'E3'
+
+/** PROTOTYPE: how an option E pill is drawn: a fill, a border in its edge's stroke, or both; `none` is today's pill. */
+export type EdgeLabelStyle = 'none' | 'fill' | 'border' | 'both'
+
+const wrapModes: readonly string[] = ['B', 'C', 'D', 'N', 'L', 'E1', 'E2', 'E3']
+
+/** The mock-up's option as the capture script sets it: `E2` or `E2-fill`, say. */
+function rawMode(): string[] {
+  const mode: unknown = Reflect.get(globalThis, '__projectionsEdgeLabelWrap')
+  return typeof mode === 'string' ? mode.split('-') : []
+}
 
 /** PROTOTYPE: the mock-up's wrapping, set on the page by the sheet's capture script; today's single line otherwise. */
 export function edgeLabelWrapMode(): EdgeLabelWrapMode {
-  const mode: unknown = Reflect.get(globalThis, '__projectionsEdgeLabelWrap')
-  return typeof mode === 'string' && ['B', 'C', 'D', 'N', 'L'].includes(mode) ? (mode as EdgeLabelWrapMode) : 'A'
+  const [mode] = rawMode()
+  return mode !== undefined && wrapModes.includes(mode) ? (mode as EdgeLabelWrapMode) : 'A'
+}
+
+/** PROTOTYPE: an option E pill's style (`E2-fill`); both by default, and none outside option E. */
+export function edgeLabelStyle(): EdgeLabelStyle {
+  if (!edgeLabelWrapMode().startsWith('E')) return 'none'
+  const [, style] = rawMode()
+  return style === 'fill' || style === 'border' ? style : 'both'
 }
 
 /** PROTOTYPE: a label's lines when wrapped: one per kind, broken only at its separators; none when it has one kind. */
@@ -179,12 +203,13 @@ export function placeEdgeLabels(
   const hidden: EdgeLabel[] = []
   const order = requests.toSorted((a, b) => a.label.key.localeCompare(b.label.key))
   const {frame} = obstacles
+  const otherClearance = edgeLabelWrapMode().startsWith('E') ? edgeLabelWrapMetrics.otherLineClearance : 0
   const fits = (box: LabelBox, own: ReadonlySet<string>) =>
     (!frame || within(box, frame)) &&
     !obstacles.cards.some(card => near(box, card, gap)) &&
     !placed.some(other => near(box, other.box, gap)) &&
     outlines.every(outline => within(box, outline) || !near(box, outline, 0)) &&
-    !samples.some(line => !own.has(line.key) && line.points.some(point => inside(point, box)))
+    !samples.some(line => !own.has(line.key) && line.points.some(point => inside(point, grown(box, otherClearance))))
   for (const request of order) {
     if (obstacles.hidden?.has(request.label.key)) {
       hidden.push(request.label)
@@ -193,15 +218,27 @@ export function placeEdgeLabels(
     const own = new Set(request.label.members)
     const nearOnly = edgeLabelWrapMode() === 'N'
     const pill = candidates(request, measure, obstacles.scale ?? 1)
-      .map(({centre, size, wrapped, anchor}) => ({
+      .map(({centre, size, wrapped, anchor, textShift, hung}) => ({
         centre,
         box: {x: Math.round(centre.x - size.width / 2), y: Math.round(centre.y - size.height / 2), ...size},
         ...(wrapped ? {wrapped} : {}),
         ...(anchor ? {anchor} : {}),
+        ...(textShift ? {textShift} : {}),
+        ...(hung ? {hung} : {}),
       }))
-      .find(candidate => fits(candidate.box, own) && (!nearOnly || !candidate.anchor || nearestOwn(candidate.box, own, samples)))
+      .find(
+        candidate =>
+          fits(candidate.box, own) &&
+          (!nearOnly || !candidate.anchor || nearestOwn(candidate.box, own, samples)) &&
+          (!edgeLabelWrapMode().startsWith('E') || clearOfEnds(candidate.box, request.route)),
+      )
     if (edgeLabelWrapMode() !== 'A' || Reflect.get(globalThis, '__projectionsEdgeLabelDebugOn'))
       debugRecord(request, measure, obstacles, placed, samples, own, Boolean(pill))
+    if (pill && edgeLabelWrapMode().startsWith('E')) {
+      const mine = samples.filter(line => request.label.members.includes(line.key))
+      const text = textBox(pill.box, pill.textShift ?? 0, measureText(request.label, pill.wrapped, measure), obstacles.scale ?? 1)
+      Object.assign(pill, {throughText: mine.some(line => line.points.some(point => inside(point, text)))})
+    }
     if (pill) placed.push({label: request.label, ...pill})
     else hidden.push(request.label)
   }
@@ -254,6 +291,10 @@ interface Candidate {
   wrapped?: PlacedEdgeLabel['wrapped']
   /** Set beside its line: the point of the line it sits by. */
   anchor?: Point
+  /** Option E3: its text's centre right of the box's centre. */
+  textShift?: number
+  /** Option E1/E3: hung on a vertical stretch. */
+  hung?: boolean
 }
 
 /** PROTOTYPE: how far a point lies from a box: 0 inside it. */
@@ -304,6 +345,7 @@ function candidates(request: EdgeLabelRequest, measure: TextMeasure, scale: numb
     ...(wrapped ? beside(route, size).map(({centre, anchor}) => ({centre, anchor, size, wrapped})) : []),
   ]
   const onLineB = [...centres(route, single).map(at(single)), ...(wrapped ? centres(route, size).map(at(size, wrapped)) : [])]
+  if (mode === 'E1' || mode === 'E2' || mode === 'E3') return familyE(mode, request, measure, scale, single, size, wrapped)
   if (mode === 'B') return onLineB
   if (mode === 'N' || mode === 'L') return [...onLineB, ...besides()]
   const vertical = (run: ReturnType<typeof straightRuns>[number]) => Math.abs(run.direction.y) > Math.abs(run.direction.x)
@@ -358,6 +400,95 @@ function beside(route: Spline, size: {width: number; height: number}): {centre: 
     }
     return []
   })
+}
+
+/** PROTOTYPE (option E): a box grown by `by` on every side. */
+function grown(box: LabelBox, by: number): LabelBox {
+  return {x: box.x - by, y: box.y - by, width: box.width + by * 2, height: box.height + by * 2}
+}
+
+/**
+ * PROTOTYPE (option E): whether a box keeps `edgeLabelMetrics.endClearance` from its route's ends, so it never covers
+ * its arrowhead or origin dot, however far past a short run it reaches.
+ */
+function clearOfEnds(box: LabelBox, route: Spline): boolean {
+  const ends = [route[0], route.at(-1)].filter((point): point is Point => point !== undefined)
+  return ends.every(point => !inside(point, grown(box, edgeLabelMetrics.endClearance)))
+}
+
+/** PROTOTYPE (option E): a label's text width as drawn: its widest line when wrapped. */
+function measureText(label: Pick<EdgeLabel, 'parts'>, wrapped: PlacedEdgeLabel['wrapped'], measure: TextMeasure): number {
+  const lines = wrapped?.lines ?? [label.parts]
+  return Math.max(...lines.map(line => line.reduce((width, part) => width + measure(part.text), 0)))
+}
+
+/** PROTOTYPE (option E): the box a pill's glyphs take: its text's width about its text's centre, one line of text high. */
+function textBox(box: LabelBox, shift: number, width: number, scale: number): LabelBox {
+  const height = edgeLabelMetrics.fontSize * scale
+  const lines = Math.max(1, Math.round((box.height - edgeLabelMetrics.height * scale) / (edgeLabelWrapMetrics.lineHeight * scale)) + 1)
+  const tall = height + (lines - 1) * edgeLabelWrapMetrics.lineHeight * scale
+  return {x: box.x + box.width / 2 + shift - width / 2, y: box.y + (box.height - tall) / 2, width, height: tall}
+}
+
+/**
+ * PROTOTYPE (option E): the places a pill may take when its shape may overlap only its own edge.
+ * E1 hangs it on a vertical stretch with the edge through the centre of its first letter; E3 with the edge through its
+ * start cap and the text just after; both centre it on horizontal runs and curves, as today. E2 centres it on its edge
+ * anywhere along the route, however far past a short run it reaches. Each tries a wrapped pill only where B would.
+ */
+function familyE(
+  mode: 'E1' | 'E2' | 'E3',
+  request: EdgeLabelRequest,
+  measure: TextMeasure,
+  scale: number,
+  single: {width: number; height: number},
+  size: {width: number; height: number},
+  wrapped: PlacedEdgeLabel['wrapped'] | undefined,
+): Candidate[] {
+  const {route, label} = request
+  const centred =
+    (box: {width: number; height: number}) =>
+    (centre: Point): Candidate => ({centre, size: box})
+  const fallback = wrapped ? centres(route, size).map(centre => ({centre, size, wrapped})) : []
+  const points = sampleSpline(route, edgeLabelMetrics.slide)
+  const middle = (points.length - 1) / 2
+  const order = points.map((_, index) => index).toSorted((a, b) => Math.abs(a - middle) - Math.abs(b - middle))
+  const wayAt = (index: number): Point => {
+    const a = points[Math.max(0, index - 1)]
+    const b = points[Math.min(points.length - 1, index + 1)]
+    const length = a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0
+    return a && b && length > 0 ? {x: (b.x - a.x) / length, y: (b.y - a.y) / length} : {x: 0, y: 0}
+  }
+  if (mode === 'E2') {
+    const anywhere = order.flatMap(index => (points[index] ? [centred(single)(points[index])] : []))
+    return [...centres(route, single).map(centred(single)), ...anywhere, ...fallback]
+  }
+  const text = label.parts.reduce((width, part) => width + measure(part.text), 0)
+  const {inset, height} = edgeLabelMetrics
+  const first = measure(label.parts[0]?.text.trimStart().charAt(0) ?? '')
+  const cap = (height * scale) / 2
+  const lead = mode === 'E3' ? cap + edgeLabelWrapMetrics.capTextGap * scale : inset
+  const hangSize = {width: Math.ceil(text + lead + inset), height: single.height}
+  // Where the edge crosses the pill, from its left side: the first letter's centre (E1), or the start cap's (E3).
+  const cross = mode === 'E3' ? cap : inset + first / 2
+  const textShift = (lead - inset) / 2
+  const hang = (point: Point): Candidate => ({
+    centre: {x: point.x - cross + hangSize.width / 2, y: point.y},
+    size: hangSize,
+    hung: true,
+    ...(textShift ? {textShift} : {}),
+  })
+  const vertical = (way: Point) => Math.abs(way.y) >= edgeLabelWrapMetrics.hangStraightness
+  const runs = straightRuns(route).flatMap(run =>
+    Math.abs(run.direction.y) > Math.abs(run.direction.x)
+      ? runCentres(run, {width: hangSize.height, height: hangSize.height}).map(hang)
+      : runCentres(run, single).map(centred(single)),
+  )
+  const hangs = order.flatMap(index => {
+    const point = points[index]
+    return point && vertical(wayAt(index)) ? [hang(point)] : []
+  })
+  return [...runs, ...hangs, ...curveCentres(route, single).map(centred(single)), ...fallback]
 }
 
 /**

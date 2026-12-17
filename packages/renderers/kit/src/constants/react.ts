@@ -220,6 +220,12 @@ export const edgeLabelWrapMetrics = {
    * two pill gaps, so with the pill 4 from its own line, every other line is at least 12 away.
    */
   besideNearMargin: 8,
+  /** Option E: space every other line keeps from a pill's shape, border included, so the shape touches no edge but its own. */
+  otherLineClearance: 2,
+  /** Option E3: space between the line through a pill's start cap and the start of its text. */
+  capTextGap: 4,
+  /** Option E: the sharpest a route may turn at a point for a pill to hang on it there (cosine of its way against vertical). */
+  hangStraightness: 0.9,
 } as const
 
 /**

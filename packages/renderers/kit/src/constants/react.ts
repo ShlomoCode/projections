@@ -211,6 +211,10 @@ export const edgeLabelWrapMetrics = {
   lineHeight: 14,
   /** The wrapped pill's corner radius at 1×: a one-line pill's (half its height), so the two read as one family. */
   radius: 9,
+  /** Option D: space between a pill set beside its line and the line itself. */
+  besideGap: 4,
+  /** Option D: the share of a route's way that must run across a pill's side for it to sit beside there (mostly straight). */
+  besideStraightness: 0.9,
 } as const
 
 /**

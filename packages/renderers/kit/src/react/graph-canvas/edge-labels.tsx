@@ -55,7 +55,11 @@ export function EdgeLabelLayer({
           {wrapped ? (
             <text className="pk-edge-label-text" textAnchor="middle">
               {wrapped.lines.map((line, index) => (
-                <tspan key={labelText({parts: line})} x={box.x + box.width / 2} y={box.y + wrapped.firstBaseline + index * wrapped.lineHeight}>
+                <tspan
+                  key={labelText({parts: line})}
+                  x={box.x + box.width / 2}
+                  y={box.y + wrapped.firstBaseline + index * wrapped.lineHeight}
+                >
                   <LabelParts parts={line} />
                 </tspan>
               ))}

@@ -53,7 +53,11 @@ export function wrappedLines(label: Pick<EdgeLabel, 'parts'>): EdgeLabelPart[][]
  * PROTOTYPE: a wrapped pill's size: as wide as its widest line and `edgeLabelMetrics.inset` each side, and a one-line
  * pill's height plus `edgeLabelWrapMetrics.lineHeight` for each further line, all grown by the text's scale.
  */
-export function wrappedPillSize(lines: readonly EdgeLabelPart[][], measure: TextMeasure = estimate, scale = 1): {width: number; height: number} {
+export function wrappedPillSize(
+  lines: readonly EdgeLabelPart[][],
+  measure: TextMeasure = estimate,
+  scale = 1,
+): {width: number; height: number} {
   const {inset, height} = edgeLabelMetrics
   const widest = Math.max(...lines.map(line => line.reduce((width, part) => width + measure(part.text), 0)))
   return {width: Math.ceil(widest + inset * 2), height: Math.ceil((height + edgeLabelWrapMetrics.lineHeight * (lines.length - 1)) * scale)}
@@ -192,10 +196,51 @@ export function placeEdgeLabels(
         ...(wrapped ? {wrapped} : {}),
       }))
       .find(candidate => fits(candidate.box, own))
+    if (edgeLabelWrapMode() !== 'A' || Reflect.get(globalThis, '__projectionsEdgeLabelDebugOn'))
+      debugRecord(request, measure, obstacles, placed, samples, own, Boolean(pill))
     if (pill) placed.push({label: request.label, ...pill})
     else hidden.push(request.label)
   }
   return {placed, hidden}
+}
+
+/** PROTOTYPE: why each place a label might take was turned down, kept on the page for the mock-up's counts. */
+function debugRecord(
+  request: EdgeLabelRequest,
+  measure: TextMeasure,
+  obstacles: EdgeLabelObstacles,
+  placed: readonly PlacedEdgeLabel[],
+  samples: readonly {key: string; points: Point[]}[],
+  own: ReadonlySet<string>,
+  found: boolean,
+): void {
+  const {gap} = edgeLabelMetrics
+  const reasons: Record<string, number> = {}
+  const list = candidates(request, measure, obstacles.scale ?? 1)
+  for (const {centre, size, wrapped} of list) {
+    const box = {x: Math.round(centre.x - size.width / 2), y: Math.round(centre.y - size.height / 2), ...size}
+    const form = wrapped ? 'wrapped' : 'single'
+    const why: string[] = []
+    if (obstacles.frame && !within(box, obstacles.frame)) why.push('frame')
+    if (obstacles.cards.some(card => near(box, card, gap))) why.push('card')
+    if (placed.some(other => near(box, other.box, gap))) why.push('pill')
+    if (!(obstacles.outlines ?? []).every(outline => within(box, outline) || !near(box, outline, 0))) why.push('outline')
+    if (samples.some(line => !own.has(line.key) && line.points.some(point => inside(point, box)))) why.push('line')
+    const reason = `${form}:${why.join('+') || 'fits'}`
+    reasons[reason] = (reasons[reason] ?? 0) + 1
+  }
+  const runs = straightRuns(request.route).map(run => ({length: Math.round(run.length), dx: run.direction.x, dy: run.direction.y}))
+  const record = {
+    key: request.label.key,
+    found,
+    candidates: list.length,
+    reasons,
+    runs,
+    single: pillSize(request.label, measure, obstacles.scale),
+  }
+  const log: unknown[] = Reflect.get(globalThis, '__projectionsEdgeLabelDebug') ?? []
+  log.push(record)
+  Reflect.set(globalThis, '__projectionsEdgeLabelDebug', log.slice(-200))
 }
 
 /** PROTOTYPE: a place a pill may take, in one of its forms. */
@@ -207,34 +252,79 @@ interface Candidate {
 
 /**
  * PROTOTYPE: the places a label's pill may take, in the order tried, by the mock-up's option (`edgeLabelWrapMode`).
- * A: today's one line. B: one line everywhere first, then wrapped everywhere. C: B, but on a vertical run the wrapped
- * form first. D: C, and a wrapped pill on a horizontal run too, before the curve, so a pair never splits for want of a
- * single straight place.
+ * A: today's one line. B: one line everywhere first, then wrapped everywhere. C: on a vertical run the wrapped form
+ * first, otherwise as B. D: C, then (only where nothing on the line fits) beside the line, one line before wrapped.
  */
 function candidates(request: EdgeLabelRequest, measure: TextMeasure, scale: number): Candidate[] {
   const {route, label} = request
   const mode = edgeLabelWrapMode()
   const single = pillSize(label, measure, scale)
-  const at = (size: Candidate['size'], wrapped?: Candidate['wrapped']) => (centre: Point): Candidate =>
-    wrapped ? {centre, size, wrapped} : {centre, size}
-  const lines = mode === 'A' ? undefined : wrappedLines(label)
-  if (!lines) return centres(route, single).map(at(single))
-  const size = wrappedPillSize(lines, measure, scale)
-  const wrapped = {
+  const at =
+    (size: Candidate['size'], wrapped?: Candidate['wrapped']) =>
+    (centre: Point): Candidate =>
+      wrapped ? {centre, size, wrapped} : {centre, size}
+  const lines = wrappedLines(label)
+  if (mode === 'A') return centres(route, single).map(at(single))
+  const size = lines ? wrappedPillSize(lines, measure, scale) : single
+  const wrapped = lines && {
     lines,
     firstBaseline: (edgeLabelMetrics.height / 2 + edgeLabelMetrics.baseline) * scale,
     lineHeight: edgeLabelWrapMetrics.lineHeight * scale,
     radius: edgeLabelWrapMetrics.radius * scale,
   }
-  if (mode === 'B') return [...centres(route, single).map(at(single)), ...centres(route, size).map(at(size, wrapped))]
+  const two = (centre: Point): Candidate[] => (wrapped ? [at(size, wrapped)(centre)] : [])
+  if (mode === 'B') return [...centres(route, single).map(at(single)), ...(wrapped ? centres(route, size).map(at(size, wrapped)) : [])]
   const vertical = (run: ReturnType<typeof straightRuns>[number]) => Math.abs(run.direction.y) > Math.abs(run.direction.x)
-  const onRuns = straightRuns(route).flatMap(run => {
+  const runs = straightRuns(route)
+  const onRuns = runs.flatMap(run => {
     const one = runCentres(run, single).map(at(single))
-    const two = runCentres(run, size).map(at(size, wrapped))
-    return vertical(run) ? [...two, ...one] : [...one, ...(mode === 'D' ? two : [])]
+    const stacked = wrapped ? runCentres(run, size).map(at(size, wrapped)) : []
+    return vertical(run) ? [...stacked, ...one] : one
   })
-  const rest = mode === 'D' ? [] : straightRuns(route).filter(run => !vertical(run)).flatMap(run => runCentres(run, size).map(at(size, wrapped)))
-  return [...onRuns, ...curveCentres(route, single).map(at(single)), ...rest, ...curveCentres(route, size).map(at(size, wrapped))]
+  const rest = wrapped ? runs.filter(run => !vertical(run)).flatMap(run => runCentres(run, size).map(at(size, wrapped))) : []
+  const onLine = [
+    ...onRuns,
+    ...curveCentres(route, single).map(at(single)),
+    ...rest,
+    ...(wrapped ? curveCentres(route, size).map(at(size, wrapped)) : []),
+  ]
+  if (mode === 'C') return onLine
+  return [...onLine, ...beside(route, single).map(at(single)), ...(wrapped ? beside(route, size).flatMap(two) : [])]
+}
+
+/**
+ * PROTOTYPE (option D): centres beside a route rather than on it: at points along it from its middle out, where it runs
+ * mostly straight, a box set `edgeLabelWrapMetrics.besideGap` to one side of the line (right, then left, of a vertical
+ * stretch; above, then below, a horizontal one). Every other check still applies.
+ */
+function beside(route: Spline, size: {width: number; height: number}): Point[] {
+  const {besideGap, besideStraightness} = edgeLabelWrapMetrics
+  const points = sampleSpline(route, edgeLabelMetrics.slide)
+  const middle = (points.length - 1) / 2
+  const order = points.map((_, index) => index).toSorted((a, b) => Math.abs(a - middle) - Math.abs(b - middle))
+  return order.flatMap(index => {
+    const a = points[Math.max(0, index - 1)]
+    const b = points[Math.min(points.length - 1, index + 1)]
+    const point = points[index]
+    if (!a || !b || !point) return []
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const way = {x: (b.x - a.x) / length, y: (b.y - a.y) / length}
+    if (Math.abs(way.y) >= besideStraightness) {
+      const off = besideGap + size.width / 2
+      return [
+        {x: point.x + off, y: point.y},
+        {x: point.x - off, y: point.y},
+      ]
+    }
+    if (Math.abs(way.x) >= besideStraightness) {
+      const off = besideGap + size.height / 2
+      return [
+        {x: point.x, y: point.y - off},
+        {x: point.x, y: point.y + off},
+      ]
+    }
+    return []
+  })
 }
 
 /**

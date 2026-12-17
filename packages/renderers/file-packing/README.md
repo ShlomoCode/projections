@@ -126,13 +126,14 @@ unchanged files keep their after size, removed files stay where they were
 (faded, with a dashed outline) and added files appear where they are.
 
 Change status never rests on color: a changed file gets a change-colored ring at
-its edge (dashed when removed), set off its fill by a gap of what it stands on
-so the change color touches only neutral, and its status as text in its name's
-color, `+ Added`, `− Removed`, `~ Modified`, in a band reserved inside the
-circle when it fits, otherwise its glyph alone; the smallest circles state it in
-their accessible name. Where status goes depends only on a circle's size, never
-its emphasis, so nothing moves when status appears. Hovering or focusing a
-circle shows its path, size and, in a comparison, how its size changed.
+its edge, set off its fill by a gap of what it stands on so the change color
+touches only neutral (a removed file's ring is dashed and has no gap, so its
+fill shows between the dashes), and its status as text in its name's color,
+`+ Added`, `− Removed`, `~ Modified`, in a band reserved inside the circle when
+it fits, otherwise its glyph alone; the smallest circles state it in their
+accessible name. Where status goes depends only on a circle's size, never its
+emphasis, so nothing moves when status appears. Hovering or focusing a circle
+shows its path, size and, in a comparison, how its size changed.
 
 ## Fixtures
 

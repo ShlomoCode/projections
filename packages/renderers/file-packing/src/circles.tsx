@@ -292,7 +292,8 @@ export const Circles = memo(
         {drawn.map(
           ({circle, id, row, r, emphasis, changed, paint, folder, select, label, removedGhost, flags, ground, holdsChanges, muted}) => {
             const inset = fillInset(r, {folder, changed})
-            const gap = isDrawn(emphasis) ? gapRing(r, inset) : undefined
+            // A removed file's dashed ring shows its fill between its dashes, so no gap is drawn along it.
+            const gap = isDrawn(emphasis) && classifyChange(row) !== 'removed' ? gapRing(r, inset) : undefined
             return (
               <g
                 key={id}

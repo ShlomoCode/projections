@@ -270,10 +270,12 @@ pub fn tool_failure(tool: &str, error: anyhow::Error) -> anyhow::Error {
     }
 }
 
-/// Everything `pipe` writes until it closes, keeping only the last `maximum` bytes.
+/// Everything `pipe` writes until it closes, keeping only the last `maximum` bytes, from a boundary ([`from_a_boundary`])
+/// when the cut falls inside a line.
 fn tail(mut pipe: impl Read, maximum: usize) -> Vec<u8> {
     let mut kept = Vec::new();
-    let mut cut = false;
+    // The last byte cut off, once anything is.
+    let mut cut: Option<u8> = None;
     let mut buffer = [0; 8192];
     loop {
         match pipe.read(&mut buffer) {
@@ -281,18 +283,31 @@ fn tail(mut pipe: impl Read, maximum: usize) -> Vec<u8> {
             Ok(count) => {
                 kept.extend_from_slice(&buffer[..count]);
                 if kept.len() > maximum {
-                    kept.drain(..kept.len() - maximum);
-                    cut = true;
+                    cut = kept.drain(..kept.len() - maximum).last().or(cut);
                 }
             }
         }
     }
-    if cut {
-        let mut marked = OMITTED.as_bytes().to_vec();
-        marked.extend(kept);
-        return marked;
+    let Some(last) = cut else {
+        return kept;
+    };
+    let mut marked = OMITTED.as_bytes().to_vec();
+    marked.extend_from_slice(from_a_boundary(&kept, last == b'\n'));
+    marked
+}
+
+/// `kept`, the end of a longer output: whole when it begins a line (`at_line_start`), else from the line after the
+/// first newline in it or, when none follows, after its first whitespace, so it never begins inside a word whose start
+/// was cut off, such as a URL's userinfo without the `scheme://` that marks it as one.
+fn from_a_boundary(kept: &[u8], at_line_start: bool) -> &[u8] {
+    if at_line_start {
+        return kept;
     }
-    kept
+    let after = |at: Option<usize>| at.filter(|at| at + 1 < kept.len()).map(|at| at + 1);
+    let start = after(kept.iter().position(|byte| *byte == b'\n'))
+        .or_else(|| after(kept.iter().position(u8::is_ascii_whitespace)))
+        .unwrap_or(0);
+    &kept[start..]
 }
 
 #[cfg(test)]
@@ -303,10 +318,29 @@ mod tests {
     fn a_long_stderr_keeps_its_end() {
         let written = format!("{}error: the last line\n", "warning: deprecated\n".repeat(20_000));
         let kept = String::from_utf8(super::tail(written.as_bytes(), super::MAX_STDERR)).unwrap();
-        assert!(kept.starts_with(super::OMITTED), "{}", &kept[..80]);
+        assert!(
+            kept.starts_with(&format!("{}warning: deprecated\n", super::OMITTED)),
+            "{}",
+            &kept[..80]
+        );
         assert!(kept.ends_with("error: the last line\n"));
-        assert_eq!(kept.len(), super::OMITTED.len() + super::MAX_STDERR);
+        // The 64 KiB kept begin 5 bytes into a 20-byte line, whose other 15 bytes are left out.
+        assert_eq!(kept.len(), super::OMITTED.len() + super::MAX_STDERR - 15);
         assert_eq!(super::tail(&b"short"[..], super::MAX_STDERR), b"short");
+    }
+
+    #[test]
+    fn a_long_stderr_cut_inside_a_url_s_userinfo_keeps_none_of_it() {
+        // One line longer than what is kept, whose cut falls inside a URL's password: kept from there, it would begin
+        // with the end of the password and no `https://` to mark it as one.
+        let url = "https://user:pj-canary-0123456789-pj-canary@example.test/x";
+        let line = format!("{url}{} the end\n", "y".repeat(super::MAX_STDERR - url.len() + 20));
+        let kept = String::from_utf8(super::tail(line.as_bytes(), super::MAX_STDERR)).unwrap();
+        assert_eq!(kept, format!("{}the end\n", super::OMITTED));
+        // Cut where a line begins, the line is kept whole.
+        let lines = format!("{}\n{}\n", "a".repeat(10), "b".repeat(super::MAX_STDERR - 1));
+        let kept = String::from_utf8(super::tail(lines.as_bytes(), super::MAX_STDERR)).unwrap();
+        assert_eq!(kept, format!("{}{}\n", super::OMITTED, "b".repeat(super::MAX_STDERR - 1)));
     }
 
     #[cfg(unix)]

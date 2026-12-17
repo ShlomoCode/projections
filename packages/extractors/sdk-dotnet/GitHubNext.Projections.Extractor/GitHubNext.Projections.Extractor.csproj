@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="GitHubNext.Projections.Extractor.Tests" />
+    <InternalsVisibleTo Include="GitHubNext.Projections.Extractor.Testing" />
+    <InternalsVisibleTo Include="GitHubNext.Projections.Extractor.Conformance" />
   </ItemGroup>
 </Project>

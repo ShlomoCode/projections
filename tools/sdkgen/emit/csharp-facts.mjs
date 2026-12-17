@@ -18,10 +18,40 @@ export const kindClass = kind =>
 /** The diagnostic code an experimental kind's `[Experimental]` reports. */
 const EXPERIMENTAL = 'PROJECTIONS0001'
 
-/** Each library's classes: its directory, namespace and the class holding its kinds. */
+/** The libraries' directory, beside the SDK's core. */
+const sdk = 'packages/extractors/sdk-dotnet'
+
+/**
+ * Each library's classes: its directory, namespace and the class holding its kinds, and the library whose kinds its
+ * reader also types (`shared`, the kinds every library reads).
+ */
 const libraries = {
   shared: {directory: root, namespace, holder: 'SharedFacts', description: 'The fact kinds every library reads.'},
+  dotnetServices: {
+    directory: `${sdk}/GitHubNext.Projections.Extractors.DotnetServices`,
+    namespace: 'GitHubNext.Projections.Extractors.DotnetServices',
+    holder: 'DotnetServicesFacts',
+    description: 'The fact kinds the dependency injection library reads: `di.` and the shared kinds.',
+    with: 'SharedFacts',
+  },
+  efCore: {
+    directory: `${sdk}/GitHubNext.Projections.Extractors.EfCore`,
+    namespace: 'GitHubNext.Projections.Extractors.EfCore',
+    holder: 'EfCoreFacts',
+    description: 'The fact kinds the EF Core library reads: `efcore.` and the shared kinds.',
+    with: 'SharedFacts',
+  },
+  publicApi: {
+    directory: `${sdk}/GitHubNext.Projections.Extractors.PublicApi`,
+    namespace: 'GitHubNext.Projections.Extractors.PublicApi',
+    holder: 'PublicApiFacts',
+    description: 'The fact kinds the public API library reads: `api.` and the shared kinds.',
+    with: 'SharedFacts',
+  },
 }
+
+/** The library each kind's class is generated in. */
+export const factLibraries = libraries
 
 /** The checks a field's schema asks for beyond its type, by keyword: `Fact`'s helper and the value it takes. */
 const checks = [
@@ -60,7 +90,7 @@ function checkLines(schema, schemaAt) {
 }
 
 /** A kind's class: its fields beside `kind` and `id`, which `Fact` holds with the fields this release doesn't know. */
-function kindDeclaration(kind, type, schema, schemaAt) {
+function kindDeclaration(kind, type, schema, schemaAt, inCore) {
   const name = kindClass(kind)
   const experimental = schema.stability === 'experimental'
   const lines = [
@@ -104,7 +134,8 @@ function kindDeclaration(kind, type, schema, schemaAt) {
     lines.push(
       '',
       ...summary("Checks the fact's fields against the constraints of its kind's schema.", '    '),
-      '    protected internal override void Check()',
+      // Overridden from another assembly, `protected internal` is `protected`.
+      `    ${inCore ? 'protected internal' : 'protected'} override void Check()`,
       '    {',
       '        base.Check();',
       ...constraints,
@@ -117,34 +148,38 @@ function kindDeclaration(kind, type, schema, schemaAt) {
 
 /** A library's file: its kinds' classes, and the kinds its reader types. */
 function libraryFile(library, kinds, schemas, model, schemaAt) {
-  const {namespace: space, holder, description} = libraries[library]
-  const declared = kinds.map(kind => ({kind, ...kindDeclaration(kind, model.types.get(kindClass(kind)), schemas(kind), schemaAt)}))
+  const {namespace: space, holder, description, with: shared} = libraries[library]
+  const declared = kinds.map(kind => ({kind, ...kindDeclaration(kind, model.types.get(kindClass(kind)), schemas(kind), schemaAt, !shared)}))
   const anyExperimental = declared.some(({experimental}) => experimental)
   const registered = declared.map(
     ({kind, requiresId}) => `.With<${kindClass(kind)}>(${kindClass(kind)}.KindName, requiresId: ${requiresId})`,
   )
+  // The records a library's kinds hold (an attribute, a parameter), besides the kinds themselves.
+  const names = new Set(kinds.map(kindClass))
+  const records = {types: new Map([...model.types].filter(([name]) => !names.has(name)))}
   return generatedFile(space, [
+    ...(records.types.size ? [...declarations(records, ''), ''] : []),
     ...declared.flatMap(({lines}) => [...lines, '']),
     ...summary(description, ''),
     `public static class ${holder}`,
     '{',
     ...summary('The kinds a reader types; it reads every other kind as an `UnknownFact`.', '    '),
     ...(anyExperimental ? [`#pragma warning disable ${EXPERIMENTAL} // The registry names experimental kinds too.`] : []),
-    `    public static FactKinds Kinds { get; } = FactKinds.Empty`,
+    `    public static FactKinds Kinds { get; } = ${shared ? `${shared}.Kinds` : 'FactKinds.Empty'}`,
     ...registered.map((line, index) => `        ${line}${index === registered.length - 1 ? ';' : ''}`),
     ...(anyExperimental ? [`#pragma warning restore ${EXPERIMENTAL}`] : []),
     '}',
   ])
 }
 
-/** The envelope's file, and each library's. */
-export function csharpFacts(envelope, kindsModel, factKinds, schemaOf, schemaAt) {
+/** The envelope's file, and each library's: `models` holds each library's model of the kinds it reads. */
+export function csharpFacts(envelope, models, factKinds, schemaOf, schemaAt) {
   return {
     [`${root}/Facts.cs`]: generatedFile(namespace, declarations(envelope, '')),
     ...Object.fromEntries(
       Object.entries(factKinds).map(([library, kinds]) => [
         `${libraries[library].directory}/${libraries[library].holder}.cs`,
-        libraryFile(library, kinds, schemaOf, kindsModel, schemaAt),
+        libraryFile(library, kinds, schemaOf, models[library], schemaAt),
       ]),
     ),
   }

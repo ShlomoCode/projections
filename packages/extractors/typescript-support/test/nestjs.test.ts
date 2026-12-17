@@ -623,6 +623,26 @@ export class AppModule {}
   )
 })
 
+test("a package.json that can't be read is named in the failure's summary, and what it holds only in the log", async t => {
+  const canary = 'pj-canary-manifest-3f1a'
+  const root = await revision(t, {
+    files: {
+      'src/package.json': `{"name": "orders", "token": "${canary}" oops}`,
+      'src/app.module.ts': `import '@acme/missing';\nexport class AppModule {}\n`,
+    },
+  })
+  const failed = await runHelper('nestjs-di', request(root), await checkout())
+  assert.equal(failed.status, 1)
+  const report: unknown = JSON.parse(failed.stdout)
+  const summary = String(Reflect.get(Reflect.get(new Object(report), 'failure') ?? {}, 'summary'))
+  assert.match(
+    summary,
+    /^Cannot load the root module src\/app\.module\.ts \(src\/package\.json can't be read, so Node runs it as CommonJS\)/u,
+  )
+  assert.ok(!summary.includes('oops') && !summary.includes(canary), failed.stdout)
+  assert.ok(failed.stderr.includes('src/package.json cannot be read: '), failed.stderr)
+})
+
 test("a package's own imports resolve as the revision's package.json maps them", async t => {
   const root = await revision(t, {
     files: {

@@ -80,11 +80,11 @@ function typeImport(error: unknown): string {
 /**
  * The failure `summary` names, where the application threw `error`: what the application said is the failure's first
  * error, which the run's log shows and shared diagnostics leave out, since it can quote what the application read from
- * its configuration.
+ * its configuration. `explained` adds what else the log says, which the summary can't quote either.
  */
-function applicationFailure(summary: string, error: unknown): ExtractorFailure {
+function applicationFailure(summary: string, error: unknown, explained = ''): ExtractorFailure {
   const said = describe(error)
-  return new ExtractorFailure(summary, {message: said}, `${summary}: ${said}`, {cause: error})
+  return new ExtractorFailure(summary, {message: said}, `${summary}: ${said}${explained}`, {cause: error})
 }
 
 /** Loads the root module, composes it in preview mode with the repository's `@nestjs/core`, and reads its container. */
@@ -109,12 +109,14 @@ export async function composeApplication<T>(
     try {
       exported = createRequire(moduleFile)(moduleFile)
     } catch (error) {
-      const unread = format.kind === 'unread' ? ` (${format.problem})` : ''
+      // The summary names a manifest it can't read; why, which can quote what the manifest holds, is for the log.
+      const unread = format.kind === 'unread' ? ` (${format.manifest} can't be read, so Node runs it as CommonJS)` : ''
+      const problem = format.kind === 'unread' ? `. ${format.problem}` : ''
       // The application runs as CommonJS, so the ES module is a package it requires, or a source Node took for one.
       const esModule = esModuleFailure(error)
         ? `. ${relative} runs as CommonJS, and Node loaded an ES module it requires as one: requiring an ES module package needs Node.js 20.19, 22.12 or newer, and one with top-level await can't be required at all; see ${LIMITATIONS}`
         : ''
-      throw applicationFailure(`Cannot load the root module ${relative}${unread}${esModule}`, error)
+      throw applicationFailure(`Cannot load the root module ${relative}${unread}${esModule}`, error, problem)
     }
   }
   const rootClass: unknown = typeof exported === 'object' && exported !== null ? Reflect.get(exported, moduleName) : undefined

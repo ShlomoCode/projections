@@ -3,7 +3,7 @@
 // minus the gaps `packages/schemas/fixtures/sdk/gaps.json` declares, comparing what the driver answers with what the
 // case expects. `tools test sdk-conformance` runs it.
 //
-//   node tools/scripts/sdk-conformance.mjs [--sdk <language>] [--family <name>] [--filter <text>] [--json]
+//   node tools/scripts/sdk-conformance.mjs [--sdk <language>] [--family <name>] [--filter <text>] [--base <revision>] [--json]
 import {spawnSync} from 'node:child_process'
 import {mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -12,6 +12,8 @@ import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual, parseArgs} from 'node:util'
 import {parse} from 'yaml'
 import {cargoTargetDirectory} from './cargo-target-directory.mjs'
+import {baseRevision} from './check-built-ins/base.mjs'
+import {addedGaps} from './sdk-conformance/ratchet.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
@@ -92,7 +94,7 @@ export function verdict(family, testCase, answer) {
       : `expected an error starting ${JSON.stringify(testCase.errorStartsWith)}, got ${JSON.stringify(answer)}`
   }
   if (answer.error !== undefined) return `failed: ${answer.error}`
-  const expected = expectation(family, testCase)
+  const expected = portable(expectation(family, testCase))
   const value = family === 'tokens' && !testCase.pieces ? {expected: answer.value?.expected} : portable(answer.value)
   const wanted = family === 'tokens' && answer.value?.pieces === undefined ? {expected: expected.expected} : expected
   return isDeepStrictEqual(family === 'tokens' ? pick(value, wanted) : value, wanted)
@@ -148,7 +150,8 @@ function prepared(family, testCase) {
 
 /** A command of `.sdks/`, its placeholders filled: `{out}`, the driver's build directory, and `{cargo-target}`. */
 function command(spec, places) {
-  const fill = text => text.replaceAll('{out}', places.out).replaceAll('{cargo-target}', places.cargoTarget())
+  // Cargo is asked for its target directory only by a command that names it.
+  const fill = text => text.replaceAll('{out}', places.out).replaceAll('{cargo-target}', () => places.cargoTarget())
   const env = Object.fromEntries(Object.entries(spec.env ?? {}).map(([name, value]) => [name, fill(value)]))
   return {argv: spec.argv.map(fill), cwd: join(root, spec.cwd ?? ''), env: {...process.env, ...env}}
 }
@@ -204,12 +207,39 @@ function runSdk(sdk, {contract, gaps}, options) {
   return {failures, ran}
 }
 
+/** Runs Git in the repository: whether it succeeded, and what it wrote. */
+function git(...args) {
+  const ran = spawnSync('git', args, {cwd: root, encoding: 'utf8'})
+  return {ok: ran.status === 0, output: (ran.stdout ?? '').trim()}
+}
+
+/**
+ * The gaps added for cases an SDK ran in the base revision (`--base`, else as check-built-ins finds it), which only
+ * shrink. Without a base it can't tell: a problem in CI, which must compare, and unchecked elsewhere.
+ */
+function ratchet(loaded) {
+  const base = baseRevision(git, process.argv, process.env)
+  if (!base) {
+    return process.env.CI ? ['No base revision to compare gaps.json with: fetch the base branch, or pass --base <revision>'] : []
+  }
+  return addedGaps(loaded.gaps, base, path => {
+    const shown = git('show', `${base}:${path}`)
+    return shown.ok ? shown.output : undefined
+  })
+}
+
 function main() {
   const {values: options} = parseArgs({
-    options: {sdk: {type: 'string'}, family: {type: 'string'}, filter: {type: 'string'}, json: {type: 'boolean', default: false}},
+    options: {
+      sdk: {type: 'string'},
+      family: {type: 'string'},
+      filter: {type: 'string'},
+      base: {type: 'string'},
+      json: {type: 'boolean', default: false},
+    },
   })
   const loaded = suite()
-  const problems = gapProblems(loaded)
+  const problems = [...gapProblems(loaded), ...ratchet(loaded)]
   const results = loaded.sdks
     .filter(sdk => !options.sdk || sdk.language === options.sdk)
     .map(sdk => ({sdk: sdk.language, ...runSdk(sdk, loaded, options)}))

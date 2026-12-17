@@ -488,7 +488,10 @@ A case an SDK doesn't run is a gap, declared with its reason in
 [`gaps.json`](../../packages/schemas/fixtures/sdk/gaps.json): a value its types
 rule out (Go's `Extraction.Entities` is a slice), or behavior it leaves to the
 Engine. A gap for a case that no longer exists fails, and the file's `ceiling`
-is the number of gaps, so a gap can only be removed.
+is the number of gaps. A gap can only be removed: the runner compares the gaps
+with the base revision's (the branch a pull request targets), and a gap for a
+case an SDK ran there fails. Only a new case, family, tier or SDK may come with
+gaps.
 
 ## Built-in extractors
 

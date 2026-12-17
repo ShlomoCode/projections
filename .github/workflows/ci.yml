@@ -392,8 +392,7 @@ jobs:
           npm run test:installed || status=1
           # The shared conformance cases through the TypeScript and Python SDKs, whose paths differ here (Rust's and
           # Go's drivers run in public-product).
-          node tools/scripts/sdk-conformance.mjs --sdk typescript || status=1
-          node tools/scripts/sdk-conformance.mjs --sdk python || status=1
+          node tools/scripts/sdk-conformance.mjs --sdk typescript --sdk python || status=1
           exit $status
   # Native Windows, end to end, as two parallel jobs (windows-integration's matrix in .github/ci-rules.json). browser:
   # the CLI's browser suite (its view server, starter renderer and Inspector in Chromium) and one renderer's browser

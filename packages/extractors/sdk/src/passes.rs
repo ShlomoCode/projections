@@ -174,38 +174,43 @@ impl<S: State> Passes<S> {
 
     /// These passes with `add` inserted before the one named `name`. Without one, the composition fails when it runs,
     /// naming the passes it has.
-    pub fn before(mut self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self {
-        let Some(at) = self.index(name) else {
-            return self.missing("before", name);
+    pub fn before(self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self {
+        let mut this = self.unique();
+        let Some(at) = this.index(name) else {
+            return this.missing("before", name);
         };
-        self.0.splice(at..at, add);
-        self.unique()
+        this.0.splice(at..at, add);
+        this.unique()
     }
 
     /// These passes with `add` inserted after the one named `name`. Without one, the composition fails when it runs.
-    pub fn after(mut self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self {
-        let Some(at) = self.index(name) else {
-            return self.missing("after", name);
+    pub fn after(self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self {
+        let mut this = self.unique();
+        let Some(at) = this.index(name) else {
+            return this.missing("after", name);
         };
-        self.0.splice(at + 1..at + 1, add);
-        self.unique()
+        this.0.splice(at + 1..at + 1, add);
+        this.unique()
     }
 
     /// These passes with the one named `name` replaced by `with`. Without one, the composition fails when it runs.
-    pub fn replace(mut self, name: &str, with: Pass<S>) -> Self {
-        let Some(at) = self.index(name) else {
-            return self.missing("in place of", name);
+    pub fn replace(self, name: &str, with: Pass<S>) -> Self {
+        let mut this = self.unique();
+        let Some(at) = this.index(name) else {
+            return this.missing("in place of", name);
         };
-        self.0[at] = with;
-        self.unique()
+        this.0[at] = with;
+        this.unique()
     }
 
-    /// These passes without the one named `name`. Without one, the composition fails when it runs.
-    pub fn without(mut self, name: &str) -> Self {
-        let Some(at) = self.index(name) else {
-            return self.missing("without", name);
+    /// These passes without the one named `name`. Without one, the composition fails when it runs. Two passes with
+    /// one name already fail it, whichever this removes.
+    pub fn without(self, name: &str) -> Self {
+        let mut this = self.unique();
+        let Some(at) = this.index(name) else {
+            return this.missing("without", name);
         };
-        self.0.remove(at);
-        self
+        this.0.remove(at);
+        this
     }
 }

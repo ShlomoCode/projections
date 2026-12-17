@@ -2,6 +2,7 @@ package passes
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
@@ -28,6 +29,17 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 	if err != nil {
 		return Composition{}, err
 	}
+	if before, err = extractor.Normalize(before); err != nil {
+		return Composition{}, err
+	}
+	// Each built-in item as it was, before the extension runs and could change what the built-in's run shares with it.
+	kept := map[string]string{}
+	for _, entity := range before.Entities {
+		kept[entity.ID] = canonical(entity)
+	}
+	for _, relationship := range before.Relationships {
+		kept[relationship.ID] = canonical(relationship)
+	}
 	extended, err := extend()
 	if err != nil {
 		return Composition{}, err
@@ -35,37 +47,59 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 	if schema(before) != schema(extended) {
 		return Composition{}, errors.New(messageExtensionChangedSchema)
 	}
-	if before, err = extractor.Normalize(before); err != nil {
+	if extended, err = drawn(extended); err != nil {
 		return Composition{}, err
 	}
-	if extended, err = extractor.Normalize(extended); err != nil {
-		return Composition{}, err
-	}
+	// The extension's first run as it was, before the second could change what the two runs share.
+	first := canonical(extended)
 	again, err := extend()
 	if err != nil {
 		return Composition{}, err
 	}
-	if again, err = extractor.Normalize(again); err != nil {
+	if again, err = drawn(again); err != nil {
 		return Composition{}, err
 	}
-	if !same(again, extended) {
+	if canonical(again) != first {
 		return Composition{}, errors.New(messageExtensionNotDeterministic)
 	}
-	if err := preserved(before, extended, equivalent); err != nil {
+	if err := preserved(before, extended, kept, equivalent); err != nil {
 		return Composition{}, err
-	}
-	existing := map[string]bool{}
-	for _, id := range ids(before) {
-		existing[id] = true
 	}
 	added := []string{}
 	for _, id := range ids(extended) {
-		if !existing[id] {
+		if _, ok := kept[id]; !ok {
 			added = append(added, id)
 		}
 	}
 	slices.Sort(added)
 	return Composition{BuiltIn: before, Extraction: extended, Added: added}, nil
+}
+
+// drawn is e normalized, failing for a relationship to an entity it doesn't draw: well formed, as the runner reads it.
+func drawn(e extractor.Extraction) (extractor.Extraction, error) {
+	e, err := extractor.Normalize(e)
+	if err != nil {
+		return e, err
+	}
+	entities := map[string]bool{}
+	for _, entity := range e.Entities {
+		entities[entity.ID] = true
+	}
+	for _, relationship := range e.Relationships {
+		if !entities[relationship.From] || !entities[relationship.To] {
+			return e, fmt.Errorf("Relationship %s has an endpoint not drawn by the extraction", relationship.ID)
+		}
+	}
+	return e, nil
+}
+
+// canonical is v's canonical JSON text, or empty when it has none.
+func canonical(v any) string {
+	text, err := extractor.CanonicalJSON(v)
+	if err != nil {
+		return ""
+	}
+	return string(text)
 }
 
 // schema is e's schema, the default when it names none.
@@ -76,15 +110,16 @@ func schema(e extractor.Extraction) string {
 	return e.Schema
 }
 
-// preserved fails for the first built-in item the extension lost or changed.
-func preserved(before, after extractor.Extraction, equivalent Equivalent) error {
+// preserved fails for the first built-in item the extension lost or changed: changed from kept, each item as the
+// built-in drew it.
+func preserved(before, after extractor.Extraction, kept map[string]string, equivalent Equivalent) error {
 	entities := map[string]extractor.Entity{}
 	for _, entity := range after.Entities {
 		entities[entity.ID] = entity
 	}
 	for _, entity := range before.Entities {
 		found, ok := entities[entity.ID]
-		if err := kept(entity.ID, entity, found, ok, equivalent); err != nil {
+		if err := check(entity.ID, kept[entity.ID], entity, found, ok, equivalent); err != nil {
 			return err
 		}
 	}
@@ -94,29 +129,22 @@ func preserved(before, after extractor.Extraction, equivalent Equivalent) error 
 	}
 	for _, relationship := range before.Relationships {
 		found, ok := relationships[relationship.ID]
-		if err := kept(relationship.ID, relationship, found, ok, equivalent); err != nil {
+		if err := check(relationship.ID, kept[relationship.ID], relationship, found, ok, equivalent); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// kept fails unless the extension kept the built-in's item, unchanged or equivalent.
-func kept(id string, before, after any, found bool, equivalent Equivalent) error {
+// check fails unless the extension kept the built-in's item, as it was (was, its canonical text) or equivalent.
+func check(id, was string, before, after any, found bool, equivalent Equivalent) error {
 	if !found {
 		return errors.New(say(messageExtensionLostItem, "id", id))
 	}
-	if !same(before, after) && (equivalent == nil || !equivalent(before, after)) {
+	if canonical(after) != was && (equivalent == nil || !equivalent(before, after)) {
 		return errors.New(say(messageExtensionChangedItem, "id", id))
 	}
 	return nil
-}
-
-// same reports whether a and b have one canonical JSON text.
-func same(a, b any) bool {
-	left, errLeft := extractor.CanonicalJSON(a)
-	right, errRight := extractor.CanonicalJSON(b)
-	return errLeft == nil && errRight == nil && string(left) == string(right)
 }
 
 func ids(e extractor.Extraction) []string {

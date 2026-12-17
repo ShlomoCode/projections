@@ -20,6 +20,7 @@ const stories = {
   'renderer-details': 'default-ui-building-blocks--renderer-details',
   'kit-tables': 'renderer-kit-tables--wrapping-column',
   'kit-groups': 'renderer-kit-tables--row-groups',
+  'kit-legends': 'renderer-kit-legends--tables',
 }
 await mkdir(output, {recursive: true})
 const server = await startStorybookServer()

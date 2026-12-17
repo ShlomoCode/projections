@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createElement, Fragment} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {DataTable, Fold, Group, Stack} from '../dist/react.js'
+import {DataTable, Fold, Group, Legend, Stack} from '../dist/react.js'
 import {plain} from './markup.mjs'
 
 const noop = () => undefined
@@ -58,6 +58,64 @@ test('meta closes the heading, then actions and the reserved status cell close t
   // The meta is the band's aside, at its end (layout.css); the count is not, and stays beside the title.
   const counted = html({title: 'Files', count: {entries: [{type: 'item', item: 'a'}]}})
   assert.doesNotMatch(counted, /pk-group-aside/u)
+})
+
+const availability = {
+  label: 'Availability',
+  entries: [
+    {icon: 'include', label: 'From the start'},
+    {mark: '✎', label: 'Writes'},
+  ],
+}
+
+test("a group's legend is the band's, beside its heading, never in it", () => {
+  const markup = html({title: 'Tools', legend: availability})
+  const [, lead] = markup.match(
+    /<header class="pk-group-header" data-projections-surface="band">(<div class="pk-group-lead">.*?)<\/header>/u,
+  )
+  // The heading names the group and holds the title alone; the legend follows it in the band.
+  assert.match(
+    lead,
+    /^<div class="pk-group-lead"><h2 class="pk-group-title pk-type-heading" id="[^"]+">.*?<\/h2><div class="pk-legends pk-group-legend">/u,
+  )
+  assert.doesNotMatch(lead.match(/<h2.*?<\/h2>/u)[0], /pk-legend/u)
+  // A list named for assistive technology; an icon of the vocabulary is drawn as the icon, any other mark as it is.
+  assert.match(lead, /<ul class="pk-legend-entries" aria-label="Availability">/u)
+  assert.match(
+    lead,
+    /<span class="pk-legend-mark"><span class="pk-icon" data-icon="include" aria-hidden="true"><\/span><\/span><span class="pk-legend-label">From the start<\/span>/u,
+  )
+  assert.match(lead, /<span class="pk-legend-mark">✎<\/span><span class="pk-legend-label">Writes<\/span>/u)
+  // One legend is not named on screen; a group without one keeps its band as it was.
+  assert.doesNotMatch(lead, /pk-legend-name/u)
+  assert.doesNotMatch(html({title: 'Tools'}), /pk-group-lead|pk-legend/u)
+})
+
+test('several legends are each named before their entries, so they never read as one list', () => {
+  const tools = {label: 'Tools', entries: [{icon: 'command', label: 'Runs a command'}]}
+  const markup = html({title: 'Tools', legend: [availability, tools]})
+  const names = [
+    ...markup.matchAll(
+      /<span class="pk-legend-name" aria-hidden="true">([^<]+)<\/span><ul class="pk-legend-entries" aria-label="([^"]+)">/gu,
+    ),
+  ]
+  assert.deepEqual(
+    names.map(([, shown, named]) => [shown, named]),
+    [
+      ['Availability', 'Availability'],
+      ['Tools', 'Tools'],
+    ],
+  )
+  // The component composes on its own too, named or not as asked.
+  assert.match(
+    renderToStaticMarkup(createElement(Legend, {legend: availability, named: true})),
+    /^<div class="pk-legends"><div class="pk-legend"><span class="pk-legend-name"/u,
+  )
+})
+
+test('with meta and a legend, the meta stays in the heading and the legend follows it', () => {
+  const markup = html({title: 'Tools', meta: 'Estimated', legend: availability})
+  assert.match(markup, /<span class="pk-group-meta pk-group-aside pk-label">.*?<\/span><\/h2><div class="pk-legends pk-group-legend">/u)
 })
 
 test("a counted group's header counts the entries its rows are drawn from, a closed fold's items included", () => {

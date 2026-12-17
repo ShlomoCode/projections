@@ -1,0 +1,80 @@
+/* Legends (`Legend`), and a group's in its header band (`Group`'s `legend`; the band itself is in layout.css). */
+/*
+ * A band with a legend (`Group`'s `legend`) leads with the heading and the legend, which is the band's and not the
+ * heading's: the legend at the band's end on the title's line where it fits whole, else on a line of its own under the
+ * title, from the start, under the title's text (the heading's end margin takes the room left on its line, as before
+ * the meta). With meta too, the meta closes the title's line and the legend takes the line under it.
+ */
+.pk .pk-group-lead {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--projections-space-3);
+  min-width: 0;
+}
+.pk .pk-group-lead > .pk-group-title {
+  margin-inline-end: auto;
+}
+.pk .pk-group-legend {
+  flex: 0 1 auto;
+  padding-block: var(--projections-space-1);
+}
+.pk .pk-group-lead:has(.pk-group-aside) > .pk-group-legend {
+  flex-basis: 100%;
+}
+/*
+ * A legend (`Legend`): its entries, a mark then its words, muted, a space apart. They wrap between one another, and an
+ * entry's words wrap between themselves after its mark, which stays centred on their first line; nothing is cut.
+ * Several legends wrap as whole legends first, each named before its entries, its list under its name where they don't
+ * fit on one line. It is lines, not one label (no capital trim), so every line keeps its box.
+ */
+.pk .pk-legends {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--projections-space-4);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--projections-font-size-xs);
+  font-weight: var(--projections-font-weight-normal);
+  line-height: var(--projections-line-height);
+}
+.pk .pk-legend {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--projections-space-2);
+  min-width: 0;
+}
+.pk .pk-legend-name {
+  flex: none;
+  color: var(--text);
+  font-weight: var(--projections-font-weight-semibold);
+}
+.pk .pk-legend-entries {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  column-gap: var(--projections-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk .pk-legend-entry {
+  display: flex;
+  gap: var(--projections-space-1);
+  min-width: 0;
+}
+.pk .pk-legend-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
+  color: var(--text);
+}
+.pk .pk-legend-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

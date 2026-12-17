@@ -16,6 +16,7 @@ import {surfaceMark} from '../surfaces.js'
 import {listedMark} from '../counts.js'
 import {GroupCountLabel, groupCountAttributes, type GroupCount} from './group-count.js'
 import {Icon} from './icons.js'
+import {Legend, type LegendSpec} from './legend-list.js'
 import {cardMemberMark} from './changed-value.js'
 import {statusRoomFor, useComparing, useHeldPane, useSelectable} from './shell/frame.js'
 import {useSelectControl} from './select-control.js'
@@ -76,6 +77,14 @@ export interface GroupProps {
    */
   meta?: ReactNode
   /**
+   * The key to the marks the group's body draws (a table's icons, a grid's glyphs), one legend or several: in the header
+   * band, at its end on the title's line where it fits whole, else on a line of its own under the title, from the start,
+   * wrapping between its entries and then within an entry's words (`Legend`). With `meta` too, the meta closes the
+   * title's line and the legend takes the line under it. Put a table straight in the group with it, so the table is the
+   * group's body, flush under the band, rather than a frame inside a frame with its key above it.
+   */
+  legend?: LegendSpec | readonly LegendSpec[] | undefined
+  /**
    * How many items the group lists, shown muted beside the title (`meta` sits at the band's end), counted from the entries its rows
    * are drawn from (`listedCount`): each item once and each closed fold's items, so the count always matches the rows.
    * `noun` words it (`6 workflows`); without one, or when it gives nothing, the count stands alone. Mark each row drawn
@@ -130,7 +139,7 @@ export interface GroupProps {
 /**
  * A titled panel: a raised, edged unit whose header band, inside its edge, names what it holds, then its body. The
  * band holds the subject's `icon`, if any, the title (`titleFont="code"` when the title is code), then at its end muted
- * `meta`, any `actions` and, in a comparison, the item's `change` in words; a group marked removed in the diff strikes
+ * `meta` or the body's `legend`, any `actions` and, in a comparison, the item's `change` in words; a group marked removed in the diff strikes
  * its title through. With `id` the group presents a selectable item, ringed by the SDK over its own edge, and its title
  * is the button that selects it.
  * A table in the body is flush with the group's sides, so its rows run edge to edge, under the group's paint so its
@@ -145,6 +154,7 @@ export function Group({
   titleFont = 'text',
   icon,
   meta,
+  legend,
   count,
   change: given,
   emphasis = 0,
@@ -173,6 +183,30 @@ export function Group({
   const shown = breakable(title)
   const label = join('pk-group-label', 'pk-label', marks['data-change'] !== undefined && 'pk-diff-text')
   const selectable = useSelectable()
+  const titleHeading = (
+    <Heading className="pk-group-title pk-type-heading" id={heading}>
+      {/* The icon and the title stay on one line together, the title wrapping beside the icon (layout.css). */}
+      <span className="pk-group-name">
+        {/* The icon sits in a line of its own, so it shares the title's baseline in every engine. */}
+        {icon !== undefined && (
+          <span className="pk-group-icon">
+            <Icon name={icon} />
+          </span>
+        )}
+        {id !== undefined && onSelect && selectable ? (
+          <button type="button" className={label} {...code} title={text} aria-pressed={selected} onClick={() => onSelect(id)}>
+            {shown}
+          </button>
+        ) : (
+          <span className={label} {...code} title={text}>
+            {shown}
+          </span>
+        )}
+      </span>
+      <GroupCountLabel count={count} />
+      {meta !== undefined && <span className="pk-group-meta pk-group-aside pk-label">{breakable(meta)}</span>}
+    </Heading>
+  )
   return (
     <section
       className={join('pk-group', flushClass(flush), holdsChanges && 'pk-holds-changes', className)}
@@ -184,28 +218,15 @@ export function Group({
       style={style}
     >
       <header className="pk-group-header" {...surfaceMark('band')}>
-        <Heading className="pk-group-title pk-type-heading" id={heading}>
-          {/* The icon and the title stay on one line together, the title wrapping beside the icon (layout.css). */}
-          <span className="pk-group-name">
-            {/* The icon sits in a line of its own, so it shares the title's baseline in every engine. */}
-            {icon !== undefined && (
-              <span className="pk-group-icon">
-                <Icon name={icon} />
-              </span>
-            )}
-            {id !== undefined && onSelect && selectable ? (
-              <button type="button" className={label} {...code} title={text} aria-pressed={selected} onClick={() => onSelect(id)}>
-                {shown}
-              </button>
-            ) : (
-              <span className={label} {...code} title={text}>
-                {shown}
-              </span>
-            )}
-          </span>
-          <GroupCountLabel count={count} />
-          {meta !== undefined && <span className="pk-group-meta pk-group-aside pk-label">{breakable(meta)}</span>}
-        </Heading>
+        {legend === undefined ? (
+          titleHeading
+        ) : (
+          // The legend is the band's, not the heading's: the group's name is its title alone.
+          <div className="pk-group-lead">
+            {titleHeading}
+            <Legend legend={legend} className="pk-group-legend" />
+          </div>
+        )}
         {actions !== undefined && <div className="pk-group-actions">{actions}</div>}
         {change && <ChangeStatus className="pk-group-status" change={change} emphasis={emphasis} />}
       </header>

@@ -100,6 +100,17 @@ export function View(props: RendererProps) {
   own lines; one line of it is still centred on its capitals in its row, in the
   first column too, so a renderer that wraps a name in an element of its own
   passes the `label-centring` check without CSS.
+- **Key** — When cells draw marks (icons or glyphs) rather than words, put the
+  table's key in its group's legend and the table directly in the group:
+  `<Group title="Tool availability" legend={{label: 'Availability', entries}}>`
+  with the `DataTable` as its only child. The table is then the group's body,
+  flush under its header band, and the key sits in the band: at its end on the
+  title's line where it fits, else on a line of its own under the title, from
+  the start, wrapping between entries. Don't put a key row above the table in
+  the body: the group then has to set the table in as a frame of its own, a card
+  in a card. An entry's `mark` names an icon of the host's vocabulary or is any
+  node (a glyph, a swatch); several legends are each named. `Legend` draws the
+  same key anywhere else.
 - **Scrolling** — Tables wider than the frame scroll horizontally in their own
   container with the first column frozen (pass `frozen={false}` to let it scroll
   with the rest).

@@ -79,6 +79,8 @@ export const messages = {
   diagnosticFieldNotPositive: "{label}'s {field} must be a whole number from 1, not {value}",
   /** Said when a failure's summary is not a nonempty string. */
   failNeedsSummary: "{function} needs a summary, a nonempty string, not {summary}",
+  /** Said when an extractor ends with an error that says nothing, which its failure report names. */
+  extractorFailed: "The extractor failed",
   /** Said when a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have. */
   passMissing: "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}",
   /** Said when a composition has two passes with one name. */

@@ -78,6 +78,8 @@ const messages = {
   diagnosticFieldNotPositive: "{label}'s {field} must be a whole number from 1, not {value}",
   /** Said when a failure's summary is not a nonempty string. */
   failNeedsSummary: '{function} needs a summary, a nonempty string, not {summary}',
+  /** Said when an extractor ends with an error that says nothing, which its failure report names. */
+  extractorFailed: 'The extractor failed',
   /** Said when a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have. */
   passMissing: "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}",
   /** Said when a composition has two passes with one name. */
@@ -310,6 +312,53 @@ function fail(summary, first) {
   writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
 }
+/** Whether the extraction is on stdout: a failure after it is the log's alone, since stdout holds one document. */
+let extracted = false
+/** Records that `result()` wrote the extraction. */
+function wroteExtraction() {
+  extracted = true
+}
+/**
+ * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
+ * as the Rust SDK joins an error's chain; the shared words when they say nothing.
+ */
+function failureSummary(error) {
+  const parts = []
+  let at = error
+  for (let depth = 0; at !== void 0 && at !== null && depth < 16; depth++) {
+    const message = (at instanceof Error ? at.message : String(at)).trim()
+    if (message && !parts.includes(message)) parts.push(message)
+    at = at instanceof Error ? at.cause : void 0
+  }
+  return parts.length ? parts.join(': ') : say('extractorFailed')
+}
+let reporting = false
+/**
+ * Makes every error the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the error's
+ * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error and its stack on stderr, the
+ * run's log; then the extractor exits with status 1. Reading the request from stdin calls it, so the runner never has
+ * to pick a line of stderr.
+ */
+function reportFailures() {
+  if (reporting) return
+  reporting = true
+  const end = error => {
+    const summary = failureSummary(error)
+    if (!extracted) {
+      const report = {
+        protocolVersion: 0,
+        failure: {summary},
+        ...(reported.length ? {warnings: reported} : {}),
+      }
+      writeSync(1, JSON.stringify(report))
+    }
+    const stack = error instanceof Error && error.stack ? `${error.stack}\n` : ''
+    writeSync(2, `error: ${summary}\n${stack}`)
+    process.exit(1)
+  }
+  process.on('uncaughtException', end)
+  process.on('unhandledRejection', end)
+}
 // src/extractor/result.ts
 const optionalFields = /* @__PURE__ */ new Set(['metadata', 'missingInputs', 'presence', 'vocabularies', 'volatile'])
 const requiredFields = {
@@ -475,6 +524,7 @@ function result(fields = {}) {
   })
   process.stdout.write(text)
   written = true
+  wroteExtraction()
   return document
 }
 // src/extractor/token-classes.ts
@@ -1969,6 +2019,7 @@ var Request = class {
  * with a clear message when there is none, it isn't JSON or it speaks another protocol version.
  */
 function readRequest(fd = 0) {
+  if (fd === 0) reportFailures()
   if (isatty(fd)) throw new Error(say('noRequest'))
   let value
   try {

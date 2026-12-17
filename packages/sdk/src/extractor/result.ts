@@ -4,7 +4,7 @@ import type {Entity, Extraction, Relationship} from '@githubnext/projections-sch
 import {DEFAULT_SCHEMA, PROTOCOL_VERSION} from './constants/contract.generated.ts'
 import {article, described, isObject, quoted, say} from './messages.ts'
 import {withSubject} from './subject.ts'
-import {warnings} from './report.ts'
+import {warnings, wroteExtraction} from './report.ts'
 
 export {DEFAULT_SCHEMA, PROTOCOL_VERSION} from './constants/contract.generated.ts'
 
@@ -136,5 +136,6 @@ export function result(fields: ExtractionFields = {}): Extraction {
   })
   process.stdout.write(text)
   written = true
+  wroteExtraction()
   return document
 }

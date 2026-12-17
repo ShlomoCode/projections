@@ -7,3 +7,5 @@ export const MILLI_PER_TOKEN = 1000
 export const HEX_RADIX = 16
 /** The first code point past ASCII. */
 export const FIRST_NON_ASCII = 0x80
+/** How many errors deep a failure's summary follows an error's `cause`: a cycle ends there. */
+export const MAX_FAILURE_CAUSES = 16

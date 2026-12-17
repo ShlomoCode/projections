@@ -195,14 +195,6 @@ pub const DUPLICATE_ID: &str = "Two items have the id {id}; entities and relatio
 
 Said when two items share an ID.
 
-### `contract::messages::EXTENSION_AMBIGUOUS_PREVIOUS_ID`
-
-```rust
-pub const EXTENSION_AMBIGUOUS_PREVIOUS_ID: &str = "Ambiguous previous ID {id}"
-```
-
-Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.
-
 ### `contract::messages::EXTENSION_CHANGED_ITEM`
 
 ```rust
@@ -242,6 +234,14 @@ pub const EXTRACTION_UNKNOWN_FIELD: &str = "An extraction has no field {field}; 
 ```
 
 Said when the extraction has a field the protocol does not define.
+
+### `contract::messages::EXTRACTOR_FAILED`
+
+```rust
+pub const EXTRACTOR_FAILED: &str = "The extractor failed"
+```
+
+Said when an extractor ends with an error that says nothing, which its failure report names.
 
 ### `contract::messages::FAIL_NEEDS_SUMMARY`
 
@@ -812,60 +812,6 @@ order mark as Node, npm and .NET do.
 pub fn read_source(root: &Path, relative: &str) -> Result<String>
 ```
 
-### `redaction::template_element_end`
-
-```rust
-pub fn template_element_end(text: &str, start: usize) -> Option<usize>
-```
-
-Where the template element (`${…}`, `%{…}`) that opens at `start` in a template language's text ends: just after
-its closing brace, with any quoted strings, comments and elements it holds read whole. `None` when none opens there
-(HCL's `$${` and `%%{` are literal text) or it never closes. For a caller that rewrites a template's literal text
-and must keep its elements as written.
-
-### `redaction::template_url_without_credentials`
-
-```rust
-pub fn template_url_without_credentials(url: &str) -> Cow<'_, str>
-```
-
-`url_without_credentials` for a template language's value that is a single URL, reading interpolations as
-`template_without_credentials` does.
-
-### `redaction::template_value_without_credentials`
-
-```rust
-pub fn template_value_without_credentials(value: &str) -> Cow<'_, str>
-```
-
-`template_without_credentials` for a template language's value that may be one URL, such as an HCL string: when it
-reads as a single URL whose only whitespace outside template elements is in its password (after the user
-information's `:`), the one place a URL parser reads past one, it is cleaned as one
-(`template_url_without_credentials`), so the whole password goes. Otherwise it is running text, so text that only
-starts with a link (`https://docs.example.test contact ops@example.test`) keeps its other words, unless they could
-be that URL's password (after a `:` in its user information): then they go with it, so none of a password is left.
-
-### `redaction::template_without_credentials`
-
-```rust
-pub fn template_without_credentials(text: &str) -> Cow<'_, str>
-```
-
-`without_credentials` for the text of a template language such as HCL, where a URL can hold an interpolation or
-directive (`https://${var.user}:${var.password}@host`): each is read whole, an `@` in it never ends user information,
-and a URL's password after one is removed all the same. A `${` that never closes is plain text.
-
-### `redaction::url_without_credentials`
-
-```rust
-pub fn url_without_credentials(url: &str) -> Cow<'_, str>
-```
-
-`url`, a value that is a single URL (a lockfile's source, a manifest's location), with its credentials removed as
-`without_credentials` removes them. Its authority runs to its first `/`, `?` or `#` (or `\` over HTTP(S)) even
-across whitespace, as a URL parser reads it, so a password with a space in it is removed whole. A value without
-credentials is borrowed.
-
 ### `redaction::without_credentials`
 
 ```rust
@@ -874,11 +820,7 @@ pub fn without_credentials(text: &str) -> Cow<'_, str>
 
 `text` with the credentials of every URL in it removed: a password (`https://user:password@host`) always, and a
 user alone over HTTP(S), where a token often stands in for one (`https://ghp_…@github.com`). A user alone over
-another scheme only names an account (`ssh://git@github.com`) and stays. An HTTP(S) URL, alone or carried by
-another transport (`git+https:`, `git::https:`), is read as web URL parsers read it, with any slashes or
-backslashes before its authority. In running text whitespace ends a URL; for a value that is one URL, such as a
-lockfile's source, use `url_without_credentials`. `${` and `%{` are plain text here; for a template language's
-text, use `template_without_credentials`. Text without credentials is borrowed.
+another scheme only names an account (`ssh://git@github.com`) and stays. Text without either is borrowed.
 
 ### `relationship`
 
@@ -1312,12 +1254,12 @@ The shared protocol messages, each with `{placeholder}`s the SDK fills.
 | `DIAGNOSTIC_NEEDS_MESSAGE` | `pub const DIAGNOSTIC_NEEDS_MESSAGE: &str = "{label} needs a message, a nonempty string, not {message}"` | Said when a diagnostic's message is not a nonempty string. |
 | `DIAGNOSTIC_NOT_OBJECT` | `pub const DIAGNOSTIC_NOT_OBJECT: &str = "{label} must be a string or an object with a message, not {kind}"` | Said when a warning or failure detail is neither a message nor an object with one. |
 | `DUPLICATE_ID` | `pub const DUPLICATE_ID: &str = "Two items have the id {id}; entities and relationships share one set of IDs"` | Said when two items share an ID. |
-| `EXTENSION_AMBIGUOUS_PREVIOUS_ID` | `pub const EXTENSION_AMBIGUOUS_PREVIOUS_ID: &str = "Ambiguous previous ID {id}"` | Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID. |
 | `EXTENSION_CHANGED_ITEM` | `pub const EXTENSION_CHANGED_ITEM: &str = "The extension changed built-in item {id}"` | Said when an extension's extraction has an item of the built-in's, changed. |
 | `EXTENSION_CHANGED_SCHEMA` | `pub const EXTENSION_CHANGED_SCHEMA: &str = "The extension changed the built-in schema"` | Said when an extension's extraction has another schema than the built-in's. |
 | `EXTENSION_LOST_ITEM` | `pub const EXTENSION_LOST_ITEM: &str = "The extension lost built-in item {id}"` | Said when an extension's extraction lacks an item the built-in's has. |
 | `EXTENSION_NOT_DETERMINISTIC` | `pub const EXTENSION_NOT_DETERMINISTIC: &str = "The extension is not deterministic"` | Said when an extension draws another extraction when run again on the same input. |
 | `EXTRACTION_UNKNOWN_FIELD` | `pub const EXTRACTION_UNKNOWN_FIELD: &str = "An extraction has no field {field}; besides its entities and relationships it may have {fields}"` | Said when the extraction has a field the protocol does not define. |
+| `EXTRACTOR_FAILED` | `pub const EXTRACTOR_FAILED: &str = "The extractor failed"` | Said when an extractor ends with an error that says nothing, which its failure report names. |
 | `FAIL_NEEDS_SUMMARY` | `pub const FAIL_NEEDS_SUMMARY: &str = "{function} needs a summary, a nonempty string, not {summary}"` | Said when a failure's summary is not a nonempty string. |
 | `FILE_LIST_NOT_PATHS` | `pub const FILE_LIST_NOT_PATHS: &str = "The revision's file list {file} is not an array of paths"` | Said when the runner's listing of the revision's files is not a JSON array of strings. |
 | `ITEM_ID_NOT_STRING` | `pub const ITEM_ID_NOT_STRING: &str = "{item}'s id must be a nonempty string, not {id}"` | Said when an item's ID is not a nonempty string. |
@@ -1561,12 +1503,7 @@ Keeping credentials out of what an extractor writes.
 
 | Member | Signature | Description |
 |---|---|---|
-| `template_element_end` | `pub fn template_element_end(text: &str, start: usize) -> Option<usize>` | Where the template element (`${…}`, `%{…}`) that opens at `start` in a template language's text ends: just after its closing brace, with any quoted strings, comments and elements it holds read whole. `None` when none opens there (HCL's `$${` and `%%{` are literal text) or it never closes. For a caller that rewrites a template's literal text and must keep its elements as written. |
-| `template_url_without_credentials` | `pub fn template_url_without_credentials(url: &str) -> Cow<'_, str>` | `url_without_credentials` for a template language's value that is a single URL, reading interpolations as `template_without_credentials` does. |
-| `template_value_without_credentials` | `pub fn template_value_without_credentials(value: &str) -> Cow<'_, str>` | `template_without_credentials` for a template language's value that may be one URL, such as an HCL string: when it reads as a single URL whose only whitespace outside template elements is in its password (after the user information's `:`), the one place a URL parser reads past one, it is cleaned as one (`template_url_without_credentials`), so the whole password goes. Otherwise it is running text, so text that only starts with a link (`https://docs.example.test contact ops@example.test`) keeps its other words, unless they could be that URL's password (after a `:` in its user information): then they go with it, so none of a password is left. |
-| `template_without_credentials` | `pub fn template_without_credentials(text: &str) -> Cow<'_, str>` | `without_credentials` for the text of a template language such as HCL, where a URL can hold an interpolation or directive (`https://${var.user}:${var.password}@host`): each is read whole, an `@` in it never ends user information, and a URL's password after one is removed all the same. A `${` that never closes is plain text. |
-| `url_without_credentials` | `pub fn url_without_credentials(url: &str) -> Cow<'_, str>` | `url`, a value that is a single URL (a lockfile's source, a manifest's location), with its credentials removed as `without_credentials` removes them. Its authority runs to its first `/`, `?` or `#` (or `\` over HTTP(S)) even across whitespace, as a URL parser reads it, so a password with a space in it is removed whole. A value without credentials is borrowed. |
-| `without_credentials` | `pub fn without_credentials(text: &str) -> Cow<'_, str>` | `text` with the credentials of every URL in it removed: a password (`https://user:password@host`) always, and a user alone over HTTP(S), where a token often stands in for one (`https://ghp_…@github.com`). A user alone over another scheme only names an account (`ssh://git@github.com`) and stays. An HTTP(S) URL, alone or carried by another transport (`git+https:`, `git::https:`), is read as web URL parsers read it, with any slashes or backslashes before its authority. In running text whitespace ends a URL; for a value that is one URL, such as a lockfile's source, use `url_without_credentials`. `${` and `%{` are plain text here; for a template language's text, use `template_without_credentials`. Text without credentials is borrowed. |
+| `without_credentials` | `pub fn without_credentials(text: &str) -> Cow<'_, str>` | `text` with the credentials of every URL in it removed: a password (`https://user:password@host`) always, and a user alone over HTTP(S), where a token often stands in for one (`https://ghp_…@github.com`). A user alone over another scheme only names an account (`ssh://git@github.com`) and stays. Text without either is borrowed. |
 
 ### `relevance`
 
@@ -2151,7 +2088,7 @@ finds two passes with one name among them.
 | `names` | `pub fn names(&self) -> Vec<&str>` | The passes' names, in the order they run. |
 | `replace` | `pub fn replace(self, name: &str, with: Pass<S>) -> Self` | These passes with the one named `name` replaced by `with`. Without one, the composition fails when it runs. |
 | `run` | `pub fn run(&self, state: &mut <S as State>::At) -> Result<()>` | Checks the composition (`Passes::check`), then runs each pass over `state`, in order. |
-| `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. Two passes with one name already fail it, whichever this removes. |
+| `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. |
 
 ### `passes::Plain`
 

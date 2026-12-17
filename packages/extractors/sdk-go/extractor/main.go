@@ -4,24 +4,37 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 )
 
 // Main runs an extractor: it reads the request on stdin, calls extract, adds what the subject checks found and the
-// warnings it reported ([Request.Finish]) and writes the extraction to stdout. When any of it fails it writes "error: "
-// and the message to stderr and exits with status 1; when the error is a [Failed] ([Fail]), it first writes the
-// failure report to stdout, so the runner names its first error. Call it from your main function:
+// warnings it reported ([Request.Finish]) and writes the extraction to stdout. When any of it fails it writes the
+// failure report to stdout, so the runner names the failure rather than a line of stderr: the one extract returned
+// ([Fail]), else one whose summary is the error's own message. Then it writes "error: " and the message to stderr, the
+// run's log, and exits with status 1. Call it from your main function:
 //
 //	func main() { extractor.Main(extract) }
 func Main(extract func(*Request) (Extraction, error)) {
 	request, err := run(extract)
 	if err != nil {
-		var failed *Failed
-		if errors.As(err, &failed) {
-			_, _ = os.Stdout.Write(FailureReport(failed, request))
-		}
+		_, _ = os.Stdout.Write(FailureReport(failedOf(err), request))
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// failedOf is the failure err reports: the [Failed] it wraps, else one whose summary is its message (the messages of
+// the errors it wraps included, as Go writes them), or the shared words for an error that says nothing.
+func failedOf(err error) *Failed {
+	var failed *Failed
+	if errors.As(err, &failed) {
+		return failed
+	}
+	summary := strings.TrimSpace(err.Error())
+	if summary == "" {
+		summary = messageExtractorFailed
+	}
+	return &Failed{Summary: summary}
 }
 
 func run(extract func(*Request) (Extraction, error)) (*Request, error) {

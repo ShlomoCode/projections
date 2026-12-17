@@ -3,7 +3,7 @@
 // `warnings`; `fail()` ends the extractor with why it failed, as a failure report on stdout, so the runner names that
 // rather than guessing from stderr. The Python module, Rust SDK and Go SDK report the same shapes.
 import {writeSync} from 'node:fs'
-import {MAX_WARNINGS} from './constants.ts'
+import {MAX_FAILURE_CAUSES, MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
 import {described, isObject, quoted, say} from './messages.ts'
 
@@ -104,4 +104,52 @@ export function fail(summary: string, first?: Diagnostic | string): never {
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
   writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
+}
+
+/** Whether the extraction is on stdout: a failure after it is the log's alone, since stdout holds one document. */
+let extracted = false
+
+/** Records that `result()` wrote the extraction. */
+export function wroteExtraction(): void {
+  extracted = true
+}
+
+/**
+ * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
+ * as the Rust SDK joins an error's chain; the shared words when they say nothing.
+ */
+export function failureSummary(error: unknown): string {
+  const parts: string[] = []
+  let at: unknown = error
+  for (let depth = 0; at !== undefined && at !== null && depth < MAX_FAILURE_CAUSES; depth++) {
+    const message = (at instanceof Error ? at.message : String(at)).trim()
+    if (message && !parts.includes(message)) parts.push(message)
+    at = at instanceof Error ? at.cause : undefined
+  }
+  return parts.length ? parts.join(': ') : say('extractorFailed')
+}
+
+let reporting = false
+
+/**
+ * Makes every error the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the error's
+ * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error and its stack on stderr, the
+ * run's log; then the extractor exits with status 1. Reading the request from stdin calls it, so the runner never has
+ * to pick a line of stderr.
+ */
+export function reportFailures(): void {
+  if (reporting) return
+  reporting = true
+  const end = (error: unknown): void => {
+    const summary = failureSummary(error)
+    if (!extracted) {
+      const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
+      writeSync(1, JSON.stringify(report))
+    }
+    const stack = error instanceof Error && error.stack ? `${error.stack}\n` : ''
+    writeSync(2, `error: ${summary}\n${stack}`)
+    process.exit(1)
+  }
+  process.on('uncaughtException', end)
+  process.on('unhandledRejection', end)
 }

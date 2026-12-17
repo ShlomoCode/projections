@@ -75,8 +75,37 @@ def fail(summary, first=None):
     report = {"protocolVersion": PROTOCOL_VERSION, "failure": failure}
     if _warnings:
         report["warnings"] = _warnings
+    _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+    stop = "" if summary.endswith((".", "!", "?", ":")) else "."
+    said = f"{summary}{stop} First: {_diagnostic_text(located)}" if located is not None else summary
+    sys.stderr.write(f"error: {said}\n")
+    sys.stderr.flush()
+    raise SystemExit(1)
+
+
+# How many errors deep a failure's summary follows an exception's cause (`raise … from …`): a cycle ends there.
+_MAX_CAUSES = 16
+# Whether `result()` wrote the extraction: a failure after it is the log's alone, since stdout holds one document.
+_extracted = []
+
+
+def _failure_summary(error):
+    """A failure's summary: the exception's message, then each of its causes' (`raise … from …`), outermost first and
+    joined with `: `, as the Rust SDK joins an error's chain; the shared words when they say nothing."""
+    parts = []
+    at = error
+    for _ in range(_MAX_CAUSES):
+        if at is None:
+            break
+        message = str(at).strip()
+        if message and message not in parts:
+            parts.append(message)
+        at = at.__cause__
+    return ": ".join(parts) if parts else _say("extractor_failed")
+
+
+def _write_stdout(text):
     # UTF-8 whatever the locale's encoding, as `result()` writes the extraction.
-    text = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
     sys.stdout.flush()
     buffer = getattr(sys.stdout, "buffer", None)
     if buffer is not None:
@@ -85,8 +114,26 @@ def fail(summary, first=None):
     else:
         sys.stdout.write(text)
         sys.stdout.flush()
-    stop = "" if summary.endswith((".", "!", "?", ":")) else "."
-    said = f"{summary}{stop} First: {_diagnostic_text(located)}" if located is not None else summary
-    sys.stderr.write(f"error: {said}\n")
-    sys.stderr.flush()
-    raise SystemExit(1)
+
+
+def _report_failures():
+    """Makes every exception the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the
+    exception's messages, with the warnings reported so far, on stdout, and the traceback on stderr, the run's log; the
+    extractor then exits with status 1, as Python does. Reading the request from stdin calls it."""
+    if getattr(sys.excepthook, "_projections", False):
+        return
+    shown = sys.excepthook
+
+    def hook(kind, error, traceback):
+        if isinstance(error, Exception):
+            summary = _failure_summary(error)
+            if not _extracted:
+                report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
+                if _warnings:
+                    report["warnings"] = _warnings
+                _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+            sys.stderr.write(f"error: {summary}\n")
+        shown(kind, error, traceback)
+
+    hook._projections = True
+    sys.excepthook = hook

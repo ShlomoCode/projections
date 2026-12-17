@@ -296,6 +296,12 @@ export const sdkMessages: readonly SdkMessage[] = [
     placeholders: {function: "the SDK's name for reporting a failure", summary: value},
   },
   {
+    name: 'extractorFailed',
+    when: 'an extractor ends with an error that says nothing, which its failure report names',
+    template: 'The extractor failed',
+    placeholders: {},
+  },
+  {
     name: 'passMissing',
     when: "a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have",
     template: "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}",

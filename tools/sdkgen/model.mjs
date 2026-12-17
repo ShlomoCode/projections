@@ -6,6 +6,7 @@
 import {readdirSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pascal as pascalWords} from './contract.mjs'
+import {constrainsOnly, definedRecord, enumeration, merged, union} from './shapes.mjs'
 
 export const schemaBase = 'https://schemas.projections.githubnext.com/'
 
@@ -69,47 +70,6 @@ function resolve(ref, location) {
   if (ref.startsWith('#')) return `${location.split('#')[0]}${ref}`
   return ref.includes('#') ? ref : `${ref}#`
 }
-
-/** An enum of strings. */
-function enumeration(values, location, description) {
-  if (!values.every(value => typeof value === 'string')) throw new Error(`${location} is an enum of values other than strings`)
-  return {kind: 'enum', values, description}
-}
-
-/**
- * A record's conditionals and `anyOf`s only constrain the fields it declares (`dirty` is false for a commit), so they
- * leave its type as it is.
- */
-function constrainsOnly(node, location) {
-  const declared = new Set(Object.keys(node.properties))
-  const constrains = branch =>
-    !branch ||
-    ((!branch.properties || Object.keys(branch.properties).every(field => declared.has(field))) &&
-      Object.keys(branch).every(keyword => ['properties', 'required', 'not', 'type'].includes(keyword)))
-  // An extraction refined by its domain schema (`then` is `database/v0`'s refinement): domainKinds models those.
-  const refines = branch => branch?.if && /#\/\$defs\/refinement$/u.test(branch.then?.$ref ?? '')
-  const branches = [node.if, node.then, node.else, ...(node.anyOf ?? []), ...(node.allOf ?? []).filter(branch => !refines(branch))]
-  for (const branch of branches) {
-    if (!constrains(branch)) {
-      throw new Error(`${location} has a conditional or combination that adds to its type, which sdkgen doesn't map`)
-    }
-  }
-}
-
-/** A record a schema defines once and refers to (`api/v0`'s `$defs/typeRef`): its name, after its definition. */
-function definedRecord(target, node) {
-  const definition = /#\/\$defs\/([^/]+)$/u.exec(target)?.[1]
-  return definition && node.type === 'object' && node.properties ? pascalWords(definition) : undefined
-}
-
-/** `type`, a record, with the fields of `more`, which the schema at `location` adds to it, that it doesn't have. */
-function merged(type, more, location) {
-  if (type.kind !== 'record' || more.kind !== 'record') throw new Error(`${location} adds to a record, but isn't one`)
-  type.fields.push(...more.fields.filter(field => !type.fields.some(known => known.name === field.name)))
-}
-
-/** The JSON value union (`extraction/v0#/$defs/json`): null, a boolean, a string, a number, an array or an object. */
-const jsonTypes = ['null', 'boolean', 'string', 'number', 'array', 'object']
 
 /** Every published schema document, by its `$id`. */
 export function loadSchemas(repository) {
@@ -225,16 +185,7 @@ export class Model {
   /** An `anyOf`: string constants are an enum, the JSON value union any JSON value. */
   #union(node, location, name, description) {
     const branches = node.anyOf.map(branch => (branch.$ref ? this.node(resolve(branch.$ref, location)) : branch))
-    if (branches.every(branch => typeof branch.const === 'string')) {
-      return enumeration(
-        branches.map(branch => branch.const),
-        location,
-        description,
-      )
-    }
-    const types = branches.map(branch => branch.type)
-    if (types.length === jsonTypes.length && jsonTypes.every(type => types.includes(type))) return {kind: 'json', description}
-    throw new Error(`${location} is an anyOf sdkgen doesn't map${name ? ` (for ${name})` : ''}`)
+    return union(branches, location, name, description)
   }
 
   /** `["string", "null"]`: a string that may be null. */

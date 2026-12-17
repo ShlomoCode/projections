@@ -46,7 +46,9 @@ def _protocol(case):
     )
     stdout = run.stdout.decode("utf-8")
     stderr = run.stderr.decode("utf-8")
-    if run.returncode == 0 or ("fail" in case and run.returncode == 1 and stdout):
+    # fail() writes its report on stdout and exits with status 1; anything else that writes exits with 0.
+    expected = 1 if "fail" in case else 0
+    if run.returncode == expected and stdout:
         return {"value": json.loads(stdout)}
     error = re.search(r"^error: (.*)$", stderr, re.MULTILINE)
     return {"error": error[1] if error else f"the extractor exited with {run.returncode}: {stderr}"}

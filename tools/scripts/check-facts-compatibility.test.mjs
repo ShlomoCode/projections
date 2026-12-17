@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
-import {check, compareKind, compareSchemas, currentSchemas, newestRelease} from './check-facts-compatibility.mjs'
+import {check, compareKind, compareSchemas, currentDocuments, currentSchemas, newestRelease} from './check-facts-compatibility.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -133,6 +133,90 @@ test('it compares items, additionalProperties, branches and local $defs, escapin
   assert.deepEqual(lines({type: 'array', items: {type: 'string'}}, {type: 'array', items: false}), ['#/items: now rejects every value'])
 })
 
+test('a branch is compared together with the constraints beside the alternatives, never one replacing the other', () => {
+  const branches = {anyOf: [{required: ['a']}, {required: ['b']}]}
+  assert.deepEqual(lines({type: 'object', ...branches}, {type: 'object', required: ['added'], ...branches}), [
+    '#/anyOf/0/properties/added: newly required',
+    '#/anyOf/1/properties/added: newly required',
+  ])
+  const branch = {anyOf: [{properties: {y: {type: 'string'}}}, {required: ['y']}]}
+  assert.deepEqual(lines({properties: {x: {type: 'string'}}, ...branch}, {properties: {x: {type: 'integer'}}, ...branch}), [
+    '#/anyOf/0/properties/x: type changed from string to integer',
+    '#/anyOf/1/properties/x: type changed from string to integer',
+  ])
+})
+
+test('a oneOf branch added or widened fails when it may overlap another, unless provably disjoint', () => {
+  const overlap = 'a value both accept matches two branches, which oneOf rejects'
+  assert.deepEqual(
+    lines({oneOf: [{type: 'integer'}, {type: 'string'}]}, {oneOf: [{type: 'integer'}, {type: 'string'}, {type: 'number'}]}),
+    [`#/oneOf/2: may overlap oneOf branch 0: ${overlap}`],
+  )
+  const before = {
+    oneOf: [
+      {type: 'integer', minimum: 10},
+      {type: 'number', maximum: 5},
+    ],
+  }
+  assert.deepEqual(
+    lines(before, {
+      oneOf: [
+        {type: 'integer', minimum: 0},
+        {type: 'number', maximum: 5},
+      ],
+    }),
+    [`#/oneOf/0: may overlap oneOf branch 1: ${overlap}`],
+  )
+  // Disjoint by type, by value or by a required discriminator, an added branch is additive.
+  const kinds = name => ({type: 'object', required: ['kind'], properties: {kind: {const: name}}})
+  assert.deepEqual(lines({oneOf: [kinds('a')]}, {oneOf: [kinds('a'), kinds('b')]}), [])
+  assert.deepEqual(lines({oneOf: [{type: 'string'}]}, {oneOf: [{type: 'string'}, {type: 'null'}]}), [])
+  assert.deepEqual(lines({oneOf: [{enum: ['a', 'b']}]}, {oneOf: [{enum: ['a', 'b']}, {const: 'c'}, {type: 'integer'}]}), [])
+  // An unchanged oneOf, and an added anyOf branch, are not held to exclusivity.
+  assert.deepEqual(lines(before, before), [])
+  assert.deepEqual(lines({anyOf: [{type: 'integer'}]}, {anyOf: [{type: 'integer'}, {type: 'number'}]}), [])
+})
+
+const host = 'https://schemas.projections.githubnext.com'
+const factKind = properties => ({$id: `${host}/facts/x.y/v0.json`, type: 'object', properties})
+const shared = (idLength, contractName) => ({
+  [`${host}/facts/v0.json`]: {$id: `${host}/facts/v0.json`, $defs: {id: {type: 'string', minLength: idLength}}},
+  [`${host}/api/v0.json`]: {$defs: {contract: {type: 'object', properties: {name: {$ref: '#/$defs/name'}}}, name: contractName}},
+})
+
+test("a reference is followed into this repository's published schemas, each in its own revision", () => {
+  const referring = factKind({id: {$ref: `${host}/facts/v0.json#/$defs/id`}, contract: {$ref: `${host}/api/v0.json#/$defs/contract`}})
+  const loaders = (before, after) => ({loadBefore: url => before[url], loadAfter: url => after[url]})
+  const report = found => found.map(({pointer, message}) => `#${pointer}: ${message}`)
+  assert.deepEqual(report(compareKind(referring, referring, loaders(shared(1, {type: 'string'}), shared(1, {type: 'string'})))), [])
+  assert.deepEqual(report(compareKind(referring, referring, loaders(shared(1, {type: 'string'}), shared(2, {type: 'integer'})))), [
+    `#/properties/id: minLength raised from 1 to 2 (through $ref ${host}/facts/v0.json#/$defs/id)`,
+    `#/properties/contract/properties/name: type changed from string to integer (through $ref ${host}/api/v0.json#/$defs/name)`,
+  ])
+  // A recursive definition is compared once per pair of references.
+  const tree = {$defs: {node: {type: 'object', properties: {child: {$ref: '#/$defs/node'}, name: {type: 'string'}}}}, $ref: '#/$defs/node'}
+  const deeper = structuredClone(tree)
+  deeper.$defs.node.properties.name.maxLength = 9
+  assert.deepEqual(lines(tree, tree), [])
+  assert.deepEqual(lines(tree, deeper), [
+    '#/properties/name: maxLength added: 9 (through $ref #/$defs/node)',
+    '#/$defs/node/properties/name: maxLength added: 9',
+  ])
+})
+
+test('removing a reference passes unless what replaces it rejects more than its target did', () => {
+  const defs = {$defs: {id: {type: 'string', minLength: 1}}}
+  assert.deepEqual(lines({...defs, properties: {id: {$ref: '#/$defs/id'}}}, {...defs, properties: {id: {}}}), [])
+  assert.deepEqual(lines({...defs, properties: {id: {$ref: '#/$defs/id'}}}, {...defs, properties: {id: {type: 'string', minLength: 2}}}), [
+    '#/properties/id: minLength raised from 1 to 2 (through $ref #/$defs/id)',
+  ])
+  // A reference that can't be followed only loosens when removed, and can't be compared when changed.
+  assert.deepEqual(lines({properties: {id: {$ref: 'https://example.test/id'}}}, {properties: {id: {type: 'string'}}}), [
+    '#/properties/id: type added: string',
+  ])
+  assert.deepEqual(lines({properties: {id: {$ref: 'https://example.test/id'}}}, {properties: {id: {}}}), [])
+})
+
 test('only kinds stable in the release are held, and dropping one needs a deprecation', () => {
   const stable = kind({name: {type: 'string'}})
   const experimental = {...stable, stability: 'experimental'}
@@ -148,7 +232,8 @@ test('only kinds stable in the release are held, and dropping one needs a deprec
 test("each published kind's schema is compatible with itself made stable", () => {
   for (const [name, schema] of currentSchemas(root)) {
     const {stability, ...stable} = schema
-    assert.deepEqual(compareKind(stable, schema.stability === undefined ? schema : stable), [], name)
+    const load = currentDocuments(root)
+    assert.deepEqual(compareKind(stable, schema.stability === undefined ? schema : stable, {loadBefore: load, loadAfter: load}), [], name)
   }
 })
 
@@ -197,6 +282,22 @@ test("it reads the kinds' schemas at the newest release reachable from HEAD and 
   assert.deepEqual(check(git, current, {argv: [], env: {}, version: '0.9.0'}).notes, [
     'Facts: the 1 kind stable in v0.9.0 changed only additively',
   ])
+})
+
+test("the release's published schemas are read at its tag, and the checkout's from its files", () => {
+  const referring = factKind({id: {$ref: `${host}/facts/v0.json#/$defs/id`}})
+  const {git} = fakeGit({
+    'tag --merged HEAD --list v*': 'v1.0.0',
+    'rev-parse --verify --quiet v1.0.0^{commit}': 'abc',
+    [`ls-tree -d --name-only v1.0.0:${facts}`]: 'x.y',
+    ...show('v1.0.0', 'x.y', referring),
+    [`show v1.0.0:${facts}/v0.json`]: JSON.stringify(shared(1)[`${host}/facts/v0.json`]),
+  })
+  const load = url => shared(2)[url]
+  assert.deepEqual(
+    check(git, new Map([['x.y', referring]]), {argv: [], env: {}, version: '1.0.0', load}).problems[0],
+    `x.y: #/properties/id: minLength raised from 1 to 2 (through $ref ${host}/facts/v0.json#/$defs/id)`,
+  )
 })
 
 test('a shallow checkout fetches the last release alone, and CI fails when it cannot', () => {

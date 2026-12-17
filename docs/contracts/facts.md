@@ -86,13 +86,27 @@ has to suppress, saying it knows.
 was stable in the last release, the newest `vMAJOR.MINOR.PATCH` tag reachable
 from HEAD (release candidates don't count), it reads the kind's schema at that
 tag and compares it with this checkout's. It fails, naming the kind and the JSON
-pointer of each problem, on a property removed or retyped (its `type`, `$ref` or
+pointer of each problem, on a property removed or retyped (its `type` or
 `const`, an enum value or null no longer allowed), a newly required property, a
 constraint added or tightened (a higher minimum, a lower maximum, a new or
 changed `pattern`, `additionalProperties` turned false), or an `anyOf` or
 `oneOf` branch removed, through nested properties, items, branches and local
 `$defs`. A new kind, a new optional property and anything loosened pass, and so
 does every kind that didn't exist or was experimental in the release.
+
+- A `$ref` to a schema this repository publishes (`facts/v0.json#/$defs/id`,
+  `api/v0.json#/$defs/contract`) is followed into that schema, as each revision
+  has it, so a change to a shared definition counts against every stable kind
+  that uses it. Removing a `$ref` only loosens, so the gate compares what
+  replaces it with its old target. A `$ref` it can't follow fails only when it
+  is added or changed.
+- A branch is compared together with what holds beside the `anyOf` or `oneOf`,
+  such as the root's `required` and `properties`.
+- `oneOf` rejects a value two branches accept, so a `oneOf` branch that is
+  added, or accepts more than any branch did in the release, fails when it may
+  overlap another branch. The rule is conservative: two branches pass only when
+  they provably can't overlap, by their types, by their values, or by a required
+  property whose schemas can't overlap (such as two `kind` constants).
 
 A stable kind can be dropped, or made experimental again, only once it is
 deprecated: its schema says `"deprecated": true` at its root (the kind generator

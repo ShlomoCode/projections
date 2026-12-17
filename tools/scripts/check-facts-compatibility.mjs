@@ -1,17 +1,19 @@
 // The facts compatibility gate (docs/contracts/facts.md#the-compatibility-gate): every fact kind that was stable in the
 // last release changes only additively, so a library built against that release reads what any later gatherer writes.
 // It compares each such kind's schema there, read from Git, with the one in this checkout
-// (check-facts-compatibility/compare.mjs). Kinds that are new, or were experimental in the release, impose nothing.
+// (check-facts-compatibility/compare.mjs), following references into the schemas this repository publishes, each in
+// its own revision. Kinds that are new, or were experimental in the release, impose nothing.
 //
 // The last release is the newest stable `vMAJOR.MINOR.PATCH` tag reachable from HEAD. CI's checkouts are shallow and
 // have no tags, so there it asks origin for its release tags and fetches the newest one at or below this checkout's
 // release version alone.
 // Usage: node tools/scripts/check-facts-compatibility.mjs [--base <revision>]
 import {spawnSync} from 'node:child_process'
-import {readFileSync, readdirSync} from 'node:fs'
+import {existsSync, readFileSync, readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {compareKind, isExperimental} from './check-facts-compatibility/compare.mjs'
+import {schemaPath} from './check-facts-compatibility/references.mjs'
 
 export * from './check-facts-compatibility/compare.mjs'
 
@@ -47,6 +49,23 @@ export function schemasAt(git, revision) {
       return [kind, JSON.parse(shown.output)]
     }),
   )
+}
+
+/** A loader of the schemas this repository publishes, by URL, as they are at `revision` (undefined for none). */
+export function documentsAt(git, revision) {
+  return url => {
+    const path = schemaPath(url)
+    const shown = path === undefined ? undefined : git('show', `${revision}:${path}`)
+    return shown?.ok ? JSON.parse(shown.output) : undefined
+  }
+}
+
+/** A loader of the schemas this repository publishes, by URL, as they are in the checkout at `root`. */
+export function currentDocuments(root) {
+  return url => {
+    const path = schemaPath(url)
+    return path !== undefined && existsSync(join(root, path)) ? JSON.parse(readFileSync(join(root, path), 'utf8')) : undefined
+  }
 }
 
 /** Each kind's schema in the checkout at `root`, by kind. */
@@ -87,11 +106,12 @@ export function lastRelease(git, argv, version) {
 
 /**
  * The gate's outcome: `{problems, notes}`, each a line to print. `released` and `current` map each kind to its schema
- * in the release (`label`) and now.
+ * in the release (`label`) and now; `loaders` load the published schemas their references name in each
+ * (`{loadBefore, loadAfter}`).
  */
-export function compatibility(released, current, label) {
+export function compatibility(released, current, label, loaders = {}) {
   const problems = [...released].flatMap(([kind, schema]) =>
-    compareKind(schema, current.get(kind)).map(({pointer, message}) => `${kind}: #${pointer}: ${message}`),
+    compareKind(schema, current.get(kind), loaders).map(({pointer, message}) => `${kind}: #${pointer}: ${message}`),
   )
   if (problems.length) {
     const changes = problems.length > 1 ? 'changes' : 'change'
@@ -105,15 +125,19 @@ export function compatibility(released, current, label) {
   return {problems, notes: [`Facts: the ${stable} ${stable > 1 ? 'kinds' : 'kind'} stable in ${label} changed only additively`]}
 }
 
-/** The whole gate, `git` reading this repository and `current` its kinds' schemas: `{problems, notes}`. */
-export function check(git, current, {argv, env, version}) {
+/**
+ * The whole gate, `git` reading this repository, `current` its kinds' schemas and `load` the checkout's published
+ * schemas by URL: `{problems, notes}`.
+ */
+export function check(git, current, {argv, env, version, load}) {
   const base = lastRelease(git, argv, version)
   if (base.note) return {problems: [], notes: [base.note]}
   if (base.problem) return env.CI ? {problems: [base.problem], notes: []} : {problems: [], notes: [base.problem]}
   if (!git('rev-parse', '--verify', '--quiet', `${base.revision}^{commit}`).ok) {
     return {problems: [`${base.revision} isn't a commit here, so the facts schemas can't be compared with it: fetch it`], notes: []}
   }
-  return compatibility(schemasAt(git, base.revision), current, base.revision)
+  const loaders = {loadBefore: documentsAt(git, base.revision), loadAfter: load}
+  return compatibility(schemasAt(git, base.revision), current, base.revision, loaders)
 }
 
 /** Git in `root`: `{ok, output}`, a failed command being an answer (no such revision or path), not an error. */
@@ -127,7 +151,12 @@ function gitIn(root) {
 if (import.meta.main) {
   const root = fileURLToPath(new URL('../../', import.meta.url))
   const {version} = JSON.parse(readFileSync(join(root, 'packages/schemas/package.json'), 'utf8'))
-  const {problems, notes} = check(gitIn(root), currentSchemas(root), {argv: process.argv, env: process.env, version})
+  const {problems, notes} = check(gitIn(root), currentSchemas(root), {
+    argv: process.argv,
+    env: process.env,
+    version,
+    load: currentDocuments(root),
+  })
   for (const line of [...notes, ...problems]) console.log(line)
   if (problems.length) process.exitCode = 1
 }

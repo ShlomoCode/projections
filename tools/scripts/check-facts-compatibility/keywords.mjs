@@ -5,17 +5,20 @@ export const problem = (pointer, message) => ({pointer, message})
 export const json = value => JSON.stringify(value)
 
 /** Keywords that may only fall: adding or raising one rejects facts the release accepted. */
-const lowerBounds = ['minimum', 'exclusiveMinimum', 'minLength', 'minItems', 'minProperties']
+export const lowerBounds = ['minimum', 'exclusiveMinimum', 'minLength', 'minItems', 'minProperties']
 /** Keywords that may only rise. */
-const upperBounds = ['maximum', 'exclusiveMaximum', 'maxLength', 'maxItems', 'maxProperties']
+export const upperBounds = ['maximum', 'exclusiveMaximum', 'maxLength', 'maxItems', 'maxProperties']
+/**
+ * A `$ref` left unresolved (compare.mjs resolves this repository's own) that is new or changed: what it accepts can't
+ * be compared, so it may reject more. Removing one only loosens; the other keywords catch what replaces it.
+ */
 function referenceProblems(before, after, pointer) {
-  if (before.$ref === after.$ref) return []
+  if (after.$ref === undefined || before.$ref === after.$ref) return []
   if (before.$ref === undefined) return [problem(pointer, `$ref added: ${after.$ref}`)]
-  if (after.$ref === undefined) return [problem(pointer, `$ref removed (was ${before.$ref})`)]
   return [problem(pointer, `$ref changed from ${before.$ref} to ${after.$ref}`)]
 }
 
-const typesOf = schema => (schema.type === undefined ? undefined : [schema.type].flat())
+export const typesOf = schema => (schema.type === undefined ? undefined : [schema.type].flat())
 
 /** A type the release allowed that is no longer allowed (an integer still is where any number is). */
 function typeProblems(before, after, pointer) {

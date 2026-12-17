@@ -54,10 +54,13 @@ pub fn compose_with(
         .map(|item| id(item).to_owned())
         .filter(|id| !existing.contains(id))
         .collect();
+    let mut added: Vec<String> = added.into_iter().collect();
+    // In UTF-16 code-unit order, as every SDK sorts IDs.
+    added.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     Ok(Composition {
         built_in,
         extraction,
-        added: added.into_iter().collect(),
+        added,
     })
 }
 

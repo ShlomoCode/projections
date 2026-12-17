@@ -294,6 +294,12 @@ export const sdkMessages: readonly SdkMessage[] = [
     placeholders: {function: "the SDK's name for reporting a failure", summary: value},
   },
   {
+    name: 'numberNotFinite',
+    when: 'a value to write as JSON holds a number JSON cannot hold',
+    template: 'JSON numbers are finite, not {value}',
+    placeholders: {value: '`NaN`, `Infinity` or `-Infinity`'},
+  },
+  {
     name: 'basisPartCount',
     when: 'a basis has no parts, or too many',
     template: 'A basis has 1 to {maxBasisParts} parts, not {count}',
@@ -425,7 +431,7 @@ export const sdkConcepts: readonly SdkConcept[] = [
   },
   {
     concept: 'Canonical JSON',
-    cells: {typescript: ['canonicalJson()'], python: notYetShort, rust: ['stable'], go: ['CanonicalJSON']},
+    cells: {typescript: ['canonicalJson()'], python: ['canonical_json()'], rust: ['canonical_json'], go: ['CanonicalJSON']},
   },
   {concept: 'The basis limits', constants: ['maxBasisParts', 'maxBasisPartBytes'], gaps: {python: 'not yet'}},
   {
@@ -515,9 +521,39 @@ export const sdkFamilies: readonly SdkFamily[] = [
     description: "A request or an extraction using every property, decoded into the SDK's types and encoded again, unchanged.",
   },
   {
+    name: 'files',
+    tier: 'core',
+    cases: 'sdk/files.json',
+    description: "A revision and how the runner gives it (a listing, a scope, a project, build outputs, Git objects); the project's files.",
+  },
+  {
+    name: 'canonical',
+    tier: 'core',
+    cases: 'sdk/canonical.json',
+    description: 'A JSON value; its RFC 8785 canonical text, or the shared message for a number JSON cannot hold.',
+  },
+  {
     name: 'contract',
     tier: 'core',
     description: "A constant of the contract by name, and the value the SDK uses: the contract's, which every SDK echoes.",
+  },
+  {
+    name: 'paths',
+    tier: 'paths-and-processes',
+    cases: 'sdk/paths.json',
+    description: "A path of the revision, read or refused with the reason; a project's path; why Windows can't create a file name.",
+  },
+  {
+    name: 'processes',
+    tier: 'paths-and-processes',
+    cases: 'sdk/processes.json',
+    description: "A tool's output and exit; what is kept of its output, what a failed tool said, or why running it failed.",
+  },
+  {
+    name: 'generations',
+    tier: 'generated-values',
+    cases: 'sdk/generations.json',
+    description: "A basis's parts, and a generation store; the basis, its digest and the value stored for it, or the shared message.",
   },
   {
     name: 'tokens',

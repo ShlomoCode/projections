@@ -332,6 +332,70 @@
       "error": "the composition has two passes named `a`; its passes are a, b, a"
     },
     {
+      "id": "passes-with-one-name-then-one-removed",
+      "passes": [
+        "a",
+        "b",
+        "a"
+      ],
+      "operations": [
+        [
+          "without",
+          "a"
+        ]
+      ],
+      "error": "the composition has two passes named `a`; its passes are a, b, a"
+    },
+    {
+      "id": "passes-with-one-name-then-one-replaced",
+      "passes": [
+        "a",
+        "b",
+        "a"
+      ],
+      "operations": [
+        [
+          "replace",
+          "a",
+          "c"
+        ]
+      ],
+      "error": "the composition has two passes named `a`; its passes are a, b, a"
+    },
+    {
+      "id": "passes-with-one-name-then-a-pass-it-lacks",
+      "passes": [
+        "a",
+        "b",
+        "a"
+      ],
+      "operations": [
+        [
+          "without",
+          "gone"
+        ]
+      ],
+      "error": "the composition has two passes named `a`; its passes are a, b, a"
+    },
+    {
+      "id": "passes-with-one-name-then-one-added",
+      "passes": [
+        "a",
+        "b",
+        "a"
+      ],
+      "operations": [
+        [
+          "after",
+          "b",
+          [
+            "c"
+          ]
+        ]
+      ],
+      "error": "the composition has two passes named `a`; its passes are a, b, a"
+    },
+    {
       "id": "a-duplicate-before-a-missing-pass",
       "passes": [
         "tables",

@@ -66,7 +66,8 @@ function normalize(document: Extraction): Extraction {
 
 /** Check additive preservation, determinism and extraction structure; return the extractions for assertions. */
 export async function compose(options: ComposeOptions): Promise<Composition> {
-  const drawn = await withFreshSubject(options.builtIn)
+  // A copy, taken before the extension runs, which could change what the built-in's run shares with it.
+  const drawn = structuredClone(await withFreshSubject(options.builtIn))
   const drawnByExtension = await withFreshSubject(options.extend)
   if (drawn.schema !== drawnByExtension.schema) throw new Error(say('extensionChangedSchema'))
   const builtIn = normalize(drawn)

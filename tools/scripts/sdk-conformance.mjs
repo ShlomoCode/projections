@@ -5,13 +5,14 @@
 //
 //   node tools/scripts/sdk-conformance.mjs [--sdk <language>]… [--family <name>] [--filter <text>] [--base <revision>] [--json]
 import {spawnSync} from 'node:child_process'
-import {mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs'
+import {mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual, parseArgs} from 'node:util'
 import {parse} from 'yaml'
 import {cargoTargetDirectory} from './cargo-target-directory.mjs'
+import {prepared} from './sdk-conformance/prepare.mjs'
 import {ratchet} from './sdk-conformance/ratchet.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -74,7 +75,7 @@ export function gapProblems({contract, sdks, gaps}, repository = root) {
   return problems
 }
 
-/** The families whose answers hold the paths of the case's files, which Windows writes with `\`. */
+/** The families whose answers hold the paths of the case's files, which Windows writes with `\\`. */
 const pathFamilies = new Set(['protocol', 'files'])
 
 /** `value` with Windows separators written as `/`, as the cases are, in a family whose answers hold paths. */
@@ -116,154 +117,6 @@ function expectation(family, testCase) {
     default:
       return testCase.expected
   }
-}
-
-/** `value` with every string that is `from`, or a path under it, moved under `to`. */
-function moved(value, from, to) {
-  if (typeof value === 'string') return value === from || value.startsWith(`${from}/`) ? `${to}${value.slice(from.length)}` : value
-  if (Array.isArray(value)) return value.map(item => moved(item, from, to))
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, moved(item, from, to)]))
-  }
-  return value
-}
-
-/** A fresh, real temporary directory: what the case's paths are under, and its cleanup. */
-function temporary() {
-  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'projections-conformance-')))
-  return {directory, cleanup: () => rmSync(directory, {recursive: true, force: true})}
-}
-
-/** Writes each of `names`, empty, under `directory`. */
-function written(directory, names = []) {
-  for (const name of names) {
-    mkdirSync(join(directory, name, '..'), {recursive: true})
-    writeFileSync(join(directory, name), '')
-  }
-}
-
-/** Runs Git in `directory`, quietly and without the user's configuration: what it writes. */
-function git(directory, ...args) {
-  const ran = spawnSync('git', ['-c', 'user.name=conformance', '-c', 'user.email=conformance@example.com', ...args], {
-    cwd: directory,
-    encoding: 'utf8',
-    env: {...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1'},
-  })
-  if (ran.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${ran.stderr || ran.error}`)
-  return ran.stdout.trim()
-}
-
-/**
- * A protocol case ready for a driver: its revision, a fresh directory holding its `files`, in place of the root its
- * request names, in the request and in what it expects, so an SDK that opens the revision when it reads the request
- * opens a real one.
- */
-function preparedProtocol(testCase) {
-  const {directory, cleanup} = temporary()
-  written(directory, testCase.files)
-  const named = testCase.stdin.repository.root
-  const stdin =
-    named === undefined
-      ? testCase.stdin
-      : {...testCase.stdin, repository: {...moved(testCase.stdin.repository, named, directory), root: directory}}
-  const outcomes = Object.fromEntries(['expected', 'report'].filter(key => testCase[key] !== undefined).map(key => [key, testCase[key]]))
-  const expected = named === undefined ? outcomes : moved(outcomes, named, directory)
-  return {testCase: {...testCase, stdin, ...expected}, cleanup}
-}
-
-/** The request a files case's revision makes, for a driver to read and list. */
-const filesRequest = repository => ({
-  protocolVersion: 0,
-  projection: {id: 'conformance', definition: {id: 'conformance'}},
-  repository: {...repository, revision: {kind: 'commit', ref: 'HEAD', commit: '0123456789abcdef0123456789abcdef01234567', dirty: false}},
-  capabilities: {trusted: true, network: false},
-})
-
-/**
- * A files case ready for a driver: its revision on disk (the case's `files` under a fresh root, its listing in a file
- * beside it, and for `git`, a repository with `tracked` committed, then `untracked` and the `ignored` files with a
- * `.gitignore` naming them), or, in `git-objects` mode, only the Git directory and the commit's tree; the request
- * that names it, and `{listing}` in its expected message filled.
- */
-function preparedFiles(testCase) {
-  const {directory, cleanup} = temporary()
-  const root = join(directory, 'revision')
-  mkdirSync(root)
-  const repository = {...testCase.repository, root}
-  written(root, testCase.files)
-  if (testCase.git) {
-    git(root, 'init', '-q')
-    written(root, testCase.git.tracked)
-    git(root, 'add', '-A')
-    git(root, 'commit', '-q', '-m', 'conformance')
-    written(root, [...(testCase.git.untracked ?? []), ...(testCase.git.ignored ?? [])])
-    if (testCase.git.ignored) writeFileSync(join(root, '.gitignore'), `${testCase.git.ignored.join('\n')}\n`)
-  }
-  if (repository.mode === 'git-objects') {
-    delete repository.root
-    repository.git = {directory: join(root, '.git'), tree: git(root, 'rev-parse', 'HEAD^{tree}')}
-  }
-  const listing = join(directory, 'files.json')
-  if (testCase.listing || testCase.listingText) {
-    writeFileSync(listing, testCase.listingText ?? JSON.stringify(testCase.listing))
-    repository.files = {file: listing}
-  }
-  const error = testCase.error?.replaceAll('{listing}', listing)
-  return {testCase: {...testCase, request: filesRequest(repository), ...(error ? {error} : {})}, cleanup}
-}
-
-/** A generations case ready for a driver: its `store` written as a snapshot the request names. */
-function preparedGenerations(testCase) {
-  const {directory, cleanup} = temporary()
-  const file = join(directory, 'generations.jsonl')
-  writeFileSync(file, `${testCase.store.join('\n')}\n`)
-  return {testCase: {...testCase, request: {generations: {file}}}, cleanup}
-}
-
-/** A paths case ready for a driver: its `tree` under a fresh root the case names. */
-function preparedPaths(testCase) {
-  const {directory, cleanup} = temporary()
-  written(directory, testCase.tree.files)
-  for (const [name, target] of Object.entries(testCase.tree.symlinks ?? {})) symlinkSync(target, join(directory, name))
-  return {testCase: {...testCase, root: directory}, cleanup}
-}
-
-/** A processes case's text: a string, `{repeat, times}`, `{hex}` (raw bytes, here as Latin-1) or an array, joined. */
-function text(given) {
-  if (given === undefined) return ''
-  if (typeof given === 'string') return given
-  if (Array.isArray(given)) return given.map(text).join('')
-  if (given.hex !== undefined) return Buffer.from(given.hex, 'hex').toString('latin1')
-  return given.repeat.repeat(given.times)
-}
-
-/** The tool a processes case runs: this Node with a script writing what the case says, or one that doesn't exist. */
-function tool(given) {
-  if (given === 'missing') return [join(tmpdir(), 'projections-conformance-missing-tool')]
-  const writes = {stdout: text(given.stdout), stderr: text(given.stderr), exit: given.exit ?? 0}
-  const script = `const t = ${JSON.stringify(writes)}
-process.stdout.write(Buffer.from(t.stdout, 'latin1'))
-process.stderr.write(Buffer.from(t.stderr, 'latin1'))
-process.exitCode = t.exit`
-  return [process.execPath, '-e', script]
-}
-
-/** A processes case ready for a driver: its tool's argv, its expected texts written out and `{tool}` filled. */
-function preparedProcesses(testCase) {
-  const argv = tool(testCase.tool)
-  const expected = testCase.expected && Object.fromEntries(Object.entries(testCase.expected).map(([key, value]) => [key, text(value)]))
-  const error = testCase.error?.replaceAll('{tool}', argv[0])
-  return {testCase: {...testCase, argv, ...(expected ? {expected} : {}), ...(error ? {error} : {})}}
-}
-
-/** A case ready for a driver: with what its family needs on disk, and how to remove it. */
-function prepared(family, testCase) {
-  if (family === 'protocol' && testCase.stdin?.repository) return preparedProtocol(testCase)
-  if (family === 'paths' && testCase.tree) return preparedPaths(testCase)
-  if (family === 'processes') return preparedProcesses(testCase)
-  if (family === 'files') return preparedFiles(testCase)
-  if (family === 'generations' && testCase.store) return preparedGenerations(testCase)
-  return {testCase}
 }
 
 /** The first of `python3` and `python` (Windows has only the second) that is Python 3.9 or later. */

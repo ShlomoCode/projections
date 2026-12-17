@@ -119,20 +119,20 @@ def _write_stdout(text):
 def _report_failures():
     """Makes every exception the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the
     exception's messages, with the warnings reported so far, on stdout, and the traceback on stderr, the run's log; the
-    extractor then exits with status 1, as Python does. Reading the request from stdin calls it."""
+    extractor then exits as Python does. That includes a `BaseException` such as `KeyboardInterrupt`; Python never hooks
+    `SystemExit`, the extractor's own exit. Reading the request from stdin calls it."""
     if getattr(sys.excepthook, "_projections", False):
         return
     shown = sys.excepthook
 
     def hook(kind, error, traceback):
-        if isinstance(error, Exception):
-            summary = _failure_summary(error)
-            if not _extracted:
-                report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
-                if _warnings:
-                    report["warnings"] = _warnings
-                _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
-            sys.stderr.write(f"error: {summary}\n")
+        summary = _failure_summary(error)
+        if not _extracted:
+            report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
+            if _warnings:
+                report["warnings"] = _warnings
+            _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+        sys.stderr.write(f"error: {summary}\n")
         shown(kind, error, traceback)
 
     hook._projections = True

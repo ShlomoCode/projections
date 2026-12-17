@@ -143,5 +143,22 @@ class CanonicalTest(unittest.TestCase):
                 projections.canonical_json({"n": value})
 
 
+class FailureTest(unittest.TestCase):
+    def test_an_uncaught_base_exception_is_a_failure_report(self):
+        saved, shown = sys.excepthook, []
+        sys.excepthook = lambda *uncaught: shown.append(uncaught)
+        try:
+            projections._report._report_failures()
+            stderr = io.StringIO()
+            with fresh_result() as stdout, contextlib.redirect_stderr(stderr):
+                sys.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)
+        finally:
+            sys.excepthook = saved
+        report = json.loads(stdout.buffer.getvalue().decode("utf-8"))
+        self.assertEqual(report["failure"]["summary"], "The extractor failed")
+        self.assertEqual(stderr.getvalue(), "error: The extractor failed\n")
+        self.assertEqual(len(shown), 1, "Python's own hook still shows it")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -30,11 +30,6 @@ pub struct Request {
     /// Earlier generated values to reuse for an equal basis. Absent when the store is empty or the run regenerates.
     #[serde(rename = "generations", default, skip_serializing_if = "Option::is_none")]
     pub generations: Option<GenerationSnapshot>,
-    /// A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the examined
-    /// revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and
-    /// under container isolation.
-    #[serde(rename = "cache", default, skip_serializing_if = "Option::is_none")]
-    pub cache: Option<ExtractorCache>,
 }
 
 /// The projection's ID and definition.
@@ -351,16 +346,20 @@ pub struct GenerationSnapshot {
     pub file: String,
 }
 
-/// A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the examined
-/// revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and under
-/// container isolation.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ExtractorCache {
-    /// A directory the extractor may write, also named in `PROJECTIONS_EXTRACTOR_CACHE`: the projection's own, kept
-    /// across runs and revisions and trimmed to a budget, or a private one removed when the run ends when there is
-    /// none.
-    #[serde(rename = "directory")]
-    pub directory: String,
+/// A field that may be absent or null: `None` when absent, `Some(None)` when null, so it's written back as it was read.
+pub(crate) mod nullable {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<T>>, D::Error> {
+        Option::<T>::deserialize(deserializer).map(Some)
+    }
+
+    pub fn serialize<T: Serialize, S: Serializer>(value: &Option<Option<T>>, serializer: S) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(inner) => inner.serialize(serializer),
+            None => serializer.serialize_none(),
+        }
+    }
 }
 
 /// `api/v0`'s kinds and what their `data` holds.
@@ -375,9 +374,208 @@ pub mod api {
         /// The declaration as source shows it, such as `(a: string) => void`.
         #[serde(rename = "signature")]
         pub signature: String,
+        /// The facts compatibility rules read about the declaration, in terms every ecosystem shares.
+        #[serde(rename = "contract", default, skip_serializing_if = "Option::is_none")]
+        pub contract: Option<Contract>,
         /// Fields this release doesn't know, kept so that what is read is written back unchanged.
         #[serde(flatten)]
         pub unknown: Map<String, Value>,
+    }
+
+    /// The language-neutral facts compatibility rules read about one declaration. Booleans that are absent are false.
+    /// Facts only one ecosystem's rules read are in `native`.
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct Contract {
+        /// What kind of declaration it is.
+        #[serde(rename = "declaration")]
+        pub declaration: String,
+        /// The ecosystem's own word for the kind of declaration, such as Rust's `trait-method`, Go's `func` or .NET's
+        /// `record class`; a change of `term` is a change of kind.
+        #[serde(rename = "term")]
+        pub term: String,
+        /// Who can use it.
+        #[serde(rename = "visibility")]
+        pub visibility: String,
+        /// It belongs to its type rather than to instances.
+        #[serde(rename = "static", default, skip_serializing_if = "Option::is_none")]
+        pub r#static: Option<bool>,
+        /// It has no implementation: implementers or subclasses must provide it (.NET `abstract` members and interface
+        /// members without a default body, TypeScript's `abstract`, Rust trait items without a default, Go interface
+        /// methods); a class that is abstract can't be instantiated.
+        #[serde(rename = "abstract", default, skip_serializing_if = "Option::is_none")]
+        pub r#abstract: Option<bool>,
+        /// Consumers can't inherit or implement it: a .NET type that is sealed, static or has no accessible
+        /// constructor; a Rust trait with a supertrait outside the public API; a Go interface with unexported methods.
+        #[serde(rename = "sealed", default, skip_serializing_if = "Option::is_none")]
+        pub sealed: Option<bool>,
+        /// Consumers can read it but not assign it: .NET `readonly` fields, TypeScript `readonly` properties, Rust
+        /// statics that aren't `mut`.
+        #[serde(rename = "readonly", default, skip_serializing_if = "Option::is_none")]
+        pub readonly: Option<bool>,
+        /// Code creating an instance must set it: .NET `required` members.
+        #[serde(rename = "required", default, skip_serializing_if = "Option::is_none")]
+        pub required: Option<bool>,
+        /// It may be absent: a TypeScript optional (`?`) member.
+        #[serde(rename = "optional", default, skip_serializing_if = "Option::is_none")]
+        pub optional: Option<bool>,
+        /// It may gain members without a breaking change, so consumers may not match every variant or name every field
+        /// in literals and patterns: Rust `#[non_exhaustive]`.
+        #[serde(rename = "nonExhaustive", default, skip_serializing_if = "Option::is_none")]
+        pub non_exhaustive: Option<bool>,
+        /// It has fields or variants consumers can't see, so they can't construct it from its fields or destructure it
+        /// exhaustively: Rust private fields and hidden variants.
+        #[serde(rename = "hiddenMembers", default, skip_serializing_if = "Option::is_none")]
+        pub hidden_members: Option<bool>,
+        /// Its type: a field's, property's, variable's, constant's or event's; the type an alias names; the type an
+        /// implementation is for; a Go function's or method's type.
+        #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+        pub r#type: Option<TypeRef>,
+        /// A constant's or enum member's value, as the language writes it.
+        #[serde(rename = "value", default, skip_serializing_if = "Option::is_none")]
+        pub value: Option<String>,
+        /// The type an enum or a defined type is represented by: a .NET enum's, a Go defined type's.
+        #[serde(rename = "underlying", default, skip_serializing_if = "Option::is_none")]
+        pub underlying: Option<String>,
+        /// What a re-export re-exports, as a path.
+        #[serde(rename = "source", default, skip_serializing_if = "Option::is_none")]
+        pub source: Option<String>,
+        /// A property's accessors.
+        #[serde(rename = "access", default, skip_serializing_if = "Option::is_none")]
+        pub access: Option<Access>,
+        /// Its attributes or annotations, each as the language writes it, such as .NET `System.ObsoleteAttribute("Use
+        /// Run")`.
+        #[serde(rename = "attributes", default, skip_serializing_if = "Option::is_none")]
+        pub attributes: Option<Vec<String>>,
+        /// How it is called or constructed: one signature, or each overload in order. An indexer has one, whose
+        /// parameters are its keys.
+        #[serde(rename = "signatures", default, skip_serializing_if = "Option::is_none")]
+        pub signatures: Option<Vec<Signature>>,
+        /// Its generic parameters; a callable's are its signatures'.
+        #[serde(rename = "typeParameters", default, skip_serializing_if = "Option::is_none")]
+        pub type_parameters: Option<Vec<TypeParameter>>,
+        /// What it derives from or implements, as its ecosystem lists them: .NET base types and every implemented
+        /// interface, TypeScript heritage clauses, Rust supertraits and the trait an implementation implements, the Go
+        /// interfaces of the package a type implements.
+        #[serde(rename = "supertypes", default, skip_serializing_if = "Option::is_none")]
+        pub supertypes: Option<Vec<Supertype>>,
+        /// What an associated type must satisfy, each as the language writes it.
+        #[serde(rename = "constraints", default, skip_serializing_if = "Option::is_none")]
+        pub constraints: Option<Vec<String>>,
+        /// Ecosystem-specific facts, read only by that ecosystem's compatibility rules. Each public API extractor
+        /// documents its own.
+        #[serde(rename = "native", default, skip_serializing_if = "Option::is_none")]
+        pub native: Option<Map<String, Value>>,
+    }
+
+    /// A type where values flow: its text as the language writes it, and, when the extractor resolves it, its union
+    /// constituents.
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct TypeRef {
+        /// The type as the language writes it, such as `System.Int32` or `number | undefined`.
+        #[serde(rename = "text")]
+        pub text: String,
+        /// Each constituent of the type, a single one when it is no union; absent when the extractor resolves no
+        /// unions.
+        #[serde(rename = "union", default, skip_serializing_if = "Option::is_none")]
+        pub union: Option<Vec<Constituent>>,
+    }
+
+    /// One member of a union type.
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct Constituent {
+        /// The constituent as the language writes it, such as `"low"`.
+        #[serde(rename = "text")]
+        pub text: String,
+        /// The primitive it is, or a literal of it widens to, such as `string` or `undefined`; absent for other types.
+        #[serde(rename = "primitive", default, skip_serializing_if = "Option::is_none")]
+        pub primitive: Option<String>,
+    }
+
+    /// A property's accessors, each with who can use it; an accessor that is absent doesn't exist.
+    #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+    pub struct Access {
+        /// The getter.
+        #[serde(rename = "read", default, skip_serializing_if = "Option::is_none")]
+        pub read: Option<String>,
+        /// The setter.
+        #[serde(rename = "write", default, skip_serializing_if = "Option::is_none")]
+        pub write: Option<String>,
+        /// An accessor that sets it only while an instance is created: .NET `init`.
+        #[serde(rename = "init", default, skip_serializing_if = "Option::is_none")]
+        pub init: Option<String>,
+    }
+
+    /// One way to call or construct a declaration.
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct Signature {
+        /// Its parameters, in order.
+        #[serde(rename = "parameters")]
+        pub parameters: Vec<Parameter>,
+        /// What a call returns; a constructor its instance, or the language's void.
+        #[serde(rename = "returns")]
+        pub returns: TypeRef,
+        /// Attributes of what it returns, as the language writes them.
+        #[serde(rename = "returnAttributes", default, skip_serializing_if = "Option::is_none")]
+        pub return_attributes: Option<Vec<String>>,
+        /// Its generic parameters.
+        #[serde(rename = "typeParameters", default, skip_serializing_if = "Option::is_none")]
+        pub type_parameters: Option<Vec<TypeParameter>>,
+    }
+
+    /// A parameter, in position order.
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct Parameter {
+        /// The parameter's name.
+        #[serde(rename = "name")]
+        pub name: String,
+        /// The parameter's type.
+        #[serde(rename = "type")]
+        pub r#type: TypeRef,
+        /// Callers may omit it.
+        #[serde(rename = "optional")]
+        pub optional: bool,
+        /// It takes any number of arguments: a TypeScript rest parameter, a .NET `params` array.
+        #[serde(rename = "variadic")]
+        pub variadic: bool,
+        /// The value an omitted argument takes, as the language writes it.
+        #[serde(rename = "default", default, skip_serializing_if = "Option::is_none")]
+        pub default: Option<String>,
+        /// How the argument is passed: by `value`, or by reference as .NET `ref`, `out`, `in` and `ref readonly`.
+        #[serde(rename = "passing")]
+        pub passing: String,
+        /// The parameter's attributes, as the language writes them.
+        #[serde(rename = "attributes", default, skip_serializing_if = "Option::is_none")]
+        pub attributes: Option<Vec<String>>,
+    }
+
+    /// A generic parameter.
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct TypeParameter {
+        /// The parameter's name, such as `T` or Rust's lifetime `'a`.
+        #[serde(rename = "name")]
+        pub name: String,
+        /// What an argument must satisfy, each as the language writes it: bounds, constraints or a single constraint
+        /// type.
+        #[serde(rename = "constraints")]
+        pub constraints: Vec<String>,
+        /// The argument used when none is given.
+        #[serde(rename = "default", default, skip_serializing_if = "Option::is_none")]
+        pub default: Option<String>,
+        /// A value parameter's type, such as a Rust `const` generic's `usize`.
+        #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+        pub r#type: Option<String>,
+    }
+
+    /// A type a declaration derives from or implements.
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct Supertype {
+        /// Whether it derives from the type (a base class, a supertrait, an interface an interface extends) or
+        /// implements it.
+        #[serde(rename = "relation")]
+        pub relation: String,
+        /// The type, as the language writes it.
+        #[serde(rename = "type")]
+        pub r#type: String,
     }
 
     /// A `export` entity, its `data` the record given.
@@ -518,8 +716,13 @@ pub mod database {
         #[serde(rename = "type")]
         pub r#type: String,
         /// The column's native database type with its arguments, such as `varchar(200)`; null or absent when unknown.
-        #[serde(rename = "databaseType", default, skip_serializing_if = "Option::is_none")]
-        pub database_type: Option<String>,
+        #[serde(
+            rename = "databaseType",
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::schema::nullable"
+        )]
+        pub database_type: Option<Option<String>>,
         /// Whether the column accepts null.
         #[serde(rename = "nullable", default, skip_serializing_if = "Option::is_none")]
         pub nullable: Option<bool>,

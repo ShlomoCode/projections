@@ -59,3 +59,15 @@ fn a_domain_constructor_draws_the_item_with_its_data_and_keeps_unknown_fields() 
         json!({"id": "fk", "kind": "foreign-key", "from": "orders", "to": "users", "data": {}})
     );
 }
+
+#[test]
+fn absent_null_and_a_value_stay_three_states() {
+    for data in [
+        json!({"type": "String"}),
+        json!({"type": "String", "databaseType": null}),
+        json!({"type": "String", "databaseType": "text"}),
+    ] {
+        let read: schema::database::ColumnData = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&read).unwrap(), data);
+    }
+}

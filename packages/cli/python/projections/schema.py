@@ -3,6 +3,7 @@
 `Extraction`, `Entity`, ...), and each domain kind's `data` (`DatabaseColumnData`). The module reads and writes plain
 dicts, which these describe."""
 
+from collections.abc import Mapping
 from typing import Any, Literal, Optional, TypedDict
 
 # The document an extractor receives on stdin.
@@ -20,7 +21,7 @@ Request = TypedDict(
         "capabilities": "Capabilities",
         # The normalized extractions of the definition's `extractor.upstream` built-ins, keyed by the names the
         # definition gives them. Present only when it declares some.
-        "upstream": dict[str, "Extraction"],
+        "upstream": Mapping[str, "Extraction"],
         # Earlier generated values to reuse for an equal basis. Absent when the store is empty or the run regenerates.
         "generations": "GenerationSnapshot",
         # A custom extractor's cache for what it builds and downloads, such as a harness it compiles against the
@@ -39,7 +40,7 @@ Projection = TypedDict(
         # The projection's ID.
         "id": str,
         # The projection's definition, as its definition file holds it.
-        "definition": dict[str, Any],
+        "definition": Mapping[str, Any],
     },
     total=False,
 )
@@ -172,7 +173,7 @@ Extraction = TypedDict(
         # written.
         "presence": "Presence",
         # Data about the extraction as a whole.
-        "metadata": dict[str, Any],
+        "metadata": Mapping[str, Any],
     },
     total=False,
 )
@@ -189,7 +190,7 @@ Entity = TypedDict(
         # The entity's name as people read it.
         "label": str,
         # What the renderer shows, as JSON.
-        "data": dict[str, Any],
+        "data": Mapping[str, Any],
         # IDs the item had at earlier revisions, so a rename is not a removal and an addition.
         "previousIds": list[str],
         # Where the item was found.
@@ -248,7 +249,7 @@ Relationship = TypedDict(
         # The link's name as people read it, if it has one.
         "label": str,
         # What the renderer shows, as JSON.
-        "data": dict[str, Any],
+        "data": Mapping[str, Any],
         # IDs the item had at earlier revisions, so a rename is not a removal and an addition.
         "previousIds": list[str],
         # Where the item was found.
@@ -346,6 +347,188 @@ ApiExportData = TypedDict(
     {
         # The declaration as source shows it, such as `(a: string) => void`.
         "signature": str,
+        # The facts compatibility rules read about the declaration, in terms every ecosystem shares.
+        "contract": "ApiContract",
+    },
+    total=False,
+)
+
+# The language-neutral facts compatibility rules read about one declaration. Booleans that are absent are false. Facts
+# only one ecosystem's rules read are in `native`.
+# Required: declaration, term, visibility.
+ApiContract = TypedDict(
+    "ApiContract",
+    {
+        # What kind of declaration it is.
+        "declaration": Literal["package", "module", "class", "struct", "union", "enum", "interface", "alias", "type", "function", "method", "constructor", "property", "field", "variant", "constant", "variable", "event", "index", "call", "construct", "associated-type", "implementation", "re-export", "macro"],
+        # The ecosystem's own word for the kind of declaration, such as Rust's `trait-method`, Go's `func` or .NET's
+        # `record class`; a change of `term` is a change of kind.
+        "term": str,
+        # Who can use it.
+        "visibility": Literal["public", "protected"],
+        # It belongs to its type rather than to instances.
+        "static": bool,
+        # It has no implementation: implementers or subclasses must provide it (.NET `abstract` members and interface
+        # members without a default body, TypeScript's `abstract`, Rust trait items without a default, Go interface
+        # methods); a class that is abstract can't be instantiated.
+        "abstract": bool,
+        # Consumers can't inherit or implement it: a .NET type that is sealed, static or has no accessible constructor;
+        # a Rust trait with a supertrait outside the public API; a Go interface with unexported methods.
+        "sealed": bool,
+        # Consumers can read it but not assign it: .NET `readonly` fields, TypeScript `readonly` properties, Rust
+        # statics that aren't `mut`.
+        "readonly": bool,
+        # Code creating an instance must set it: .NET `required` members.
+        "required": bool,
+        # It may be absent: a TypeScript optional (`?`) member.
+        "optional": bool,
+        # It may gain members without a breaking change, so consumers may not match every variant or name every field in
+        # literals and patterns: Rust `#[non_exhaustive]`.
+        "nonExhaustive": bool,
+        # It has fields or variants consumers can't see, so they can't construct it from its fields or destructure it
+        # exhaustively: Rust private fields and hidden variants.
+        "hiddenMembers": bool,
+        # Its type: a field's, property's, variable's, constant's or event's; the type an alias names; the type an
+        # implementation is for; a Go function's or method's type.
+        "type": "ApiTypeRef",
+        # A constant's or enum member's value, as the language writes it.
+        "value": str,
+        # The type an enum or a defined type is represented by: a .NET enum's, a Go defined type's.
+        "underlying": str,
+        # What a re-export re-exports, as a path.
+        "source": str,
+        # A property's accessors.
+        "access": "ApiAccess",
+        # Its attributes or annotations, each as the language writes it, such as .NET `System.ObsoleteAttribute("Use
+        # Run")`.
+        "attributes": list[str],
+        # How it is called or constructed: one signature, or each overload in order. An indexer has one, whose
+        # parameters are its keys.
+        "signatures": list["ApiSignature"],
+        # Its generic parameters; a callable's are its signatures'.
+        "typeParameters": list["ApiTypeParameter"],
+        # What it derives from or implements, as its ecosystem lists them: .NET base types and every implemented
+        # interface, TypeScript heritage clauses, Rust supertraits and the trait an implementation implements, the Go
+        # interfaces of the package a type implements.
+        "supertypes": list["ApiSupertype"],
+        # What an associated type must satisfy, each as the language writes it.
+        "constraints": list[str],
+        # Ecosystem-specific facts, read only by that ecosystem's compatibility rules. Each public API extractor
+        # documents its own.
+        "native": Mapping[str, Any],
+    },
+    total=False,
+)
+
+# A type where values flow: its text as the language writes it, and, when the extractor resolves it, its union
+# constituents.
+# Required: text.
+ApiTypeRef = TypedDict(
+    "ApiTypeRef",
+    {
+        # The type as the language writes it, such as `System.Int32` or `number | undefined`.
+        "text": str,
+        # Each constituent of the type, a single one when it is no union; absent when the extractor resolves no unions.
+        "union": list["ApiConstituent"],
+    },
+    total=False,
+)
+
+# One member of a union type.
+# Required: text.
+ApiConstituent = TypedDict(
+    "ApiConstituent",
+    {
+        # The constituent as the language writes it, such as `"low"`.
+        "text": str,
+        # The primitive it is, or a literal of it widens to, such as `string` or `undefined`; absent for other types.
+        "primitive": str,
+    },
+    total=False,
+)
+
+# A property's accessors, each with who can use it; an accessor that is absent doesn't exist.
+ApiAccess = TypedDict(
+    "ApiAccess",
+    {
+        # The getter.
+        "read": Literal["public", "protected"],
+        # The setter.
+        "write": Literal["public", "protected"],
+        # An accessor that sets it only while an instance is created: .NET `init`.
+        "init": Literal["public", "protected"],
+    },
+    total=False,
+)
+
+# One way to call or construct a declaration.
+# Required: parameters, returns.
+ApiSignature = TypedDict(
+    "ApiSignature",
+    {
+        # Its parameters, in order.
+        "parameters": list["ApiParameter"],
+        # What a call returns; a constructor its instance, or the language's void.
+        "returns": "ApiTypeRef",
+        # Attributes of what it returns, as the language writes them.
+        "returnAttributes": list[str],
+        # Its generic parameters.
+        "typeParameters": list["ApiTypeParameter"],
+    },
+    total=False,
+)
+
+# A parameter, in position order.
+# Required: name, type, optional, variadic, passing.
+ApiParameter = TypedDict(
+    "ApiParameter",
+    {
+        # The parameter's name.
+        "name": str,
+        # The parameter's type.
+        "type": "ApiTypeRef",
+        # Callers may omit it.
+        "optional": bool,
+        # It takes any number of arguments: a TypeScript rest parameter, a .NET `params` array.
+        "variadic": bool,
+        # The value an omitted argument takes, as the language writes it.
+        "default": str,
+        # How the argument is passed: by `value`, or by reference as .NET `ref`, `out`, `in` and `ref readonly`.
+        "passing": Literal["value", "ref", "out", "in", "ref readonly"],
+        # The parameter's attributes, as the language writes them.
+        "attributes": list[str],
+    },
+    total=False,
+)
+
+# A generic parameter.
+# Required: name, constraints.
+ApiTypeParameter = TypedDict(
+    "ApiTypeParameter",
+    {
+        # The parameter's name, such as `T` or Rust's lifetime `'a`.
+        "name": str,
+        # What an argument must satisfy, each as the language writes it: bounds, constraints or a single constraint
+        # type.
+        "constraints": list[str],
+        # The argument used when none is given.
+        "default": str,
+        # A value parameter's type, such as a Rust `const` generic's `usize`.
+        "type": str,
+    },
+    total=False,
+)
+
+# A type a declaration derives from or implements.
+# Required: relation, type.
+ApiSupertype = TypedDict(
+    "ApiSupertype",
+    {
+        # Whether it derives from the type (a base class, a supertrait, an interface an interface extends) or implements
+        # it.
+        "relation": Literal["extends", "implements"],
+        # The type, as the language writes it.
+        "type": str,
     },
     total=False,
 )

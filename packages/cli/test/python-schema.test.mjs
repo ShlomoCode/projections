@@ -12,14 +12,17 @@ const python = ['python3', 'python'].find(
   name => spawnSync(name, ['-c', 'import sys; assert sys.version_info >= (3, 9)'], {env: environment}).status === 0,
 )
 
+// Written without reprs, which differ across Python versions (\`Optional[str]\`, \`str | None\`).
 const script = `
-import json, typing
+import collections.abc, json, typing
 from projections import schema
 hints = typing.get_type_hints
 print(json.dumps({
     "entity": sorted(hints(schema.Entity)),
-    "line": str(hints(schema.Location)["line"]),
-    "databaseType": str(hints(schema.DatabaseColumnData)["databaseType"]),
+    "line": hints(schema.Location)["line"].__name__,
+    "databaseType": sorted(argument.__name__ for argument in typing.get_args(hints(schema.DatabaseColumnData)["databaseType"])),
+    "data": typing.get_origin(hints(schema.Entity)["data"]) is collections.abc.Mapping,
+    "contract": "contract" in hints(schema.ApiExportData),
 }))
 `
 
@@ -31,7 +34,10 @@ test('the Python module types the protocol and its domain kinds', {skip: python 
   assert.equal(run.status, 0, run.stderr)
   assert.deepEqual(JSON.parse(run.stdout), {
     entity: ['confidence', 'data', 'evidence', 'id', 'kind', 'label', 'previousIds'],
-    line: "<class 'int'>",
-    databaseType: 'typing.Optional[str]',
+    line: 'int',
+    databaseType: ['NoneType', 'str'],
+    // An item's data is a Mapping, so a domain kind's TypedDict is one, and every kind's data has what applies to all.
+    data: true,
+    contract: true,
   })
 })

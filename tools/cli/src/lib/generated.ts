@@ -132,9 +132,7 @@ export const generators: Generator[] = [
     // The contract's and the schemas' sources too: `tools fix --affected` plans once, before the schemas generator
     // rewrites what sdkgen reads.
     inputs: [
-      'packages/schemas/src/sdk.ts',
-      'packages/schemas/src/constants.ts',
-      'packages/schemas/src/typebox/**',
+      'packages/schemas/src/**',
       'packages/schemas/fixtures/sdk/contract.json',
       'packages/schemas/schemas/**/*.json',
       'packages/tokens/weights/*.json',

@@ -293,11 +293,14 @@ pub(crate) fn reported_by_tool(cx: &crate::Context, error: anyhow::Error) -> any
     failed.into()
 }
 
-/// `text`, cut to [`MAX_TEXT_CHARS`] characters with an ellipsis.
+/// `text` without credentials ([`crate::redaction::without_credentials`]), then cut to [`MAX_TEXT_CHARS`] characters
+/// with an ellipsis: removed from the whole of it first, since a cut can keep a URL's password and drop the `@host`
+/// that marks it as one.
 fn bounded(text: &str) -> String {
+    let text = crate::redaction::without_credentials(text);
     match text.char_indices().nth(MAX_TEXT_CHARS) {
         Some((at, _)) => format!("{}…", &text[..at]),
-        None => text.to_owned(),
+        None => text.into_owned(),
     }
 }
 
@@ -379,6 +382,19 @@ mod tests {
                 .expect("a report");
         assert_eq!(failed.first, Some(Diagnostic::new("x")));
         assert_eq!(failed.to_string(), "It failed. First: x");
+    }
+
+    #[test]
+    fn a_field_s_credentials_are_removed_before_it_is_cut() {
+        // Cut first, the field would keep the start of the password and lose the `@host` that marks it as one.
+        let text = format!("{} https://user:pj-canary-password@example.test/x", "x".repeat(MAX_TEXT_CHARS - 24));
+        let report = json!({"protocolVersion": 0, "failure": {"summary": text, "first": {"message": text}}});
+        let (failed, _) = read_failure_report(report.to_string().as_bytes()).expect("a report");
+        for field in [&failed.summary, &failed.first.as_ref().expect("a first error").message] {
+            assert!(!field.contains("pj-canary") && !field.contains("user:"), "{field}");
+        }
+        let error = anyhow::anyhow!(text);
+        assert!(!Failed::of(&error).summary.contains("pj-canary"));
     }
 
     #[test]

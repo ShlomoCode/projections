@@ -27,7 +27,9 @@ pub fn without_credentials(text: &str) -> Cow<'_, str> {
                 copied = host + at + 1;
             }
         }
-        from = end.max(host);
+        // On from the authority's start, past what was removed: another URL can follow in it, after a comma or a
+        // semicolon that a password could hold too (`https://one.test,https://user:secret@two.test`).
+        from = copied.max(host);
     }
     if copied == 0 {
         return Cow::Borrowed(text);
@@ -103,5 +105,27 @@ mod tests {
         assert!(matches!(without_credentials("https://example.test/a@b"), Cow::Borrowed(_)));
         assert_eq!(without_credentials("«https://canary@example.test/a»"), "«https://example.test/a»");
         assert!(matches!(without_credentials("^1.2.3"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn urls_a_comma_or_a_semicolon_separates_are_each_cleaned() {
+        for separator in [",", ";", ", "] {
+            for (text, expected) in [
+                (
+                    format!("https://one.test{separator}https://user:secret@two.test/x"),
+                    format!("https://one.test{separator}https://two.test/x"),
+                ),
+                (
+                    format!("https://a:b@one.test{separator}https://c:d@two.test"),
+                    format!("https://one.test{separator}https://two.test"),
+                ),
+                (
+                    format!("https://one.test{separator}https://ghp_abc@two.test"),
+                    format!("https://one.test{separator}https://two.test"),
+                ),
+            ] {
+                assert_eq!(without_credentials(&text), expected, "{text}");
+            }
+        }
     }
 }

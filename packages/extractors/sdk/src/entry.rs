@@ -81,14 +81,26 @@ fn with_warnings(cx: &Context, mut extraction: Value) -> Result<String> {
     Ok(serde_json::to_string(&extraction)?)
 }
 
-/// `text`, cut at `maximum` bytes with a marker.
+/// `text` without credentials ([`crate::redaction::without_credentials`]), cut at `maximum` bytes with a marker: removed
+/// from the whole of it first, since a cut can keep a URL's password and drop the `@host` that marks it as one.
 fn bounded(text: &str, maximum: usize) -> String {
+    let text = crate::redaction::without_credentials(text);
     if text.len() <= maximum {
-        return text.to_owned();
+        return text.into_owned();
     }
     let mut end = maximum;
     while !text.is_char_boundary(end) {
         end -= 1;
     }
     format!("{}\n[truncated]\n", &text[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_error_s_credentials_are_removed_before_it_is_cut() {
+        let text = format!("{} https://user:pj-canary-password@example.test/x", "x".repeat(990));
+        let written = super::bounded(&text, 1024);
+        assert!(!written.contains("pj-canary") && !written.contains("user:"), "{written}");
+    }
 }

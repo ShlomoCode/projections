@@ -22,7 +22,15 @@ import {expanderMetrics} from './entity-card.js'
 import {badgeCardWidth, badgeGrowth} from '../../graph-canvas/badges.js'
 import {fanInWidths} from '../../graph-canvas/fan-in.js'
 import {subtitleGrowth} from './subtitle.js'
-import {cardSections, labelGrowth, totalGrowth, type MeasuredSection} from './card-growth.js'
+import {
+  cardSections,
+  labelGrowth,
+  statusLineCounts,
+  statusLineGrowth,
+  statusLinesOf,
+  totalGrowth,
+  type MeasuredSection,
+} from './card-growth.js'
 import {useMassFolds} from './mass-folds.js'
 import {compactCards} from './compact-cards.js'
 import {useNeighbourGroups} from './neighbour-groups.js'
@@ -160,6 +168,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
     props.labelRuns,
     props.method,
     props.describeStatus,
+    props.statusFit,
     props.synthetic,
     props.syntheticAction,
   ]
@@ -192,6 +201,8 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
         labelLines: text.props.labelLines,
         fields: fields?.get(row.id),
         status: describeStatus?.(statusNode(row)) ?? statusParts(row),
+        statusFit: text.props.statusFit,
+        change: row,
         textScale,
         width,
         reserve: expanderRoom(text.props, row),
@@ -209,6 +220,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
     if (cards) return new Map([...fanInWidths(model, new Map([...cards].map(([id, card]) => [id, card.width])), orientation), ...own])
     const {kindLine, kindLabel, detail, prose, labelRuns, method, describeStatus} = text.props
     const status = describeStatus && ((row: EntityChange<Entity>) => describeStatus(statusNode(row)))
+    const statusFit = text.props.statusFit
     const rowText = {
       kindLine,
       kindLabel,
@@ -220,6 +232,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
       icon,
       status,
       comparing,
+      statusFit,
       textScale,
       labelLines,
     }
@@ -244,13 +257,25 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
     () => (cards ? undefined : labelGrowth(model.entities, text.props, widths, textScale, row => expanderRoom(text.props, row))),
     [cards, model, text, widths, textScale],
   )
+  // Outside the diff, a card grows for its fitting status's further lines, as a diff card lays them out itself.
+  const statusLines = useMemo(
+    () => statusLineCounts(sized, {...text.props, comparing, laidOut: Boolean(cards)}, widths, textScale),
+    [cards, comparing, sized, text, widths, textScale],
+  )
   const sections = useMemo(
-    () => cardSections(sized, band, widths, textScale, diff, comparing, locale),
-    [sized, band, widths, textScale, diff, comparing, locale],
+    () => cardSections(sized, band, widths, textScale, diff, comparing, locale, statusLinesOf(cards, statusLines)),
+    [sized, band, widths, textScale, diff, comparing, locale, cards, statusLines],
   )
   const grow = useMemo(
-    () => totalGrowth(badgeRows, labelRows, subtitleRows, sections && new Map([...sections].map(([id, section]) => [id, section.growth]))),
-    [badgeRows, labelRows, subtitleRows, sections],
+    () =>
+      totalGrowth(
+        badgeRows,
+        labelRows,
+        subtitleRows,
+        statusLineGrowth(statusLines),
+        sections && new Map([...sections].map(([id, section]) => [id, section.growth])),
+      ),
+    [badgeRows, labelRows, subtitleRows, statusLines, sections],
   )
   // Routes drawn in different colors (`relationshipColor`) never share a port or a trunk.
   const {relationshipColor} = props
@@ -333,6 +358,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
           badgeGrowth: badgeRows,
           sections,
           subtitleGrowth: subtitleRows,
+          statusLines,
           stale: !ready,
         }
       : last
@@ -351,6 +377,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
       badgeGrowth={shown.badgeGrowth}
       sections={shown.sections}
       subtitleGrowth={shown.subtitleGrowth}
+      statusLines={shown.statusLines}
       stale={shown.stale}
       busy={!ready}
     />
@@ -378,6 +405,7 @@ interface Drawn {
   badgeGrowth: ReadonlyMap<string, number> | undefined
   sections: ReadonlyMap<string, MeasuredSection> | undefined
   subtitleGrowth: ReadonlyMap<string, number> | undefined
+  statusLines: ReadonlyMap<string, number> | undefined
   /** Whether `transition` was laid out for earlier props than `props` (see `LaidOutGraphProps.stale`). */
   stale: boolean
 }
@@ -396,6 +424,7 @@ const drawnFields = [
   'badgeGrowth',
   'sections',
   'subtitleGrowth',
+  'statusLines',
   'stale',
 ] as const satisfies readonly (keyof Drawn)[]
 

@@ -73,21 +73,43 @@ fn bounded_summary(summary: &str) -> String {
     }
 }
 
-/// `message`, a shared diagnostic's, in at most `maximum` characters: whole when it fits, else its first
-/// [`super::constants::SHORTENED_START_CHARS`] and its end around an ellipsis. A cut shortens the summary an envelope
-/// starts with and keeps what it ends with, its first error's location and code and where the run's log is, which a cut
-/// that keeps only the start would drop. For a consumer that has less room than the diagnostic (a pull request
-/// comment, a line naming what CI didn't project).
+/// `message`, a shared diagnostic's, in at most `maximum` characters: whole when it fits, else its start and its end
+/// around an ellipsis. An envelope's suffix (its first error's location and code and where the run's log is,
+/// [`envelope_suffix`]) is kept whole when it leaves room for at least
+/// [`super::constants::SHORTENED_MIN_SUMMARY_CHARS`] of its summary, which gets the rest; otherwise the start kept is
+/// that minimum for an envelope, or [`super::constants::SHORTENED_START_CHARS`] for any other message. For a consumer
+/// that has less room than the diagnostic (a pull request comment, a line naming what CI didn't project).
 pub fn shortened(message: &str, maximum: usize) -> String {
+    use super::constants::{SHORTENED_MIN_SUMMARY_CHARS, SHORTENED_START_CHARS};
     let count = message.chars().count();
     if count <= maximum {
         return message.to_owned();
     }
-    let start = super::constants::SHORTENED_START_CHARS.min(maximum.saturating_sub(1));
+    let start = match envelope_suffix(message) {
+        Some(suffix) if suffix + 1 + SHORTENED_MIN_SUMMARY_CHARS <= maximum => maximum - suffix - 1,
+        Some(_) => SHORTENED_MIN_SUMMARY_CHARS,
+        None => SHORTENED_START_CHARS,
+    }
+    .min(maximum.saturating_sub(1));
     let end = maximum.saturating_sub(start + 1);
     let head: String = message.chars().take(start).collect();
     let tail: String = message.chars().skip(count - end).collect();
     format!("{head}…{tail}")
+}
+
+/// How many characters an envelope's suffix in `message` has, when it has one: from the earliest of
+/// [`super::constants::ENVELOPE_SUFFIX_STARTS`], each its last occurrence, with the stop that ends the summary before it.
+fn envelope_suffix(message: &str) -> Option<usize> {
+    let at = super::constants::ENVELOPE_SUFFIX_STARTS
+        .iter()
+        .filter_map(|start| message.rfind(start))
+        .min()?;
+    let at = if message[..at].ends_with(['.', '!', '?', ':']) {
+        at - 1
+    } else {
+        at
+    };
+    Some(message[at..].chars().count())
 }
 
 /// `first`, then `then`, as two sentences.
@@ -184,6 +206,35 @@ pub(crate) mod tests {
             assert!(shortened.starts_with(&"x".repeat(100)) && shortened.ends_with(&tail), "{shortened}");
         }
         assert_eq!(super::shortened("short", 300), "short");
+    }
+
+    #[test]
+    fn a_shortened_diagnostic_keeps_a_long_first_error_location_whole() {
+        let url = "https://github.com/example/shop/actions/runs/4242/attempts/2";
+        let path = format!("src/{}App.cs", "nested/".repeat(12));
+        assert_eq!(path.len(), 94);
+        let report = serde_json::json!({"protocolVersion": 0, "failure": {"summary": "x".repeat(1000),
+            "first": {"message": "m", "path": path, "line": 12, "code": "CS0103"}}});
+        let failure = super::super::ProcessFailure {
+            stdout: report.to_string().into_bytes(),
+            ..super::super::ProcessFailure::exited("projections", "projections exited with 1", "", false)
+        };
+        let shared = super::shared_reason_in(&failure, Some(url));
+        let suffix = format!(". First: {path}:12 CS0103. What the tool said is in the run's log ({url}).");
+        // CI's account of what it didn't project has 300 characters; the summary gets what the suffix leaves.
+        let shortened = super::shortened(&shared, 300);
+        assert_eq!(shortened.chars().count(), 300);
+        assert!(shortened.ends_with(&format!("x…{suffix}")), "{shortened}");
+        // A suffix that leaves the summary less than its minimum is cut from its start instead.
+        let cramped = super::shortened(&shared, 200);
+        assert_eq!(cramped.chars().count(), 200);
+        assert!(
+            cramped.starts_with(&format!("{}…", "x".repeat(40))) && cramped.ends_with(&format!("({url}).")),
+            "{cramped}"
+        );
+        // Any other message keeps its first 100 characters and its end.
+        let other = format!("{}{}", "a".repeat(200), "b".repeat(200));
+        assert_eq!(super::shortened(&other, 300), format!("{}…{}", "a".repeat(100), "b".repeat(199)));
     }
 
     #[test]

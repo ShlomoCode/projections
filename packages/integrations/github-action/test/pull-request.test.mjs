@@ -10,6 +10,7 @@ import {checkSnapshots, maxImageBytes} from '../src/publish-target.mjs'
 import {animateProjection} from '../src/pull-request/animations.mjs'
 import {cliFailure, runBounded} from '../src/pull-request/run-cli.mjs'
 import {unzip} from '../src/zip.mjs'
+import {shortened, shortenedMinSummary} from '../src/shortened.mjs'
 import {checkComparators} from '../src/pull-request/comparators.mjs'
 import {
   baseRuns,
@@ -709,6 +710,25 @@ test("a long failure keeps its first error and the run's log in the comment, sho
   assert.ok(said.startsWith('x'.repeat(100)) && said.endsWith(end), said)
   assert.equal(failureText([{message: 'The build failed'}]), 'The build failed')
   assert.equal(failureText(undefined), '')
+})
+
+test("a shortened failure keeps a long first error's location whole, giving its summary what's left", () => {
+  const url = 'https://github.com/example/shop/actions/runs/4242/attempts/2'
+  const location = `src/${'nested/'.repeat(12)}App.cs`
+  assert.equal(location.length, 94)
+  const suffix = `. First: ${location}:12 CS0103. What the tool said is in the run's log (${url}).`
+  const message = `${'x'.repeat(500)}…${suffix}`
+  // CI's 300 characters and the comment's 500 both keep the whole suffix.
+  for (const length of [300, maxFailureText]) {
+    const said = shortened(message, length)
+    assert.equal([...said].length, length)
+    assert.ok(said.endsWith(`x…${suffix}`), said)
+  }
+  // A suffix that leaves its summary less than the minimum is cut from its start instead.
+  const cramped = shortened(message, 200)
+  assert.ok(cramped.startsWith(`${'x'.repeat(shortenedMinSummary)}…`) && cramped.endsWith(`(${url}).`), cramped)
+  // Any other message keeps its first characters and its end.
+  assert.equal(shortened(`${'a'.repeat(200)}${'b'.repeat(200)}`, 300), `${'a'.repeat(100)}…${'b'.repeat(199)}`)
 })
 
 test('each projection is compared, drawn at the head or only reported, by what both sides hold', () => {

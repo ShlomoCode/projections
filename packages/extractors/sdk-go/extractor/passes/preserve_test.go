@@ -58,3 +58,25 @@ func TestPreserveRejectsAnAddedItemWithNoCanonicalJSON(t *testing.T) {
 		t.Fatal("Preserve accepted an extension whose item has no canonical JSON")
 	}
 }
+
+func TestPreserveKeepsEachValuesGoType(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) {
+		return extractor.Extraction{
+			Entities: []extractor.Entity{service("api", map[string]any{"tags": []string{"public"}})},
+			Metadata: map[string]any{"reaches": map[string]any{"api": []string{"SQL database"}}},
+		}, nil
+	}
+	found, err := Preserve(builtIn, builtIn, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []extractor.Extraction{found.BuiltIn, found.Extraction} {
+		if tags, ok := e.Entities[0].Data["tags"].([]string); !ok || tags[0] != "public" {
+			t.Errorf("tags are %#v", e.Entities[0].Data["tags"])
+		}
+		reaches, _ := e.Metadata["reaches"].(map[string]any)
+		if got, ok := reaches["api"].([]string); !ok || got[0] != "SQL database" {
+			t.Errorf("reaches are %#v", e.Metadata["reaches"])
+		}
+	}
+}

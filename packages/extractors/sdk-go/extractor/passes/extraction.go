@@ -3,6 +3,7 @@ package passes
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 
 	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
 )
@@ -25,18 +26,56 @@ func drawn(e extractor.Extraction) (extractor.Extraction, error) {
 	return e, nil
 }
 
-// snapshot is a copy of e that shares no slice or map with it, read back from the protocol's JSON.
+// snapshot is a copy of e that shares no slice, map or pointer with it, each value keeping its Go type (a []string in
+// Data stays one), so neither run can change what Preserve compares. It fails for what JSON can't hold, such as a cycle.
 func snapshot(e extractor.Extraction) (extractor.Extraction, error) {
-	text, err := json.Marshal(e)
-	if err != nil {
+	if _, err := json.Marshal(e); err != nil {
 		return e, err
 	}
-	var copied extractor.Extraction
-	if err := json.Unmarshal(text, &copied); err != nil {
-		return e, err
+	return deepCopy(reflect.ValueOf(e)).Interface().(extractor.Extraction), nil
+}
+
+// deepCopy is v with every map, slice, array, pointer and interface it holds copied, and its exported struct fields too.
+func deepCopy(v reflect.Value) reflect.Value {
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer, reflect.Map, reflect.Slice:
+		if v.IsNil() {
+			return v
+		}
 	}
-	copied.Schema = e.Schema
-	return copied, nil
+	out := reflect.New(v.Type()).Elem()
+	switch v.Kind() {
+	case reflect.Interface:
+		out.Set(deepCopy(v.Elem()))
+	case reflect.Pointer:
+		copied := reflect.New(v.Type().Elem())
+		copied.Elem().Set(deepCopy(v.Elem()))
+		out.Set(copied)
+	case reflect.Map:
+		out.Set(reflect.MakeMap(v.Type()))
+		for entry := v.MapRange(); entry.Next(); {
+			out.SetMapIndex(entry.Key(), deepCopy(entry.Value()))
+		}
+	case reflect.Slice:
+		out.Set(reflect.MakeSlice(v.Type(), v.Len(), v.Len()))
+		for i := range v.Len() {
+			out.Index(i).Set(deepCopy(v.Index(i)))
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			out.Index(i).Set(deepCopy(v.Index(i)))
+		}
+	case reflect.Struct:
+		out.Set(v)
+		for i := range v.NumField() {
+			if out.Field(i).CanSet() {
+				out.Field(i).Set(deepCopy(v.Field(i)))
+			}
+		}
+	default:
+		out.Set(v)
+	}
+	return out
 }
 
 // canonical is v's canonical JSON text, failing for a value that has none, such as one holding NaN.

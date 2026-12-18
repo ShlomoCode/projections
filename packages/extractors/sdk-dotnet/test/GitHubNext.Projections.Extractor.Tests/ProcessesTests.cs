@@ -91,6 +91,15 @@ public sealed class ProcessesTests
     public void TheDefinitionBoundsAToolsOutput(string execution, int limit) =>
         Assert.Equal(limit, Request(trusted: true, execution).MaxToolOutput);
 
+    [Fact]
+    public void AFailedToolWhoseStderrKeptNoWholeLineSaysWhatItWroteToStdout()
+    {
+        var failed = new ToolFailedException(
+            "tool", 1, System.Text.Encoding.UTF8.GetBytes("why it failed\n"), System.Text.Encoding.UTF8.GetBytes(ToolRunner.Omitted));
+
+        Assert.Equal("why it failed\n", failed.Said);
+    }
+
     [Theory]
     // A line that starts right at the cut is kept whole.
     [InlineData("aaaa\nbbbb\n", 5, "[earlier output omitted]\nbbbb\n")]

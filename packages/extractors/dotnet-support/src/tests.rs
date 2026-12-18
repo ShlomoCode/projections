@@ -550,17 +550,41 @@ fn each_project_a_dotnet_restores_chooses_its_own_packages_and_locks() {
 
 #[test]
 fn a_repository_packages_folder_at_a_root_keeps_its_locks_inside_it() {
-    // NuGet reports `/`: its scratch folder is `/.projections-scratch`, not a relative `.projections-scratch`.
+    // NuGet reports `/`: its folders are never a relative `.projections-scratch` (`/`, which isn't writable here, has none).
     let fixture = installed("root-packages");
     let mut fake = Fake::new(Some(fixture.0.join("collectors")), false);
     fake.repository_packages = Some(String::new());
     fixture.collect(&fake).unwrap();
     let runs = fake.runs();
     let build = runs.iter().position(|argv| argv[1] == "build").unwrap();
-    assert_eq!(
-        fake.environments()[build].get("NUGET_SCRATCH").cloned(),
-        Some(Path::new("/").join(toolchain::SCRATCH).to_string_lossy().into_owned())
-    );
+    for variable in ["NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH"] {
+        let derived = fake.environments()[build].get(variable).cloned();
+        assert!(
+            derived.as_deref().is_none_or(|folder| Path::new(folder).is_absolute()),
+            "{variable}: {derived:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_packages_folder_leaves_nugets_locks_and_http_cache_to_it() {
+    use std::os::unix::fs::PermissionsExt;
+    // A cache prepared beforehand and mounted read-only can't hold lock files or an HTTP cache.
+    let fixture = installed("read-only-packages");
+    let packages = fixture.0.join("read-only-packages");
+    fs::create_dir_all(&packages).unwrap();
+    fs::set_permissions(&packages, fs::Permissions::from_mode(0o555)).unwrap();
+    let mut fake = Fake::new(Some(fixture.0.join("collectors")), false);
+    fake.user = BTreeMap::from([("NUGET_PACKAGES".to_owned(), packages.to_string_lossy().into_owned())]);
+    let collected = fixture.collect(&fake);
+    fs::set_permissions(&packages, fs::Permissions::from_mode(0o755)).unwrap();
+    collected.unwrap();
+    let runs = fake.runs();
+    let build = &fake.environments()[runs.iter().position(|argv| argv[1] == "build").unwrap()];
+    assert_eq!(build.get("NUGET_SCRATCH"), None);
+    assert_eq!(build.get("NUGET_HTTP_CACHE_PATH"), None);
+    assert_eq!(build.get("NUGET_PACKAGES"), Some(&packages.to_string_lossy().into_owned()));
 }
 
 #[test]

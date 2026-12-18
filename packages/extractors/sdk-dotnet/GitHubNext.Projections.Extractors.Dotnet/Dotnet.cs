@@ -134,16 +134,22 @@ internal sealed class Dotnet
             ? (named, true)
             : Packages(request, directory, scratch);
 
+        // A packages folder this extraction can't write, such as a read-only cache prepared beforehand, can't hold the lock
+        // files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own defaults for both then. One that
+        // doesn't exist yet NuGet makes.
+        var isPrivate = NativePaths.StartsWith(packages, scratch);
+        var writable = isPrivate || !Directory.Exists(packages) || CanMake(Path.Join(packages, Scratch));
+
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the Rust
         // extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if (!Granted(request, "NUGET_SCRATCH") && !NativePaths.StartsWith(packages, scratch))
+        if (!Granted(request, "NUGET_SCRATCH") && !isPrivate && writable)
         {
             Environment["NUGET_SCRATCH"] = Path.Join(packages, Scratch);
         }
 
         // NuGet's HTTP cache, which those locks cover too, goes with the packages folder: by default it is the user's own
         // on Windows, which extractions restoring into other folders, under other locks, would share.
-        if (!Granted(request, "NUGET_HTTP_CACHE_PATH"))
+        if (!Granted(request, "NUGET_HTTP_CACHE_PATH") && writable)
         {
             Environment["NUGET_HTTP_CACHE_PATH"] = Path.Join(packages, HttpCache);
         }
@@ -289,6 +295,20 @@ internal sealed class Dotnet
     /// locks cover is too. No package ID can name it.
     /// </summary>
     internal const string HttpCache = ".projections-http-cache";
+
+    /// <summary>Whether the directory <paramref name="path" /> exists or can be made.</summary>
+    private static bool CanMake(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Whether the definition grants the variable <paramref name="name" />, which then applies as it is.</summary>
     private static bool Granted(Request request, string name) =>

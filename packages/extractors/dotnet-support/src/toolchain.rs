@@ -102,15 +102,20 @@ impl Dotnet {
             Some(packages) => (PathBuf::from(packages), true),
             None => packages(cx, directory, &self.executable, &self.env, scratch)?,
         };
+        // A packages folder this extraction can't write, such as a read-only cache prepared beforehand, can't hold the
+        // lock files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own defaults for both then. One that
+        // doesn't exist yet NuGet makes.
+        let private = packages.starts_with(scratch);
+        let writable = private || !packages.is_dir() || std::fs::create_dir_all(packages.join(SCRATCH)).is_ok();
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the .NET
         // SDK's extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if !granted(cx, "NUGET_SCRATCH") && !packages.starts_with(scratch) {
+        if !granted(cx, "NUGET_SCRATCH") && !private && writable {
             self.env
                 .insert("NUGET_SCRATCH".into(), packages.join(SCRATCH).to_string_lossy().into_owned());
         }
         // NuGet's HTTP cache, which those locks cover too, goes with the packages folder: by default it is the user's
         // own on Windows, which extractions restoring into other folders, under other locks, would share.
-        if !granted(cx, "NUGET_HTTP_CACHE_PATH") {
+        if !granted(cx, "NUGET_HTTP_CACHE_PATH") && writable {
             self.env.insert(
                 "NUGET_HTTP_CACHE_PATH".into(),
                 packages.join(HTTP_CACHE).to_string_lossy().into_owned(),

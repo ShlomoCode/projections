@@ -277,6 +277,11 @@ then. NuGet's HTTP cache, which the same locks cover, goes with the packages
 folder too, `.projections-http-cache` inside it, unless `NUGET_HTTP_CACHE_PATH`
 is granted: by default it is the user's own on Windows, where extractions
 restoring into different packages folders would share it under different locks.
+Definitions that grant one HTTP cache (`NUGET_HTTP_CACHE_PATH`) but restore into
+different packages folders should grant one `NUGET_SCRATCH` too, so they share
+its locks. A packages folder an extraction can't write, such as a cache prepared
+beforehand and mounted read-only, holds neither: NuGet keeps its own defaults
+for them.
 
 ### Helper location
 

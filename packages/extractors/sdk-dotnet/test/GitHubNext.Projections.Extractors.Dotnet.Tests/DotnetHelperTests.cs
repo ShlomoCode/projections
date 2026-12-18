@@ -9,6 +9,9 @@ public sealed class DotnetHelperTests
     /// <summary>A package feed's credential, which no output may show.</summary>
     private const string FeedSecret = "s3cr3t-token";
 
+    /// <summary>The NuGet folders extraction chooses with the packages folder.</summary>
+    private static readonly string[] DerivedNugetFolders = ["NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH"];
+
     private const string CredentialedFeed = $"http://user:{FeedSecret}@feed.example/v3/index.json";
 
     private static readonly HelperContract Api = new("dotnet-public-api", "api/v0", Composition: false, _ => { });
@@ -415,13 +418,44 @@ public sealed class DotnetHelperTests
     [Fact]
     public void ARepositoryPackagesFolderAtARootKeepsItsLocksInsideIt()
     {
-        // NuGet reports `/`: its scratch folder is `/.projections-scratch`, not a relative `.projections-scratch`.
+        // NuGet reports `/`: its folders are never a relative `.projections-scratch` (`/`, which isn't writable here, has none).
         using var fake = new FakeDotnet("root-packages") { RepositoryPackages = "" };
 
         fake.Collect(Api);
 
         var build = fake.Runs().FindIndex(argv => argv[1] == "build");
-        Assert.Equal(Path.Join("/", ".projections-scratch"), fake.Environments()[build].GetValueOrDefault("NUGET_SCRATCH"));
+        Assert.All(
+            DerivedNugetFolders.Select(variable => fake.Environments()[build].GetValueOrDefault(variable)),
+            derived => Assert.True(derived is null || Path.IsPathRooted(derived), derived));
+    }
+
+    [Fact]
+    public void AReadOnlyPackagesFolderLeavesNugetsLocksAndHttpCacheToIt()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // A cache prepared beforehand and mounted read-only can't hold lock files or an HTTP cache.
+        using var fake = new FakeDotnet("read-only-packages");
+        var packages = Path.Join(fake.Root, "read-only-packages");
+        Directory.CreateDirectory(packages);
+        File.SetUnixFileMode(packages, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        fake.User["NUGET_PACKAGES"] = packages;
+        try
+        {
+            fake.Collect(Api);
+        }
+        finally
+        {
+            File.SetUnixFileMode(packages, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var build = fake.Environments()[fake.Runs().FindIndex(argv => argv[1] == "build")];
+        Assert.Null(build.GetValueOrDefault("NUGET_SCRATCH"));
+        Assert.Null(build.GetValueOrDefault("NUGET_HTTP_CACHE_PATH"));
+        Assert.Equal(packages, build.GetValueOrDefault("NUGET_PACKAGES"));
     }
 
     [Fact]

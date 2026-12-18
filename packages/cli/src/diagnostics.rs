@@ -111,7 +111,7 @@ pub fn report(error: &anyhow::Error) -> Value {
             "diagnostics": [],
         });
         // Its start and end: all of it is in the log it names.
-        let stderr = failure.stderr_shown(64 * 1024);
+        let stderr = failure.stderr_without_credentials(64 * 1024);
         if !stderr.is_empty() {
             report["stderr"] = json!(stderr);
         }

@@ -31,6 +31,8 @@ import {
   shown,
   skippedSummary,
   projectionPlan,
+  failureText,
+  maxFailureText,
 } from '../src/pull-request/lib.mjs'
 import {checkIndex, comparisonComment, comparisonMarker} from '../src/pull-request/comment.mjs'
 import {runPullRequest} from '../src/run-pull-request.mjs'
@@ -697,6 +699,16 @@ test("the comment command takes a stacked comparison from the run below's comple
     api.close()
     rmSync(directory, {recursive: true, force: true})
   }
+})
+
+test("a long failure keeps its first error and the run's log in the comment, shortening its summary", () => {
+  const end = ". First: src/App.cs:12 CS0103. What the tool said is in the run's log (https://github.com/o/r/actions/runs/1/attempts/1)."
+  const message = `${'x'.repeat(500)}…${end}`
+  const said = failureText([{severity: 'error', code: 'RUNNER_ERROR', path: '', message}])
+  assert.equal([...said].length, maxFailureText)
+  assert.ok(said.startsWith('x'.repeat(100)) && said.endsWith(end), said)
+  assert.equal(failureText([{message: 'The build failed'}]), 'The build failed')
+  assert.equal(failureText(undefined), '')
 })
 
 test('each projection is compared, drawn at the head or only reported, by what both sides hold', () => {

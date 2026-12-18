@@ -359,6 +359,30 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_git_s_long_stderr_reaches_a_shared_diagnostic_without_a_password_it_was_cut_inside() {
+        // Its stderr is shown as its start and end; the start's cut falls inside the password, which, cut first, would
+        // keep the password's start without the `@host` that marks it as one.
+        let password = "pj-canary-0123456789-pj-canary";
+        let line = format!(
+            "fatal: unable to access {} https://user:{password}@example.test/x/",
+            "x".repeat(2002)
+        );
+        let start = line.find(password).unwrap();
+        assert!((start..start + password.len()).contains(&2048), "the cut is inside the password");
+        let stderr = format!("{line}\n{}\n", "y".repeat(3000));
+        let error = anyhow::Error::from(super::super::ProcessFailure::exited(
+            "git",
+            "git exited with exit status: 128",
+            &stderr,
+            false,
+        ));
+        let shared = super::diagnostic(&error)["message"].as_str().unwrap().to_owned();
+        assert!(shared.starts_with("git exited with exit status: 128: fatal"), "{shared}");
+        assert!(!shared.contains("pj-canary") && !shared.contains("user:"), "{shared}");
+        assert!(!format!("{error:#}").contains("pj-canary"));
+    }
+
+    #[test]
     fn a_reason_s_credentials_are_removed_before_it_is_cut() {
         // Cut first, the reason would keep the start of the password and lose the `@host` that marks it as one.
         let stderr = format!(

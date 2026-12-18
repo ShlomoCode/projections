@@ -8,6 +8,10 @@ pub(super) const MAX_REASON_CHARS: usize = 1000;
 /// location and code and the reference to the run's log, which are always kept whole after it.
 pub(super) const MAX_SHARED_SUMMARY_CHARS: usize = 500;
 
+/// How many characters of a shared diagnostic's start [`super::shortened`] keeps when it cuts one: enough to say what
+/// failed; the rest of what fits is its end, which holds the envelope's first error and where the run's log is.
+pub(super) const SHORTENED_START_CHARS: usize = 100;
+
 /// The most bytes of a failed process's stderr the run's log repeats (its start and end when it is longer), as the
 /// CLI's own error report keeps.
 pub(super) const LOGGED_STDERR_BYTES: usize = 64 * 1024;

@@ -496,7 +496,8 @@ impl std::fmt::Display for ProcessFailure {
         if String::from_utf8_lossy(&self.stderr).trim().is_empty() {
             return write!(formatter, "{}", self.message);
         }
-        write!(formatter, "{}: {}", self.message, self.stderr_shown(4096))
+        // Credentials are removed from all of it before it is cut, which could keep a password without its `@host`.
+        write!(formatter, "{}: {}", self.message, self.stderr_without_credentials(4096))
     }
 }
 impl std::error::Error for ProcessFailure {}

@@ -73,6 +73,23 @@ fn bounded_summary(summary: &str) -> String {
     }
 }
 
+/// `message`, a shared diagnostic's, in at most `maximum` characters: whole when it fits, else its first
+/// [`super::constants::SHORTENED_START_CHARS`] and its end around an ellipsis. A cut shortens the summary an envelope
+/// starts with and keeps what it ends with, its first error's location and code and where the run's log is, which a cut
+/// that keeps only the start would drop. For a consumer that has less room than the diagnostic (a pull request
+/// comment, a line naming what CI didn't project).
+pub fn shortened(message: &str, maximum: usize) -> String {
+    let count = message.chars().count();
+    if count <= maximum {
+        return message.to_owned();
+    }
+    let start = super::constants::SHORTENED_START_CHARS.min(maximum.saturating_sub(1));
+    let end = maximum.saturating_sub(start + 1);
+    let head: String = message.chars().take(start).collect();
+    let tail: String = message.chars().skip(count - end).collect();
+    format!("{head}…{tail}")
+}
+
 /// `first`, then `then`, as two sentences.
 fn sentence(first: &str, then: &str) -> String {
     let stop = if first.ends_with(['.', '!', '?']) { "" } else { "." };
@@ -147,6 +164,26 @@ pub(crate) mod tests {
         // A short one is whole.
         let shared = super::shared_reason_in(&reported("The build failed"), Some(url));
         assert_eq!(shared, format!("The build failed{tail}"));
+    }
+
+    #[test]
+    fn a_shortened_diagnostic_keeps_its_first_error_and_the_log_reference() {
+        let url = "https://github.com/example/shop/actions/runs/4242/attempts/2";
+        let report = serde_json::json!({"protocolVersion": 0, "failure": {"summary": "x".repeat(1000),
+            "first": {"message": "m", "path": "src/App.cs", "line": 12, "code": "CS0103"}}});
+        let failure = super::super::ProcessFailure {
+            stdout: report.to_string().into_bytes(),
+            ..super::super::ProcessFailure::exited("projections", "projections exited with 1", "", false)
+        };
+        let shared = super::shared_reason_in(&failure, Some(url));
+        let tail = format!(". First: src/App.cs:12 CS0103. What the tool said is in the run's log ({url}).");
+        // The cuts a pull request comment and CI's account of what it didn't project make.
+        for maximum in [500, 300] {
+            let shortened = super::shortened(&shared, maximum);
+            assert_eq!(shortened.chars().count(), maximum);
+            assert!(shortened.starts_with(&"x".repeat(100)) && shortened.ends_with(&tail), "{shortened}");
+        }
+        assert_eq!(super::shortened("short", 300), "short");
     }
 
     #[test]

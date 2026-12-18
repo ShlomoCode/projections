@@ -109,10 +109,10 @@ host into every language.
 ## Family APIs
 
 Signatures below omit family-specific options, fact fields and error context for
-brevity. Go and TypeScript already have extractor SDKs to extend; the Rust, .NET
-and Python APIs describe additions to existing SDK/support surfaces. Each
-library documents concrete facts, entry steps, reserved prefixes and default
-pass names. Examples are sketches where the described API is not yet available.
+brevity. Go, TypeScript and .NET have extractor SDKs to extend; the Rust and
+Python APIs describe additions to existing SDK/support surfaces. Each library
+documents concrete facts, entry steps, reserved prefixes and default pass names.
+Examples are sketches where the described API is not yet available.
 
 ### Rust-native readers
 
@@ -208,31 +208,26 @@ the SDK, compiles its custom extractor and declares its command and sources. A
 await main(options => defaults(options).before(PASS_REACH, classifyWidgets()))
 ```
 
-### .NET helpers
+### .NET
 
-There is no standalone public .NET extractor SDK today. Keep the runner as a
-thin Rust entry and add any C# helper types to the existing
-`packages/extractors/dotnet-support/helper` library; do not introduce a new
-package. These signatures describe the intended typed surface if that helper
-becomes available to extensions.
-
-```csharp
-Task<Analysis> AnalyzeAsync(Subject subject, Options options);
-Passes<Analysis> Default(Options options);
-Task<Extraction> RunAsync(Analysis analysis, Options options, Passes<Analysis> passes);
-// Pass<TAnalysis>(string Name, Func<Flow<TAnalysis>, Task> Run)
-// passes.Before(name, pass), After, Replace, Without
-```
-
-A built-in's .NET helper is built and shipped through the existing
-`dotnet-support` tooling. Until that helper is a supported public extension
-surface, a third-party .NET extractor must implement the request protocol
-directly. A `ClassifyWidgets` pass in the helper reads registrations and adds
-widget entries before reach:
+The .NET extractor SDK (`packages/extractors/sdk-dotnet`,
+`GitHubNext.Projections.Extractor`) holds the pass primitives every C# library
+composes: a named `Pass<TState>`, an immutable `Passes<TState>` with `Before`,
+`After`, `Replace` and `Without`, and a `Graph` that keeps items once by ID. Its
+testing package holds the extension conformance harness
+(`Preservation.Compose`). A built-in's library reads the typed
+[facts](../contracts/facts.md) its prebuilt helper gathers, in its own process,
+and composes passes over them; the helper never runs an extension's code
+([the facts seam](proposals/extractor-sdks.md#the-facts-seam)).
 
 ```csharp
-await Reader.MainAsync(options => Reader.Default(options).Before(Reader.PassReach, ClassifyWidgets()));
+return DotnetServices.Main(DotnetServices.Defaults().After(DotnetServices.PassDependencies, ClassifyWidgets()));
+
+static Pass<Collection> ClassifyWidgets() => new("classify-widgets", collection => { /* … */ });
 ```
+
+The libraries (`DotnetServices`, `EfCore`, `PublicApi`) land with phase 1 of
+[the SDK plan](proposals/extractor-sdks.md#phase-1-the-net-sdk-and-its-libraries).
 
 ### Python helpers
 

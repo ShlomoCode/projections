@@ -123,7 +123,12 @@ internal static partial class NoFollow
         return Checked(handle, path);
     }
 
-    /// <summary><paramref name="handle" />, once it is a regular file's; else it is closed and the open fails.</summary>
+    /// <summary>
+    /// <paramref name="handle" />, once it is a regular file's; else it is closed and the open fails. On Unix the
+    /// attributes don't tell a named pipe or a socket, which anyone can make, from a file, so it must also have a length
+    /// to seek within, as neither has. A device, which only root can make and no checkout writes, is read within the
+    /// caller's bound.
+    /// </summary>
     private static SafeFileHandle Checked(SafeFileHandle handle, string path)
     {
         try
@@ -131,6 +136,18 @@ internal static partial class NoFollow
             if ((File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
             {
                 throw new IOException($"Not a regular file: {path}");
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    _ = RandomAccess.GetLength(handle);
+                }
+                catch (NotSupportedException error)
+                {
+                    throw new IOException($"Not a regular file: {path}", error);
+                }
             }
         }
         catch

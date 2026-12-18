@@ -5,8 +5,9 @@ namespace GitHubNext.Projections.Extractor;
 /// <summary>
 /// An extractor's entry point: <c>return Extractor.Main(request => …);</c>. It reads the request on stdin, runs the
 /// extractor, and writes its extraction (finished: items checked and in order, the subject's presence filled in, the
-/// warnings beside it) on stdout. An <see cref="ExtractorFailedException"/> (<see cref="Fail"/>) is written as a failure report
-/// on stdout, and any other error to stderr; both exit with status 1.
+/// warnings beside it) on stdout. Every error is a failure report on stdout, with the warnings so far: an
+/// <see cref="ExtractorFailedException"/> (<see cref="Fail"/>) as it says, any other with its messages as its summary
+/// (<see cref="Summary"/>). Its message goes to stderr, the run's log, and the extractor exits with status 1.
 /// </summary>
 public static class Extractor
 {
@@ -21,27 +22,86 @@ public static class Extractor
     public static async Task<int> MainAsync(Func<Request, Task<Extraction>> extract)
     {
         ArgumentNullException.ThrowIfNull(extract);
+        using var stdout = Console.OpenStandardOutput();
+        return await RunAsync(extract, Request.ReadStdin, stdout, Console.Error).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="extract"/> as <see cref="MainAsync"/> does, on the request <paramref name="read"/> reads,
+    /// writing to <paramref name="stdout"/> and <paramref name="stderr"/>, and returns the exit code.
+    /// </summary>
+    internal static async Task<int> RunAsync(
+        Func<Request, Task<Extraction>> extract,
+        Func<Request> read,
+        Stream stdout,
+        TextWriter stderr)
+    {
         Request? request = null;
         try
         {
-            request = Request.ReadStdin();
+            request = read();
             var extraction = request.Finish(await extract(request).ConfigureAwait(false));
-            using var stdout = Console.OpenStandardOutput();
             request.Write(extraction, stdout);
             return 0;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             // A pass's failure arrives wrapped in its pass's; the report is the failure's, stderr says which pass.
-            if (Failure(error) is { } failure)
-            {
-                using var stdout = Console.OpenStandardOutput();
-                Request.WriteJson(Request.Report(failure, request?.Warnings ?? []), stdout);
-            }
-
-            Error(error.Message);
+            var failure = Failure(error) ?? Fail(Summary(error));
+            Request.WriteJson(Request.Report(failure, request?.Warnings ?? []), stdout);
+            Error(stderr, error.Message);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// A failure's summary for <paramref name="error"/>: its message, then each inner exception's, outermost first, each
+    /// once, joined with <c>: </c> as the other SDKs join an error's chain, and cut as <see cref="Bounded"/> cuts it; the
+    /// shared words when they say nothing.
+    /// </summary>
+    internal static string Summary(Exception error)
+    {
+        var parts = new List<string>();
+        var at = error;
+        for (var depth = 0; at is not null && depth < Limits.MaxFailureCauses; depth++, at = at.InnerException)
+        {
+            var message = at.Message.Trim();
+            if (message.Length > 0 && !parts.Contains(message, StringComparer.Ordinal))
+            {
+                parts.Add(message);
+            }
+        }
+
+        return parts.Count == 0 ? Messages.ExtractorFailed : Bounded(string.Join(": ", parts));
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> when it has at most <see cref="Limits.MaxSummaryChars"/> characters, else at most that
+    /// many of them followed by an ellipsis. A cut inside a word keeps none of that word: a URL cut before its
+    /// <c>@host</c> would keep credentials no redaction can recognise. A word ends at Unicode White_Space, where the
+    /// runner's redaction ends a URL.
+    /// </summary>
+    private static string Bounded(string text)
+    {
+        List<Rune> characters = [.. text.EnumerateRunes()];
+        if (characters.Count <= Limits.MaxSummaryChars)
+        {
+            return text;
+        }
+
+        var end = Limits.MaxSummaryChars;
+        while (end > 0 && !Rune.IsWhiteSpace(characters[end]))
+        {
+            end--;
+        }
+
+        var kept = new StringBuilder();
+        foreach (var character in characters.Take(end))
+        {
+            kept.Append(character.ToString());
+        }
+
+        return $"{kept.ToString().TrimEnd()}…";
     }
 
     /// <summary>The <see cref="ExtractorFailedException"/> <paramref name="error"/> is or wraps, if any.</summary>
@@ -64,8 +124,8 @@ public static class Extractor
     /// </summary>
     public static ExtractorFailedException Fail(string summary, Diagnostic? first = null) => new(summary, first);
 
-    /// <summary>Writes <c>error: message</c> to stderr, bounded as the runner reads it.</summary>
-    private static void Error(string message)
+    /// <summary>Writes <c>error: message</c> to <paramref name="stderr"/>, bounded as the runner reads it.</summary>
+    private static void Error(TextWriter stderr, string message)
     {
         var line = $"error: {message}";
         var bytes = Encoding.UTF8.GetBytes(line);
@@ -74,6 +134,6 @@ public static class Extractor
             line = Encoding.UTF8.GetString(bytes, 0, Contract.MaxErrorBytes).TrimEnd('\uFFFD');
         }
 
-        Console.Error.WriteLine(line);
+        stderr.WriteLine(line);
     }
 }

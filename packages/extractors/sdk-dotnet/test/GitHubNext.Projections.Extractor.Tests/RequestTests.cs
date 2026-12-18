@@ -42,6 +42,24 @@ public class RequestTests
     }
 
     [Fact]
+    public void AnUncaughtExceptionsSummaryIsItsMessagesOutermostFirst()
+    {
+        var error = new InvalidOperationException("Cannot read the schema", new IOException("the file is empty", new IOException("the file is empty")));
+        Assert.Equal("Cannot read the schema: the file is empty", Extractor.Summary(error));
+        Assert.Equal("The extractor failed", Extractor.Summary(new InvalidOperationException(" ")));
+    }
+
+    [Fact]
+    public void ALongSummaryKeepsWholeWordsWithinAThousandCharacters()
+    {
+        Assert.Equal($"{string.Concat(Enumerable.Repeat("ééé ", 250)).TrimEnd()}…", Extractor.Summary(new InvalidOperationException(string.Concat(Enumerable.Repeat("ééé ", 300)))));
+        // No cut keeps a URL's password without the `@host` the runner's redaction finds it by, even at a character
+        // other whitespace tests take but Unicode's White_Space doesn't.
+        var cut = $"{new string('a', 980)} https://user:ttt\uFEFF{new string('t', 100)}@example.test";
+        Assert.Equal($"{new string('a', 980)}…", Extractor.Summary(new InvalidOperationException(cut)));
+    }
+
+    [Fact]
     public void AQuestionMarkInASubjectGlobIsOneCharacterBeyondTheBasicPlaneToo()
     {
         var listing = Path.GetTempFileName();

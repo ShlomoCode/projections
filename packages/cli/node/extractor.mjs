@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import {lstatSync, readFileSync, readdirSync, writeSync} from 'node:fs'
+import {isNativeError} from 'node:util/types'
 import {execFileSync} from 'node:child_process'
 import {join, sep} from 'node:path'
 import {isatty} from 'node:tty'
@@ -207,10 +208,19 @@ function withSubject(document) {
 // src/extractor/constants.ts
 /** Token estimates' costs are thousandths of a token, and their ranges per mille of the estimate. */
 const MILLI_PER_TOKEN = 1e3
+/** The most characters a summary of an uncaught error keeps, as the Rust SDK's: a reason is one line someone reads. */
+const MAX_SUMMARY_CHARS = 1e3
 // src/extractor/failure.ts
+/** Whether `thrown` is an error, made in this realm or another, such as a `node:vm` context's. */
+const isError = thrown => isNativeError(thrown) || thrown instanceof Error
+/** `text` cut to `MAX_SUMMARY_CHARS` characters, with an ellipsis, so a failure report stays well inside the runner's bound. */
+function bounded(text) {
+  const characters = Array.from(text)
+  return characters.length > 1e3 ? `${characters.slice(0, MAX_SUMMARY_CHARS).join('')}…` : text
+}
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
 function messageOf(thrown) {
-  if (thrown instanceof Error) return thrown.message
+  if (isError(thrown)) return thrown.message
   if (typeof thrown === 'string') return thrown
   if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
   if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
@@ -222,7 +232,7 @@ function messageOf(thrown) {
 }
 /**
  * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
- * as the Rust SDK joins an error's chain; the shared words when they say nothing.
+ * as the Rust SDK joins an error's chain, cut to `MAX_SUMMARY_CHARS` characters; the shared words when they say nothing.
  */
 function failureSummary(error) {
   const parts = []
@@ -230,9 +240,9 @@ function failureSummary(error) {
   for (let depth = 0; at !== void 0 && at !== null && depth < 16; depth++) {
     const message = messageOf(at).trim()
     if (message && !parts.includes(message)) parts.push(message)
-    at = at instanceof Error ? at.cause : void 0
+    at = isError(at) ? at.cause : void 0
   }
-  return parts.length ? parts.join(': ') : say('extractorFailed')
+  return parts.length ? bounded(parts.join(': ')) : say('extractorFailed')
 }
 // src/extractor/report.ts
 const reported = []
@@ -369,7 +379,7 @@ function reportFailures() {
       }
       writeSync(1, JSON.stringify(report))
     }
-    const stack = error instanceof Error && error.stack ? `${error.stack}\n` : ''
+    const stack = isError(error) && error.stack ? `${error.stack}\n` : ''
     writeSync(2, `error: ${summary}\n${stack}`)
     process.exitCode = 1
     process.stdout.write('', () => process.exit(1))

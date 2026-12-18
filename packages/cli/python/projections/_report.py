@@ -76,6 +76,8 @@ def fail(summary, first=None):
     if _warnings:
         report["warnings"] = _warnings
     _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+    # Stdout holds its one document now: an exception raised while the extractor exits is the log's alone.
+    _extracted.append(True)
     stop = "" if summary.endswith((".", "!", "?", ":")) else "."
     said = f"{summary}{stop} First: {_diagnostic_text(located)}" if located is not None else summary
     sys.stderr.write(f"error: {said}\n")
@@ -85,13 +87,17 @@ def fail(summary, first=None):
 
 # How many errors deep a failure's summary follows an exception's cause (`raise … from …`): a cycle ends there.
 _MAX_CAUSES = 16
-# Whether `result()` wrote the extraction: a failure after it is the log's alone, since stdout holds one document.
+# The most characters a summary of an uncaught exception keeps, as the Rust SDK's: a reason is one line someone reads.
+_MAX_SUMMARY_CHARS = 1000
+# Whether stdout holds its one document, the extraction `result()` wrote or a failure report: a failure after it is the
+# log's alone.
 _extracted = []
 
 
 def _failure_summary(error):
     """A failure's summary: the exception's message, then each of its causes' (`raise … from …`), outermost first and
-    joined with `: `, as the Rust SDK joins an error's chain; the shared words when they say nothing."""
+    joined with `: `, as the Rust SDK joins an error's chain, cut to `_MAX_SUMMARY_CHARS` characters; the shared words
+    when they say nothing."""
     parts = []
     at = error
     for _ in range(_MAX_CAUSES):
@@ -101,7 +107,10 @@ def _failure_summary(error):
         if message and message not in parts:
             parts.append(message)
         at = at.__cause__
-    return ": ".join(parts) if parts else _say("extractor_failed")
+    if not parts:
+        return _say("extractor_failed")
+    summary = ": ".join(parts)
+    return f"{summary[:_MAX_SUMMARY_CHARS]}…" if len(summary) > _MAX_SUMMARY_CHARS else summary
 
 
 def _write_stdout(text):

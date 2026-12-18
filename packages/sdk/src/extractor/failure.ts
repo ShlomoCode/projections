@@ -1,11 +1,21 @@
 // A failure's summary (docs/contracts/extractors.md#failures-and-warnings): what an error the extractor didn't catch
 // says, its causes' messages joined as the other SDKs join them, which report.ts writes as the failure report.
-import {MAX_FAILURE_CAUSES} from './constants.ts'
+import {isNativeError} from 'node:util/types'
+import {MAX_FAILURE_CAUSES, MAX_SUMMARY_CHARS} from './constants.ts'
 import {say} from './messages.ts'
+
+/** Whether `thrown` is an error, made in this realm or another, such as a `node:vm` context's. */
+export const isError = (thrown: unknown): thrown is Error => isNativeError(thrown) || thrown instanceof Error
+
+/** `text` cut to `MAX_SUMMARY_CHARS` characters, with an ellipsis, so a failure report stays well inside the runner's bound. */
+function bounded(text: string): string {
+  const characters = Array.from(text)
+  return characters.length > MAX_SUMMARY_CHARS ? `${characters.slice(0, MAX_SUMMARY_CHARS).join('')}…` : text
+}
 
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
 function messageOf(thrown: unknown): string {
-  if (thrown instanceof Error) return thrown.message
+  if (isError(thrown)) return thrown.message
   if (typeof thrown === 'string') return thrown
   if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
   if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
@@ -21,7 +31,7 @@ function messageOf(thrown: unknown): string {
 
 /**
  * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
- * as the Rust SDK joins an error's chain; the shared words when they say nothing.
+ * as the Rust SDK joins an error's chain, cut to `MAX_SUMMARY_CHARS` characters; the shared words when they say nothing.
  */
 export function failureSummary(error: unknown): string {
   const parts: string[] = []
@@ -29,7 +39,7 @@ export function failureSummary(error: unknown): string {
   for (let depth = 0; at !== undefined && at !== null && depth < MAX_FAILURE_CAUSES; depth++) {
     const message = messageOf(at).trim()
     if (message && !parts.includes(message)) parts.push(message)
-    at = at instanceof Error ? at.cause : undefined
+    at = isError(at) ? at.cause : undefined
   }
-  return parts.length ? parts.join(': ') : say('extractorFailed')
+  return parts.length ? bounded(parts.join(': ')) : say('extractorFailed')
 }

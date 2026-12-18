@@ -4,6 +4,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
+import {runInNewContext} from 'node:vm'
 import {basis, basisDigest, canonicalJson, extraction, generations} from '../src/extractor.ts'
 import {failureSummary} from '../src/extractor/report.ts'
 
@@ -178,4 +179,10 @@ test('an uncaught error after result leaves the whole extraction on stdout', () 
       return error.status === 1 && Array.isArray(entities) && entities.length === 20000 && error.stderr.includes('after the extraction')
     },
   )
+})
+
+test('an error from another realm says its message, and a long summary keeps its first thousand characters', () => {
+  const foreign: unknown = runInNewContext("new Error('from a vm', {cause: new Error('its cause')})")
+  assert.equal(failureSummary(foreign), 'from a vm: its cause')
+  assert.equal(failureSummary(new Error('é'.repeat(300_000))), `${'é'.repeat(1000)}…`)
 })

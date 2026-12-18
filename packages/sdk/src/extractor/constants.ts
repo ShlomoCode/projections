@@ -9,3 +9,5 @@ export const HEX_RADIX = 16
 export const FIRST_NON_ASCII = 0x80
 /** How many errors deep a failure's summary follows an error's `cause`: a cycle ends there. */
 export const MAX_FAILURE_CAUSES = 16
+/** The most characters a summary of an uncaught error keeps, as the Rust SDK's: a reason is one line someone reads. */
+export const MAX_SUMMARY_CHARS = 1000

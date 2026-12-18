@@ -326,3 +326,11 @@ func TestNumbersKeepTheirPrecision(t *testing.T) {
 		t.Fatalf("got %s, want %s", out.String(), want)
 	}
 }
+
+func TestAnErrorsSummaryKeepsItsFirstThousandCharacters(t *testing.T) {
+	long := strings.Repeat("é", 300000)
+	summary := failedOf(fmt.Errorf("%s", long)).Summary
+	if want := strings.Repeat("é", maxSummaryChars) + "…"; summary != want {
+		t.Fatalf("the summary has %d characters", len([]rune(summary)))
+	}
+}

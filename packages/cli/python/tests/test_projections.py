@@ -174,5 +174,24 @@ class FailureTest(unittest.TestCase):
         self.assertTrue(installed)
 
 
+    def test_a_cleanup_error_after_fail_writes_no_second_report(self):
+        saved, shown = sys.excepthook, []
+        sys.excepthook = lambda *uncaught: shown.append(uncaught)
+        try:
+            projections._report._report_failures()
+            stderr = io.StringIO()
+            with fresh_result() as stdout, contextlib.redirect_stderr(stderr):
+                with self.assertRaises(SystemExit):
+                    projections.fail("The schema has no tables")
+                sys.excepthook(RuntimeError, RuntimeError("cleanup failed"), None)
+        finally:
+            sys.excepthook = saved
+        report = json.loads(stdout.buffer.getvalue().decode("utf-8"))
+        self.assertEqual(report["failure"]["summary"], "The schema has no tables")
+
+    def test_a_long_summary_keeps_its_first_thousand_characters(self):
+        self.assertEqual(projections._report._failure_summary(RuntimeError("é" * 300000)), "é" * 1000 + "…")
+
+
 if __name__ == "__main__":
     unittest.main()

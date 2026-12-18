@@ -5,7 +5,7 @@
 import {writeSync} from 'node:fs'
 import {MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
-import {failureSummary} from './failure.ts'
+import {failureSummary, isError} from './failure.ts'
 import {described, isObject, quoted, say} from './messages.ts'
 
 export {MAX_WARNINGS} from './constants.ts'
@@ -138,7 +138,7 @@ export function reportFailures(): void {
       const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
       writeSync(1, JSON.stringify(report))
     }
-    const stack = error instanceof Error && error.stack ? `${error.stack}\n` : ''
+    const stack = isError(error) && error.stack ? `${error.stack}\n` : ''
     writeSync(2, `error: ${summary}\n${stack}`)
     // An extraction `result()` wrote may still be on its way through a pipe: exit once stdout has written it.
     process.exitCode = 1

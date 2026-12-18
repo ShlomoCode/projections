@@ -23,6 +23,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
 )
 
 // listed is the subset of `go list -json` output the loader uses.
@@ -124,7 +126,7 @@ func Load(dir string, patterns []string, visit Visitor) (*Program, error) {
 		}
 	}
 	if len(problems) > 0 {
-		return nil, fmt.Errorf("Go package loading/type checking failed:\n%s", strings.Join(problems, "\n"))
+		return nil, &loadError{problems: problems}
 	}
 	if matched == 0 {
 		return nil, fmt.Errorf("Go package patterns matched no packages")
@@ -234,4 +236,19 @@ func check(fset *token.FileSet, pkg *listed, sizes types.Sizes, info *types.Info
 		return nil, nil, fmt.Errorf("Go package loading/type checking failed:\n%s", strings.Join(problems, "\n"))
 	}
 	return checked, files, nil
+}
+
+// loadError is packages that don't load or type-check. Its text names every problem, for the run's log; the failure it
+// reports names only the first, so what the compiler quotes of the source isn't the published reason.
+type loadError struct {
+	problems []string
+}
+
+func (e *loadError) Error() string {
+	return "Go package loading/type checking failed:\n" + strings.Join(e.problems, "\n")
+}
+
+// Unwrap is the failure an extractor reports: the extractor's own words, then the first problem as its first error.
+func (e *loadError) Unwrap() error {
+	return &extractor.Failed{Summary: "Go package loading/type checking failed", First: &extractor.Diagnostic{Message: e.problems[0]}}
 }

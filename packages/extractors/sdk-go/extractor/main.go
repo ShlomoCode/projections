@@ -24,7 +24,8 @@ func Main(extract func(*Request) (Extraction, error)) {
 }
 
 // failedOf is the failure err reports: the [Failed] it wraps, else one whose summary is its message (the messages of
-// the errors it wraps included, as Go writes them), or the shared words for an error that says nothing.
+// the errors it wraps included, as Go writes them) cut to maxSummaryChars characters, or the shared words for an error
+// that says nothing.
 func failedOf(err error) *Failed {
 	var failed *Failed
 	if errors.As(err, &failed) {
@@ -33,6 +34,9 @@ func failedOf(err error) *Failed {
 	summary := strings.TrimSpace(err.Error())
 	if summary == "" {
 		summary = messageExtractorFailed
+	}
+	if characters := []rune(summary); len(characters) > maxSummaryChars {
+		summary = string(characters[:maxSummaryChars]) + "…"
 	}
 	return &Failed{Summary: summary}
 }

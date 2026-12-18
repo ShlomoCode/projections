@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -188,6 +189,20 @@ class FailureTest(unittest.TestCase):
             sys.excepthook = saved
         report = json.loads(stdout.buffer.getvalue().decode("utf-8"))
         self.assertEqual(report["failure"]["summary"], "The schema has no tables")
+
+    def test_an_uncaught_error_in_a_worker_thread_ends_the_extractor_with_a_report(self):
+        script = (
+            "import sys, threading; sys.path.insert(0, sys.argv[1]); import projections\n"
+            "projections.read_request()\n"
+            "worker = threading.Thread(target=lambda: 1 / 0); worker.start(); worker.join()\n"
+            "projections.result()\n"
+        )
+        module = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        run = subprocess.run(
+            [sys.executable, "-c", script, module], input=json.dumps(REQUEST).encode(), capture_output=True, check=False
+        )
+        self.assertEqual(run.returncode, 1, run.stderr.decode())
+        self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "division by zero")
 
     def test_a_long_summary_keeps_its_first_thousand_characters(self):
         self.assertEqual(projections._report._failure_summary(RuntimeError("é" * 300000)), "é" * 1000 + "…")

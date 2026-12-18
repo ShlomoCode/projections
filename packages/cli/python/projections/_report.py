@@ -4,7 +4,9 @@ report on stdout (docs/contracts/extractors.md#failures-and-warnings). The TypeS
 same shapes."""
 
 import json
+import os
 import sys
+import threading
 from collections.abc import Mapping
 
 from ._contract import MAX_WARNINGS, PROTOCOL_VERSION
@@ -125,24 +127,42 @@ def _write_stdout(text):
         sys.stdout.flush()
 
 
+def _report_uncaught(error):
+    """Writes an uncaught exception's failure report, unless stdout already holds its document, and its line on stderr."""
+    summary = _failure_summary(error)
+    if not _extracted:
+        report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
+        if _warnings:
+            report["warnings"] = _warnings
+        _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+        _extracted.append(True)
+    sys.stderr.write(f"error: {summary}\n")
+
+
 def _report_failures():
     """Makes every exception the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the
     exception's messages, with the warnings reported so far, on stdout, and the traceback on stderr, the run's log; the
     extractor then exits as Python does. That includes a `BaseException` such as `KeyboardInterrupt`; Python never hooks
-    `SystemExit`, the extractor's own exit. Reading the request from stdin calls it."""
+    `SystemExit`, the extractor's own exit. An exception a worker thread doesn't catch ends the extractor too, with status
+    1, so it can't go on to write a partial extraction. Reading the request from stdin calls it."""
     if getattr(sys.excepthook, "_projections", False):
         return
     shown = sys.excepthook
+    shown_in_thread = threading.excepthook
 
     def hook(kind, error, traceback):
-        summary = _failure_summary(error)
-        if not _extracted:
-            report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
-            if _warnings:
-                report["warnings"] = _warnings
-            _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
-        sys.stderr.write(f"error: {summary}\n")
+        _report_uncaught(error)
         shown(kind, error, traceback)
+
+    def thread_hook(uncaught):
+        if uncaught.exc_type is SystemExit:
+            shown_in_thread(uncaught)
+            return
+        _report_uncaught(uncaught.exc_value)
+        shown_in_thread(uncaught)
+        sys.stderr.flush()
+        os._exit(1)
 
     hook._projections = True
     sys.excepthook = hook
+    threading.excepthook = thread_hook

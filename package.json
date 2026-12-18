@@ -45,7 +45,6 @@
     "test:rust:coverage": "node --test tools/scripts/rust-coverage.test.mjs && node tools/scripts/rust-coverage.mjs",
     "test:rust:mutants": "cargo mutants",
     "test:go": "node tools/cli/src/bin.ts test packages/extractors/sdk-go",
-    "test:dotnet": "node tools/cli/src/bin.ts test packages/extractors/sdk-dotnet",
     "test:sdk-conformance": "node tools/cli/src/bin.ts test sdk-conformance",
     "test:dotnet": "node tools/cli/src/bin.ts test packages/extractors/sdk-dotnet",
     "typecheck": "node tools/scripts/workspaces.mjs typecheck",

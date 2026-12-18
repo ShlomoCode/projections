@@ -7,9 +7,8 @@ namespace GitHubNext.Projections.Extractors.EfCore;
 
 /// <summary>
 /// A table of the application's relational model, as EF Core maps it. Its ID is <c>table:</c> and its schema and name
-/// as JSON (<c>table:["dbo","Orders"]</c>). Experimental: it may change or go in any release.
+/// as JSON (<c>table:["dbo","Orders"]</c>).
 /// </summary>
-[Experimental("PROJECTIONS0001", UrlFormat = "https://github.com/githubnext/projections/blob/main/docs/contracts/facts.md#experimental-kinds")]
 public sealed class EfCoreTable : Fact
 {
     /// <summary>
@@ -56,10 +55,8 @@ public sealed class EfCoreTable : Fact
 }
 
 /// <summary>
-/// A column of a table, with what EF Core knows of its store type, facets, default and computation. Experimental: it
-/// may change or go in any release.
+/// A column of a table, with what EF Core knows of its store type, facets, default and computation.
 /// </summary>
-[Experimental("PROJECTIONS0001", UrlFormat = "https://github.com/githubnext/projections/blob/main/docs/contracts/facts.md#experimental-kinds")]
 public sealed class EfCoreColumn : Fact
 {
     /// <summary>
@@ -195,9 +192,8 @@ public sealed class EfCoreColumn : Fact
 }
 
 /// <summary>
-/// A table's primary key or one of its unique constraints. Experimental: it may change or go in any release.
+/// A table's primary key or one of its unique constraints.
 /// </summary>
-[Experimental("PROJECTIONS0001", UrlFormat = "https://github.com/githubnext/projections/blob/main/docs/contracts/facts.md#experimental-kinds")]
 public sealed class EfCoreKey : Fact
 {
     /// <summary>
@@ -249,9 +245,8 @@ public sealed class EfCoreKey : Fact
 }
 
 /// <summary>
-/// An index of a table. Experimental: it may change or go in any release.
+/// An index of a table.
 /// </summary>
-[Experimental("PROJECTIONS0001", UrlFormat = "https://github.com/githubnext/projections/blob/main/docs/contracts/facts.md#experimental-kinds")]
 public sealed class EfCoreIndex : Fact
 {
     /// <summary>
@@ -317,9 +312,8 @@ public sealed class EfCoreIndex : Fact
 }
 
 /// <summary>
-/// A check constraint of a table. Experimental: it may change or go in any release.
+/// A check constraint of a table.
 /// </summary>
-[Experimental("PROJECTIONS0001", UrlFormat = "https://github.com/githubnext/projections/blob/main/docs/contracts/facts.md#experimental-kinds")]
 public sealed class EfCoreCheckConstraint : Fact
 {
     /// <summary>
@@ -366,10 +360,8 @@ public sealed class EfCoreCheckConstraint : Fact
 }
 
 /// <summary>
-/// A foreign key constraint of a table, referring to a principal table's columns. Experimental: it may change or go in
-/// any release.
+/// A foreign key constraint of a table, referring to a principal table's columns.
 /// </summary>
-[Experimental("PROJECTIONS0001", UrlFormat = "https://github.com/githubnext/projections/blob/main/docs/contracts/facts.md#experimental-kinds")]
 public sealed class EfCoreForeignKey : Fact
 {
     /// <summary>

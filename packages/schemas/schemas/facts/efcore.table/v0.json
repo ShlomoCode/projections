@@ -11,6 +11,5 @@
     "name": {"description": "The table's name.", "type": "string", "minLength": 1},
     "schema": {"description": "The table's schema, when it has one, as EF Core gives it.", "type": "string"},
     "comment": {"description": "The table's comment.", "type": "string"}
-  },
-  "stability": "experimental"
+  }
 }

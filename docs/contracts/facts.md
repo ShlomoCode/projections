@@ -56,7 +56,7 @@ its own rules, not by a new major.
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------- | ------------ |
 | `source.location`                                                                                              | any gatherer                                           | every library                     | experimental |
 | `di.registration`, `di.type`                                                                                   | the application's service collection (the .NET helper) | `DotnetServices` (`dotnet-di`)    | experimental |
-| `efcore.table`, `efcore.column`, `efcore.key`, `efcore.index`, `efcore.check-constraint`, `efcore.foreign-key` | EF Core's relational model (the .NET helper)           | `EfCore` (`efcore-schema`)        | experimental |
+| `efcore.table`, `efcore.column`, `efcore.key`, `efcore.index`, `efcore.check-constraint`, `efcore.foreign-key` | EF Core's relational model (the .NET helper)           | `EfCore` (`efcore-schema`)        | stable       |
 | `efcore.entity`, `efcore.property`                                                                             | EF Core's entity model (the .NET helper)               | `EfCore` (`efcore-schema`)        | experimental |
 | `api.assembly`, `api.symbol`                                                                                   | the C# compilation (the .NET helper)                   | `PublicApi` (`dotnet-public-api`) | experimental |
 

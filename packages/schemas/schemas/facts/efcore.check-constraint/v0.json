@@ -14,6 +14,5 @@
     },
     "name": {"description": "Its name in the database.", "type": "string", "minLength": 1},
     "sql": {"description": "What it checks, as SQL.", "type": "string"}
-  },
-  "stability": "experimental"
+  }
 }

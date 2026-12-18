@@ -91,6 +91,6 @@ public class LibraryFactsTests
     [InlineData(typeof(DiRegistration))]
     [InlineData(typeof(EfCoreEntity))]
     [InlineData(typeof(ApiSymbol))]
-    public void EveryDotnetKindIsExperimentalUntilItsLibrarysDefaultsReadIt(Type kind) =>
+    public void AKindIsExperimentalUntilItsLibrarysDefaultsReadIt(Type kind) =>
         Assert.NotNull(kind.GetCustomAttribute<ExperimentalAttribute>());
 }

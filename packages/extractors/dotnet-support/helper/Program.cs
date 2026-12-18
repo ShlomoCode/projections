@@ -32,10 +32,11 @@ internal static class Program
             var root = Path.GetFullPath(Path.Combine(repository.GetProperty("root").GetString()!, project));
             // What to read: the built-in the extractor names, whatever the ID of the definition that runs it.
             var extractor = Environment.GetEnvironmentVariable(Constants.ExtractorVariable) ?? definition.GetProperty("extractor").GetString();
+            var gather = Environment.GetEnvironmentVariable(Constants.OutputVariable) == Constants.FactsOutput;
             var read = extractor switch
             {
-                "dotnet-public-api" => PublicApi(root, options),
-                "dotnet-di" or "efcore-schema" => await Composition.Collect(extractor, root, options, input),
+                "dotnet-public-api" => PublicApi(root, options, gather),
+                "dotnet-di" or "efcore-schema" => await Composition.Collect(extractor, root, options, input, gather),
                 _ => throw new InvalidOperationException($"Unsupported extractor: {extractor}"),
             };
             if (read is Graph graph)
@@ -56,19 +57,23 @@ internal static class Program
     }
 
     /// <summary>Registers the SDK's Roslyn before any Roslyn type is touched.</summary>
-    private static Graph PublicApi(string root, JsonElement options)
+    private static object PublicApi(string root, JsonElement options, bool gather)
     {
         var build = ProjectBuild.FromEnvironment()
             ?? throw new InvalidOperationException("`PROJECTIONS_DOTNET_BUILD` must identify the project's build results");
         if (build.Arguments.Length == 0)
             throw new InvalidOperationException("The project build ran no C# compiler invocation. `dotnet-public-api` supports C# projects; select one `inputs.framework` for a multi-targeted project.");
         Toolchain.UseRoslyn(build.Property("RoslynTargetsPath"));
-        return CollectPublicApi(root, options, build);
+        return gather ? GatherPublicApi(root, options, build) : CollectPublicApi(root, options, build);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Graph CollectPublicApi(string root, JsonElement options, ProjectBuild build) =>
         Dotnet.PublicApi.Collect(root, options, build);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object GatherPublicApi(string root, JsonElement options, ProjectBuild build) =>
+        Facts.FactsWriter.Document(Dotnet.PublicApi.Gather(root, options, build));
 
     internal static string Option(JsonElement options, string name, string? fallback = null) =>
         options.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())

@@ -37,9 +37,12 @@ return Extractor.Main(request =>
   (`Preservation.Compose`).
 - `GitHubNext.Projections.Extractors.DotnetServices`, `.EfCore` and
   `.PublicApi`: the libraries of the .NET built-ins (`dotnet-di`,
-  `efcore-schema` and `dotnet-public-api`). So far each holds the
+  `efcore-schema` and `dotnet-public-api`). Each holds the
   [fact kinds](../../../docs/contracts/facts.md#kinds) the .NET helper gathers
-  for it, typed (`EfCoreFacts.Kinds`); their passes and `Defaults` come next.
+  for it, typed (`EfCoreFacts.Kinds`). `.EfCore` also has the built-in's named
+  passes and `Defaults`
+  ([its README](GitHubNext.Projections.Extractors.EfCore/README.md)); the
+  others' come next.
 
 `tools/sdkgen` generates `GitHubNext.Projections.Extractor/Contract/` (the
 contract's constants, shared messages and token weights) and

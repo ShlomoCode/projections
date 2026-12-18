@@ -152,7 +152,7 @@ export const EfCoreTableSchema = factKind(
   {
     description:
       'A table of the application\'s relational model, as EF Core maps it. Its ID is `table:` and its schema and name as JSON (`table:["dbo","Orders"]`).',
-    stability: 'experimental',
+    stability: 'stable',
     id: true,
   },
   {
@@ -167,7 +167,7 @@ export const EfCoreColumnSchema = factKind(
   'efcore.column',
   {
     description: 'A column of a table, with what EF Core knows of its store type, facets, default and computation.',
-    stability: 'experimental',
+    stability: 'stable',
     id: true,
   },
   {
@@ -192,7 +192,7 @@ export const EfCoreColumnSchema = factKind(
 /** `efcore.key`: a primary or unique key of a table. */
 export const EfCoreKeySchema = factKind(
   'efcore.key',
-  {description: "A table's primary key or one of its unique constraints.", stability: 'experimental', id: true},
+  {description: "A table's primary key or one of its unique constraints.", stability: 'stable', id: true},
   {
     ...relational,
     primary: Type.Boolean({description: "Whether it is the table's primary key."}),
@@ -203,7 +203,7 @@ export const EfCoreKeySchema = factKind(
 /** `efcore.index`: an index of a table. */
 export const EfCoreIndexSchema = factKind(
   'efcore.index',
-  {description: 'An index of a table.', stability: 'experimental', id: true},
+  {description: 'An index of a table.', stability: 'stable', id: true},
   {
     ...relational,
     columns: Names('Its columns, by name, in order.'),
@@ -218,14 +218,14 @@ export const EfCoreIndexSchema = factKind(
 /** `efcore.check-constraint`: a check constraint of a table. */
 export const EfCoreCheckConstraintSchema = factKind(
   'efcore.check-constraint',
-  {description: 'A check constraint of a table.', stability: 'experimental', id: true},
+  {description: 'A check constraint of a table.', stability: 'stable', id: true},
   {...relational, sql: Optional(Type.String({description: 'What it checks, as SQL.'}))},
 )
 
 /** `efcore.foreign-key`: a foreign key constraint between tables. */
 export const EfCoreForeignKeySchema = factKind(
   'efcore.foreign-key',
-  {description: "A foreign key constraint of a table, referring to a principal table's columns.", stability: 'experimental', id: true},
+  {description: "A foreign key constraint of a table, referring to a principal table's columns.", stability: 'stable', id: true},
   {
     ...relational,
     principalTable: reference("The table it refers to, by its `efcore.table`'s ID."),

@@ -72,7 +72,8 @@ internal static partial class Composition
         return Get(service, designTimeModel.FullName!, "Model")!;
     }
 
-    private static Graph Schema(object value)
+    /// <summary>The relational model of a DbContext or IModel, once its EF Core is one `efcore-schema` reads.</summary>
+    private static object RelationalModel(object value)
     {
         RequireSupportedEfCore(value);
         var model = Model(value);
@@ -82,17 +83,41 @@ internal static partial class Composition
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .FirstOrDefault(method => method.Name == "GetRelationalModel" && method.GetParameters() is [{ ParameterType: var parameter }] && parameter.IsInstanceOfType(model))
             ?? throw new InvalidOperationException($"{relational.GetName()} does not provide GetRelationalModel; EF Core {OldestEfCore} or newer with a relational provider is required");
-        var relationalModel = getRelationalModel.Invoke(null, [model])!;
+        return getRelationalModel.Invoke(null, [model])!;
+    }
+
+    /// <summary>A relational-model item's name.</summary>
+    private static string Name(object item, string interfaceName) => (string)Get(item, Metadata + interfaceName, "Name")!;
+
+    /// <summary>The names of a key's, index's or foreign key's columns, in order.</summary>
+    private static string[] ColumnNames(object item, string interfaceName) =>
+        Items(Get(item, Metadata + interfaceName, "Columns")).Select(column => Name(column, "IColumn")).ToArray();
+
+    /// <summary>A table's ID: `table:` and its schema and name as JSON.</summary>
+    private static string TableId(object table) =>
+        $"table:{JsonSerializer.Serialize(new[] { (string?)Get(table, Metadata + "ITable", "Schema"), Name(table, "ITable") })}";
+
+    /// <summary>A column's ID: its table's, `:column:` and its name as JSON.</summary>
+    private static string ColumnId(object table, string name) => TableId(table) + ":column:" + JsonSerializer.Serialize(name);
+
+    /// <summary>A column's default value as invariant text, or null.</summary>
+    private static string? DefaultValue(object column) =>
+        Get(column, Metadata + "IColumn", "DefaultValue") is { } value and not DBNull ? Convert.ToString(value, CultureInfo.InvariantCulture) : null;
+
+    /// <summary>How the properties mapped to a column generate values, in ordinal order, each once.</summary>
+    private static string[] ValueGeneration(object column) =>
+        Items(Get(column, Metadata + "IColumn", "PropertyMappings"))
+            .Select(mapping => Get(Get(mapping, Metadata + "IColumnMapping", "Property")!, Metadata + "IProperty", "ValueGenerated")!.ToString()!)
+            .Distinct().Order(StringComparer.Ordinal).ToArray();
+
+    private static Graph Schema(object value)
+    {
+        var relationalModel = RelationalModel(value);
 
         object? Table(object table, string name, bool required = true) => Get(table, Metadata + "ITable", name, required);
         object? Column(object column, string name) => Get(column, Metadata + "IColumn", name);
-        string Name(object item, string interfaceName) => (string)Get(item, Metadata + interfaceName, "Name")!;
-        string[] ColumnNames(object item, string interfaceName) =>
-            Items(Get(item, Metadata + interfaceName, "Columns")).Select(column => Name(column, "IColumn")).ToArray();
 
         var graph = new Graph("database/v0");
-        string TableId(object table) => $"table:{JsonSerializer.Serialize(new[] { (string?)Table(table, "Schema"), Name(table, "ITable") })}";
-        string ColumnId(object table, string name) => TableId(table) + ":column:" + JsonSerializer.Serialize(name);
         var tables = Items(Get(relationalModel, Metadata + "IRelationalModel", "Tables")).ToArray();
         foreach (var table in tables)
         {
@@ -105,19 +130,16 @@ internal static partial class Composition
             {
                 var columnName = Name(column, "IColumn");
                 var columnId = ColumnId(table, columnName);
-                var defaultValue = Column(column, "DefaultValue");
                 graph.Add(columnId, "column", columnName, new()
                 {
                     // EF Core's store type is already the database's own type name.
                     ["type"] = Column(column, "StoreType"), ["databaseType"] = Column(column, "StoreType"), ["nullable"] = Column(column, "IsNullable"),
                     ["maxLength"] = Column(column, "MaxLength"), ["precision"] = Column(column, "Precision"), ["scale"] = Column(column, "Scale"),
                     ["unicode"] = Column(column, "IsUnicode"), ["fixedLength"] = Column(column, "IsFixedLength"),
-                    ["defaultValue"] = defaultValue is null or DBNull ? null : Convert.ToString(defaultValue, CultureInfo.InvariantCulture),
+                    ["defaultValue"] = DefaultValue(column),
                     ["defaultValueSql"] = Column(column, "DefaultValueSql"), ["computedColumnSql"] = Column(column, "ComputedColumnSql"),
                     ["stored"] = Column(column, "IsStored"), ["collation"] = Column(column, "Collation"), ["comment"] = Column(column, "Comment"),
-                    ["valueGeneration"] = Items(Column(column, "PropertyMappings"))
-                        .Select(mapping => Get(Get(mapping, Metadata + "IColumnMapping", "Property")!, Metadata + "IProperty", "ValueGenerated")!.ToString()!)
-                        .Distinct().Order(StringComparer.Ordinal).ToArray()
+                    ["valueGeneration"] = ValueGeneration(column)
                 });
                 graph.Link("contains", id, columnId);
             }

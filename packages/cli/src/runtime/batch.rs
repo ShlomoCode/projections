@@ -102,7 +102,7 @@ impl Runner {
                         item["verification"] = verification;
                     }
                     Ok(None) => {}
-                    Err(error) => item["verificationDiagnostics"] = json!([diagnostic(&error)]),
+                    Err(error) => item["verificationDiagnostics"] = json!([super::logged_diagnostic(&format!("{id}'s rules"), &error)]),
                 }
                 Ok(item)
             })();

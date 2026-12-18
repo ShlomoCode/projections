@@ -48,7 +48,7 @@ pub fn engine_diagnostics(error: &anyhow::Error) -> Option<Vec<Value>> {
 
 /// The diagnostics an Inspector job reports for a failure.
 pub fn error_diagnostics(error: &anyhow::Error) -> Vec<Value> {
-    engine_diagnostics(error).unwrap_or_else(|| vec![crate::runtime::diagnostic(error)])
+    engine_diagnostics(error).unwrap_or_else(|| vec![crate::runtime::logged_diagnostic("a job", error)])
 }
 
 /// A failure report: `{code, message, hint?, diagnostics, stderr?}`.

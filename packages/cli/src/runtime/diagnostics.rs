@@ -92,6 +92,24 @@ pub fn diagnostic(error: &anyhow::Error) -> Value {
     json!({"severity":"error","code":diagnostic_code(error),"path":"","message":message})
 }
 
+/// [`diagnostic`], for a failure of `subject` that a command shares: when the diagnostic leaves out what a process or
+/// its tool wrote, saying it is in the run's log, it is written there first ([`logged`], [`write_untrusted`]), so it
+/// is. Every caller that shares a failure, rather than only failing with it, says it this way.
+pub fn logged_diagnostic(subject: &str, error: &anyhow::Error) -> Value {
+    if withholds_output(error) {
+        write_untrusted(&format!("projections: {subject} failed: {}", logged(error)));
+    }
+    diagnostic(error)
+}
+
+/// Whether [`diagnostic`] leaves out what a process wrote: a process other than Git failed ([`diagnostic_message`]).
+fn withholds_output(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<super::ProcessFailure>())
+        .any(|failure| !failure.is_git())
+}
+
 /// A failure as the run's log says it: [`diagnostic`]'s message with, for a process that failed, what it or its tool
 /// said ([`super::reasons::process_reason`]), its URL credentials removed.
 pub fn detail(error: &anyhow::Error) -> String {

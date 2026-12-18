@@ -599,6 +599,8 @@ pub fn label_format(item: Value, format: LabelFormat) -> Value
 ```
 
 Declares what an item's whole label is (`labelFormat`), and returns it.
+Any runs it declared (`labelParts`, which take precedence) go, so the
+whole label is that format.
 
 ### `label_parts`
 

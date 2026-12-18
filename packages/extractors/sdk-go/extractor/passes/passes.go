@@ -41,7 +41,7 @@ func say(template string, pairs ...string) string {
 
 // Names are the passes' names, in the order they run.
 func (p Passes[State]) Names() []string {
-	var names []string
+	names := []string{}
 	for _, pass := range p {
 		if pass.failure == nil {
 			names = append(names, pass.Name)

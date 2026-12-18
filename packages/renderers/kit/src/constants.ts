@@ -33,15 +33,32 @@ export const proseDiffMaxTokens = 2000
 export const listPairComparisons = 4000
 
 /**
- * How much crossing work one routing pass spends polishing its routes, in samples walked (`crossingWork.walked`: both
- * routes' samples for each pair whose bounds meet): a corridor between cards, tracks ordered to cross least,
+ * How much crossing work each routing pass may spend polishing its routes, in samples walked (its run's meter's `walked`:
+ * both routes' samples for each pair whose bounds meet): a corridor between cards, tracks ordered to cross least,
  * converging routes untangled, trunks swapped and hidden lines moved off. Each weighs a route against the others it
  * may cross, so around hubs hundreds of long routes share (a module every example calls, a variable every resource
  * reads) the work grows with the square of their routes, and a graph of thousands of relationships took minutes.
- * Past it, the routes not yet built take one S where it is clear and ELK's course elsewhere, runs sharing a gap still
- * take tracks of their own in the rule's order, and the gap still grows for them: every route is drawn, with less
- * polish. The heaviest graphs the kit lays out in full (a monorepo's 592 imports, a hub-heavy module graph) walk at
- * most about half of it.
+ * Past its own budget, a pass leaves the routes as they are: routes it builds take one S where it is clear and ELK's
+ * course elsewhere, runs sharing a gap still take tracks of their own in the rule's order, and the gap still grows for
+ * them. Every route is drawn, with less polish. Each pass has a budget of its own (`separate` one for each time it
+ * runs), so one that spends more never starves the passes after it; together they come to the 300 million samples
+ * routing once shared. Each sits well above the most its pass spends drawing any scenario the renderers draw,
+ * measured in the browser (in millions: build 10.1, separate 33.6 and corridors 13.2, trunks 10.1 and unhide 5.2 on
+ * the large workspace, untangle 100.3 on the hub-heavy module graph; ports none), so they bound only graphs heavier
+ * than those.
+ */
+export const passPolishSamples = {
+  ports: 2_000_000,
+  build: 20_000_000,
+  separate: 45_000_000,
+  untangle: 140_000_000,
+  corridors: 20_000_000,
+  trunks: 15_000_000,
+  unhide: 13_000_000,
+} as const
+/**
+ * Every pass's budget together, `separate`'s counted for each of its two runs: what a routing context has outside the
+ * pipeline, which gives each pass its own (`passPolishSamples`). The pipeline's test checks the two agree.
  */
 export const routePolishSamples = 300_000_000
 
@@ -136,6 +153,7 @@ export const cardTextMetrics = {
  * text longer than the widest card holds is cut short with an ellipsis, and the card's tooltip has it whole.
  */
 export const cardWidthRange = {min: 112, max: 216} as const
+export {httpMethodPill, svgMethodMetrics} from './constants/http-method.js'
 /** A recessed card section: room for a leading icon, rows, and overlapping system discs. */
 export const bandMetrics = {
   width: 320,
@@ -261,6 +279,14 @@ export const svgIcon = 12,
   svgIconGap = 2.5,
   svgPartGap = 10,
   svgWordAdvance = 6.5
+/** How far a status line's icon reaches below its text's baseline, so it sits on the line as its words do. */
+export const svgIconDrop = 2
+/**
+ * A status that fits its explanation (`StatusFit` `fit`): a card widens for it on one line up to `widest` units (the
+ * widest a label makes a card, `cardWidthRange.max`), then breaks it between words onto at most `lines` lines, each
+ * `line` units below the last.
+ */
+export const statusFitMetrics = {lines: 2, line: 14, widest: cardWidthRange.max} as const
 /** The most columns `tableSortControls` offers sorts by, and the longest a sort's label is before it is shortened. */
 export const tableSortLimits = {columns: 24, label: 80} as const
 /** The balanced wrap search is exhaustive, so it runs only on rows of at most `widths` items wrapped onto at most `lines` lines. */

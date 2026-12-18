@@ -14,12 +14,27 @@ _LEADING_ZEROS = 6
 _SURROGATE = re.compile("[\ud800-\udfff]")
 
 
+def _finite(value):
+    """`value` as a float, or the shared message for a number JSON can't hold, named as JavaScript names it: an integer
+    too large for a float is the infinity JavaScript reads it as."""
+    try:
+        number = float(value)
+    except OverflowError:
+        number = math.inf if value > 0 else -math.inf
+    if math.isnan(number):
+        named = "NaN"
+    elif number == math.inf:
+        named = "Infinity"
+    elif number == -math.inf:
+        named = "-Infinity"
+    else:
+        return number
+    raise ValueError(_say("number_not_finite", value=named))
+
+
 def _number(value):
     """A number as JavaScript's Number.prototype.toString writes it, which RFC 8785 adopts."""
-    number = float(value)
-    if math.isnan(number) or math.isinf(number):
-        named = "NaN" if math.isnan(number) else ("-Infinity" if number < 0 else "Infinity")
-        raise ValueError(_say("number_not_finite", value=named))
+    number = _finite(value)
     if number == 0:
         return "0"
     sign = "-" if number < 0 else ""

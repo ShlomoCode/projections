@@ -92,6 +92,8 @@ MESSAGES = {
     "extension_changed_schema": "The extension changed the built-in schema",
     # Said when an extension draws another extraction when run again on the same input.
     "extension_not_deterministic": "The extension is not deterministic",
+    # Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.
+    "extension_ambiguous_previous_id": "Ambiguous previous ID {id}",
     # Said when a value to write as JSON holds a number JSON cannot hold.
     "number_not_finite": "JSON numbers are finite, not {value}",
     # Said when a basis has no parts, or too many.

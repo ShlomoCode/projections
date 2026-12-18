@@ -253,7 +253,8 @@ test("a base branch run's completion plans each open pull request waiting on its
       run(201, sha('5'), 5, {head_repository: fork}),
       // Pull request 6 moved on: its completed run is of an older head, and its newer run compares it.
       run(202, sha('e'), 6),
-      // Pull request 7's run merged into another commit.
+      // Pull request 7's run lists an older base.sha, as GitHub does until the pull request is updated: its merge commit
+      // merges into the pushed commit, so it is waiting on it all the same.
       run(203, sha('7'), 7, {pull_requests: [{number: 7, base: {sha: sha('b')}}]}),
       // Pull request 8's completed run is another workflow's.
       run(204, sha('8'), 8, {workflow_id: 9}),
@@ -281,6 +282,7 @@ test("a base branch run's completion plans each open pull request waiting on its
     assert.deepEqual(JSON.parse(pushed.outputs.runs), [
       {run: 200, number: 4},
       {run: 201, number: 5},
+      {run: 203, number: 7},
       {run: 206, number: 10},
       {run: 207, number: 11},
     ])
@@ -512,6 +514,64 @@ test(
       const requests = api.state.requests.length
       assert.deepEqual(await resolve(), {revision: stack.lower, ref: 'lower', run: 102})
       assert.ok(!api.state.requests.slice(requests).some(request => request.path.endsWith('/pulls') && request.search.includes('head=')))
+    } finally {
+      api.close()
+      rmSync(directory, {recursive: true, force: true})
+    }
+  },
+)
+
+test(
+  "the base is the commit the run's merge commit merges into, not the older base.sha GitHub lists until the pull request is updated",
+  {skip: process.platform === 'win32' && 'Stands in for the CLI with a Node script'},
+  async () => {
+    const api = await fakeGitHub(repository)
+    const directory = mkdtempSync(path.join(tmpdir(), 'projections-moved-base-'))
+    try {
+      const stack = stackedPullRequests(api, directory)
+      // Main moved on from `trunk` to `newer`. GitHub remade pull request #3's merge commit on `newer`, but still lists
+      // `trunk` as its base.sha, in the pull request and in the event its run's artifact recorded.
+      const [newer, merge] = [sha('b'), sha('c')]
+      api.state.commits.set(merge, [newer, stack.lower])
+      api.state.pulls.set(3, {...stack.pulls[3], merge_commit_sha: merge})
+      const head = stack.artifact(101, {number: 3, head: stack.lower, revision: merge, base: stack.trunk})
+      const pushOf = (id, commit) => ({
+        id,
+        event: 'push',
+        head_sha: commit,
+        head_branch: 'main',
+        head_repository: stack.own,
+        status: 'completed',
+        workflow_id: 7,
+        artifacts: stack.artifact(id, {}),
+      })
+      // Both main commits were projected, so taking the older one would compare without complaint.
+      for (const [id, commit] of [
+        [10, stack.trunk],
+        [11, newer],
+      ]) {
+        const run = pushOf(id, commit)
+        // A push run's subject, in place of the pull request's the helper writes.
+        const manifest = path.join(run.artifacts[0].directory, 'projections.artifact.json')
+        const written = JSON.parse(readFileSync(manifest, 'utf8'))
+        writeFileSync(manifest, JSON.stringify({...written, subject: {kind: 'push', revision: commit, ref: 'refs/heads/main'}}))
+        api.state.runs.push(run)
+      }
+      api.state.runs.push({...stack.runs.lower, id: 101, artifacts: head})
+      const standIn = path.join(directory, 'projections')
+      writeFileSync(standIn, `#!${process.execPath}\nconsole.log('projections 0.8.0')\n`, {mode: 0o755})
+      const resolved = await script('pull-request/resolve.mjs', {
+        GITHUB_API_URL: api.url,
+        GITHUB_REPOSITORY: repository,
+        GH_TOKEN: 'read-token',
+        INPUT_RUN_ID: '101',
+        RUNNER_TEMP: mkdtempSync(path.join(directory, 'resolve-')),
+        PROJECTIONS_TEST_CLI: standIn,
+      })
+      assert.equal(resolved.status, 0, resolved.stderr + resolved.stdout)
+      assert.equal(resolved.outputs.skip, 'false', resolved.stdout)
+      const plan = JSON.parse(readFileSync(path.join(resolved.outputs.directory, planFile), 'utf8'))
+      assert.deepEqual(plan.base, {revision: newer, ref: 'main', run: 11})
     } finally {
       api.close()
       rmSync(directory, {recursive: true, force: true})
@@ -1066,6 +1126,14 @@ if (args.includes('--html') && process.env.STAND_IN_HTML === 'fail') {
   process.exit(1)
 }
 if (args.includes('--html') && process.env.STAND_IN_HTML !== 'missing') writeFileSync(args[args.indexOf('--html') + 1], '<!doctype html><title>viewer</title>')
+if (args.includes('--pr-artifact')) {
+  // STAND_IN_PR_ARTIFACT: old refuses --no-pr-artifact-art as a CLI from before it does.
+  if (args.includes('--no-pr-artifact-art') && process.env.STAND_IN_PR_ARTIFACT === 'old') {
+    process.stderr.write("error: unexpected argument '--no-pr-artifact-art' found\\n")
+    process.exit(2)
+  }
+  writeFileSync(args[args.indexOf('--pr-artifact') + 1], '<!doctype html><title>page</title>')
+}
 `,
   )
   const manifest = projections => ({format: 'projections.artifact', version: 1, projections})
@@ -1438,6 +1506,50 @@ test(
 )
 
 test(
+  'render writes each pull request artifact with the mark unless pr-artifact-art is false, on a CLI from before it too',
+  {skip: process.platform === 'win32' && 'Stands in for the CLI with a Node script'},
+  async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'projections-render-'))
+    const document = JSON.stringify({projection: {title: 'Teams'}})
+    const render = async (name, extra) => {
+      const log = path.join(directory, `${name}.args`)
+      const result = await script('pull-request/render.mjs', {
+        PROJECTIONS_INPUTS: renderInputs(path.join(directory, name), [['teams', document]], 1, {base: [['teams', document]]}),
+        RUNNER_TEMP: mkdtempSync(path.join(directory, 'out-')),
+        INPUT_PR_ARTIFACTS: 'true',
+        STAND_IN_ARGS: log,
+        ...extra,
+      })
+      assert.equal(result.status, 0, result.stderr)
+      const pages = readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+        .filter(args => args.includes('--pr-artifact'))
+        .map(args => args.slice(args.indexOf('--pr-artifact') + 2))
+      const teams = JSON.parse(readFileSync(path.join(result.outputs.directory, comparisonIndex), 'utf8')).projections[0]
+      return {result, pages, page: teams.prArtifact?.path}
+    }
+    // On by default, and as 'true': the CLI's own page, mark and all.
+    for (const art of [undefined, 'true']) {
+      const on = await render(`on-${art}`, art ? {INPUT_PR_ARTIFACT_ART: art} : {})
+      assert.deepEqual(on.pages, [[]])
+      assert.equal(on.page, 'pr-artifacts/teams.html')
+    }
+    // 'false' leaves it out.
+    const off = await render('off', {INPUT_PR_ARTIFACT_ART: 'false'})
+    assert.deepEqual(off.pages, [['--no-pr-artifact-art']])
+    assert.equal(off.page, 'pr-artifacts/teams.html')
+    // A CLI from before the option has no mark to leave out: its page is written without it, and its refusal isn't shown.
+    const old = await render('old', {INPUT_PR_ARTIFACT_ART: 'false', STAND_IN_PR_ARTIFACT: 'old'})
+    assert.deepEqual(old.pages, [['--no-pr-artifact-art'], []])
+    assert.equal(old.page, 'pr-artifacts/teams.html')
+    assert.doesNotMatch(old.result.stdout + old.result.stderr, /unexpected argument|Couldn't write/u)
+    rmSync(directory, {recursive: true, force: true})
+  },
+)
+
+test(
   "render compares a custom comparator's projection with the base commit's comparator file, and says why it can't",
   {skip: process.platform === 'win32' && 'Stands in for the CLI with a Node script'},
   async () => {
@@ -1628,6 +1740,7 @@ test('end to end: compare joins a pull request run with its base run and draws w
     }
   }
   // With apng, the real CLI's playback of what changed: an animated PNG (its acTL chunk) a theme, and only teams's.
+  assert.ok(byId.teams.animations, `teams wasn't animated: ${JSON.stringify(byId.teams.notes)}\n${rendered.stdout}`)
   assert.deepEqual(
     byId.teams.animations.map(file => file.path),
     ['teams.light.animated.png', 'teams.dark.animated.png'],
@@ -2039,7 +2152,8 @@ classify:
   )
   api.state.commits.set(merge, [base, head])
   api.state.pulls.set(4, {number: 4, head: {sha: head, ref: 'change', repo: own}, base: {ref: 'main', sha: base}, merge_commit_sha: merge})
-  api.state.fail.set(/^GET \/(contents|commits)\//u, 403)
+  // The comparators come from the base artifact, never the repository's files. The merge commit is still read, for its base.
+  api.state.fail.set(/^GET \/contents\//u, 403)
   const eventPath = path.join(directory, 'workflow-run.json')
   const workflowRun = {
     id: 200,
@@ -2084,7 +2198,7 @@ classify:
 
   const {resolved, rendered, byId} = await compare()
   assert.deepEqual(
-    api.state.requests.filter(request => /\/(?:contents|commits)\//u.test(request.path)),
+    api.state.requests.filter(request => /\/contents\//u.test(request.path)),
     [],
   )
   const plan = JSON.parse(readFileSync(path.join(resolved.outputs.directory, planFile), 'utf8'))

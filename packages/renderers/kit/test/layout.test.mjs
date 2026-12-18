@@ -2431,9 +2431,7 @@ test('a trunk swap begun with the polish budget spent counts no crossings and mo
     axis: {x: 0, y: 1},
     along: point => point.y,
     across: point => point.x,
-    all: () => [a, b],
-    crossingsOf: () => ++counted,
-    polishing: () => false,
+    state: {all: () => [a, b], crossingsOf: () => ++counted, polishing: () => false},
   }
   assert.ok(!Number.isNaN(runAt(ctx, a)) && !Number.isNaN(runAt(ctx, b)), 'both routes turn')
   assert.equal(swapTrunks(ctx, a, b), false)
@@ -2468,14 +2466,16 @@ test('a corridor attempt the polish budget runs out on tests no more routes and 
     at: (along, across) => ({x: across, y: along}),
     clear: () => true,
     crossRuns: () => [],
-    quickCross: () => {
-      tested++
-      return false
-    },
-    sharingAnEnd: () => others,
     firstGap: () => 0,
-    all: () => [],
-    polishing: () => polishing,
+    state: {
+      sharingAnEnd: () => others,
+      all: () => [],
+      polishing: () => polishing,
+      quickCross: () => {
+        tested++
+        return false
+      },
+    },
   }
   const attempt = corridorAttempt(ctx, segment, [], 200, 600, segment.start, segment.end)
   assert.equal(attempt.route(300, 200, 600), undefined)

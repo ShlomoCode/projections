@@ -25,7 +25,7 @@
     "tools/cli"
   ],
   "engines": {
-    "node": ">=26.12.1"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "build": "node tools/scripts/workspaces.mjs build",
@@ -47,6 +47,7 @@
     "test:go": "node tools/cli/src/bin.ts test packages/extractors/sdk-go",
     "test:dotnet": "node tools/cli/src/bin.ts test packages/extractors/sdk-dotnet",
     "test:sdk-conformance": "node tools/cli/src/bin.ts test sdk-conformance",
+    "test:dotnet": "node tools/cli/src/bin.ts test packages/extractors/sdk-dotnet",
     "typecheck": "node tools/scripts/workspaces.mjs typecheck",
     "lint": "node --test --test-reporter=dot tools/scripts/constants-rule.test.mjs tools/scripts/words-rule.test.mjs && node tools/scripts/lint.mjs --quiet",
     "icons": "node tools/scripts/product-icons.mjs",

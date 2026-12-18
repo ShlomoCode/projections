@@ -1,51 +1,21 @@
 // A graph card's text in diff mode, laid out whole (see `DiffCardText`).
 
-import type {Entity, LabelFormat} from '@githubnext/projections-schemas'
-import {normalizedRuns, runsFormat} from '@githubnext/projections-renderer-sdk/presentation'
-import {
-  cardLabelWidth,
-  cardLabelWrapRoom,
-  cardTextWidth,
-  cardWidthRange,
-  contextLength,
-  labelRunLines,
-  labelRunsCardWidth,
-} from '../card-text.js'
-import {runStyle, type LabelRun} from '../label-runs.js'
+import type {Entity} from '@githubnext/projections-schemas'
+import {cardWidthRange, contextLength} from '../card-text.js'
+import {labelMethod, methodLabel, methodRuns} from '../card-method.js'
 import {cardIconRoom} from '../card-icons.js'
 import {metricLayout} from '../card-metrics.js'
 import {svgStatusWidth} from '../svg-status.js'
 import {cardFooterHeight, cardHeight} from '../layout.js'
-import {nextLine, wrapIn, writeDetail, writeFields, writeKindLine, type CardLines, type KindLine} from './lines.js'
+import {nextLine, nextPillLine, writeDetail, writeFields, writeKindLine, type CardLines, type KindLine} from './lines.js'
 import {fieldValueLength, phrasedLeadWidth} from './field-presence.js'
-import {diffCardMetrics, type DiffCardInput, type DiffCardSpan, type DiffCardText} from './metrics.js'
+import {diffCardMetrics, type DiffCardInput, type DiffCardText} from './metrics.js'
+import {labelled, labelLines, labelRoomOn, labelWidth, runsOf, spansFrom} from './label-lines.js'
+import {lineMethod, pillLeast, pillRoom, routeLabels, type Label} from './method-change.js'
 import {summaryText, type FieldLine} from '../diff/lines.js'
 import {markOf, shownFields} from './of.js'
 import {transitionText} from './transition.js'
-import {cardTextMetrics, cardWidthStep} from '../constants.js'
-
-/** A label the card shows: a revision's runs, its text, and whether it is the old or the new one of a changed label. */
-interface Label {
-  runs: readonly LabelRun[]
-  text: string
-  /** The one format its runs have, or `mixed`. */
-  format: LabelFormat | 'mixed'
-  tone?: 'was' | 'now'
-}
-
-/** One line of a label: its spans, and whether the line sets the code font whole. */
-interface LabelLine {
-  identifier: boolean
-  spans: DiffCardSpan[]
-}
-
-/** A revision's label as runs: the renderer's (`labelRuns`), else the label whole, text when `prose`, else code. */
-function labelOf(input: DiffCardInput, entity: Entity, tone?: 'was' | 'now'): Label {
-  const whole: LabelFormat = input.prose ? 'text' : 'code'
-  const runs = input.labelRuns?.(entity) ?? normalizedRuns([{text: entity.label, format: whole}])
-  // An empty label has no runs; its one empty line keeps the label's whole format.
-  return {runs, text: entity.label, format: runs.length > 0 ? runsFormat(runs) : whole, ...(tone ? {tone} : {})}
-}
+import {cardTextMetrics, cardWidthStep, svgMethodMetrics} from '../constants.js'
 
 /** The kind line of a card that isn't a file's: the kind, its note and its detail per revision. */
 function kindLine(input: DiffCardInput): KindLine {
@@ -94,7 +64,9 @@ function naturalWidth(
       reserve
     : 0
   // A long label that wraps onto at most `labelLines` lines on the widest card (the card label width rule).
-  const labelRow = Math.max(...labels.map(label => labelWidth(input, label, widest, labelLeft))) + (kind ? 0 : reserve)
+  // A label that leads with a pill keeps room for it and some of its path (`methodLeast`).
+  const labelRow =
+    Math.max(...labels.map(label => Math.max(labelWidth(input, label, widest, labelLeft), pillLeast(label, scale)))) + (kind ? 0 : reserve)
   const fieldRow = Math.max(
     0,
     ...shownFields(input.fields ?? [], m.fieldLineLimit)
@@ -114,54 +86,6 @@ function naturalWidth(
   )
 }
 
-/** The card units a line of a diff card's label has on a card `cardWidth` units wide. */
-const labelUnitsOn = (cardWidth: number, left: number): number => cardWidth - diffCardMetrics.textInset - left
-
-/**
- * The characters a line of a diff card's label of one `format` holds on a card `cardWidth` units wide, counted in that
- * format's style (`runStyle`: semibold sans for text, code otherwise), as `cardLabelWidth` sizes it.
- */
-function labelRoomOn(input: DiffCardInput, format: LabelFormat, cardWidth: number, left: number): number {
-  return Math.floor(labelUnitsOn(cardWidth, left) / cardTextWidth('x', runStyle(format), input.textScale ?? 1))
-}
-
-/**
- * The width a label needs, by the card label width rule: a long label that wraps onto at most `labelLines` lines on
- * the `widest` card needs only its widest line. A label of one format is measured in its style (`cardLabelWidth`), a
- * mixed one run by run (`labelRunsCardWidth`), as a card in the other comparison modes measures it.
- */
-function labelWidth(input: DiffCardInput, label: Label, widest: number, left: number): number {
-  const scale = input.textScale ?? 1
-  if (label.format === 'mixed') return labelRunsCardWidth(label.runs, labelUnitsOn(widest, left), input.labelLines, scale)
-  return cardLabelWidth(label.text, runStyle(label.format), labelRoomOn(input, label.format, widest, left), input.labelLines, scale)
-}
-
-/**
- * A label's lines on the card, wrapped whole by the card label wrap rule, so where it breaks depends on the label
- * alone, never on the width its graph's cards share. A label of one format wraps by characters of its style
- * (`cardLabelWrapRoom`, `wrapIn`), each line in that format's font. A mixed one wraps between its runs and at their
- * break opportunities (`labelRunLines`), at the widest line of the block it takes on the widest card, each run a span
- * in its own font; a piece wider than a line is cut and the card's tooltip has the label whole.
- */
-function labelLines(card: CardLines, input: DiffCardInput, label: Label, widest: number, left: number): LabelLine[] {
-  const tone = label.tone ? {tone: label.tone} : {}
-  if (label.format !== 'mixed') {
-    const format = label.format
-    const room = labelRoomOn(input, format, widest, left)
-    const fits = labelRoomOn(input, format, card.cardWidth, left)
-    return wrapIn(card, label.text, cardLabelWrapRoom(label.text, room, fits, input.labelLines)).map(part => ({
-      identifier: format === 'code',
-      spans: [{text: part, ...tone}],
-    }))
-  }
-  const scale = input.textScale ?? 1
-  const block = labelRunsCardWidth(label.runs, labelUnitsOn(widest, left), input.labelLines, scale)
-  const lines = labelRunLines(label.runs, Math.min(labelUnitsOn(card.cardWidth, left), block), diffCardMetrics.labelLines, scale)
-  const shown = lines.map(line => line.map(run => run.text).join('')).join('')
-  if (shown !== label.text && !card.cut.includes(label.text)) card.cut.push(label.text)
-  return lines.map(line => ({identifier: false, spans: line.map(run => ({text: run.text, format: run.format, ...tone}))}))
-}
-
 /** Lays out a diff card's text (see `DiffCardText`). Deterministic: the same entities always give the same lines. */
 export function diffCardText(input: DiffCardInput): DiffCardText {
   const m = diffCardMetrics
@@ -170,10 +94,17 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   const file = entity.kind === 'file'
   const left = file ? m.fileTextLeft : m.textLeft
   const kind = file ? undefined : kindLine(input)
-  const labels: Label[] =
-    input.before && input.after && input.before.label !== input.after.label
-      ? [labelOf(input, input.before, 'was'), labelOf(input, input.after, 'now')]
-      : [labelOf(input, entity)]
+  // A route's label leads with its method's pill room (`methodLabel`, `methodRuns`), a file's never.
+  const labelOf = (side: Entity, tone?: 'was' | 'now'): Label => {
+    // A method only where the label leads with it and a space (`labelMethod`): `GETTER /x` doesn't lead with `GET`.
+    const method = file ? undefined : labelMethod(side.label, input.method?.(side))
+    const runs = runsOf(input, side)
+    return {
+      ...labelled(input, methodLabel(side.label, method, scale), methodRuns(runs, side.label, method, scale)),
+      ...(tone ? {tone} : {}),
+      ...(method === undefined ? {} : {method, plain: side.label, plainRuns: runs}),
+    }
+  }
   // An icon and an expander take room of their own: the widest card is that much wider, so its text keeps the room
   // it had.
   const reserve = (input.reserve ?? 0) + metricLayout(input, input.metrics, true, scale).reserve
@@ -182,6 +113,14 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   // then wraps to that width.
   // A file's expander sits right of its path, so its label lines have that much less room.
   const labelLeft = file ? left + reserve : left
+  const labelRoom = labelRoomOn(input, input.prose ? 'text' : 'code', widest, labelLeft)
+  const pilledLabels = routeLabels(input, entity, labelOf, side => runsOf(input, side), labelRoom, scale)
+  // A line with too little room for a method's pill and some of its path draws the label as written, its method too.
+  const labels = pilledLabels.map(label =>
+    label.method !== undefined && labelRoom - pillRoom(label, scale) < svgMethodMetrics.pathLeast
+      ? {...labelled(input, label.plain ?? label.text, label.plainRuns ?? label.runs), ...(label.tone ? {tone: label.tone} : {})}
+      : label,
+  )
   const natural = naturalWidth(input, kind, labels, left, widest, labelLeft, reserve)
   const cardWidth = input.width ?? Math.min(widest, Math.max(cardWidthRange.min, Math.ceil(natural / cardWidthStep) * cardWidthStep))
   const width = cardWidth - m.textInset - left
@@ -218,13 +157,20 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
     // Its line breaks depend on the label alone (the card label wrap rule), not on the width the graph's cards share.
     const parts = labelLines(card, input, label, widest, labelLeft)
     parts.forEach((part, line) => {
+      // The first line of a route's label is its method's pill, then the rest after the pill's room.
+      const shown = part.spans.map(span => span.text).join('')
+      const method = line === 0 && label.method !== undefined && shown.startsWith(`${label.method} `) ? label.method : undefined
+      const spans = method === undefined ? part.spans : spansFrom(part.spans, shown.length - shown.slice(method.length).trimStart().length)
+      // A line its pill leads stands the pill's pitch (`svgMethodMetrics.pitch`) from the lines beside it (`nextLine`).
+      const gap = !file && index === 0 && line === 0 ? m.labelGap : 0
       card.lines.push({
         ...(parts.length > 1 ? {wrap: `label-${index}`} : {}),
-        x: left,
-        y: nextLine(card, !file && index === 0 && line === 0 ? m.labelGap : 0),
+        x: left + (method === undefined ? 0 : pillRoom(label, scale)) * mono,
+        y: method === undefined ? nextLine(card, gap) : nextPillLine(card, gap),
         className: `node-label${file ? ' file-path' : ''}`,
         identifier: part.identifier,
-        spans: part.spans,
+        spans,
+        ...(method === undefined ? {} : {method: lineMethod(label, method, left, scale)}),
       })
     })
   })

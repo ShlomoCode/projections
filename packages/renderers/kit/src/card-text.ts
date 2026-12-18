@@ -1,14 +1,10 @@
 import type {Entity} from '@githubnext/projections-schemas'
 import {normalizedRuns, runsFormat, type EntityChange, type LabelRun} from '@githubnext/projections-renderer-sdk/presentation'
-import {svgStatusWidth} from './svg-status.js'
-import {statusParts, type StatusPart} from './emphasis.js'
-import {cardIconRoom, hasIcon} from './card-icons.js'
-import {metricLayout, type CardMetrics} from './card-metrics.js'
 import {wrapCut, wrapText, textSegments} from './wrap.js'
 import {cutKeepingEnd} from './cut.js'
 import {graphemeBoundaries} from './graphemes.js'
-import {cardLabelRuns, cutRuns, labelRunsWidth, runAdvance, runStyle, type LabelCut} from './label-runs.js'
-import {cardTextMetrics, cardWidthRange, cardWidthStep, titleLines, kindLineLength, subtitleMetrics} from './constants.js'
+import {cutRuns, labelRunsWidth, runAdvance, runStyle, type LabelCut} from './label-runs.js'
+import {cardTextMetrics, titleLines, kindLineLength, subtitleMetrics} from './constants.js'
 export {cardTextMetrics, cardWidthRange, subtitleMetrics, kindLineLength, titleLines} from './constants.js'
 
 /** A card's kind line, the small text above its label (see `GraphCanvasProps.kindLine` and `entityKindLine`). */
@@ -209,86 +205,6 @@ export function noteParts(shown: string, context: number): {text: string; contex
     {text: shown.slice(0, context), context: true},
     {text: shown.slice(context), context: false},
   ].filter(part => part.text)
-}
-
-/** What decides a graph card's width, besides its entity: the renderer's card text (see `GraphCanvasProps`). */
-export interface GraphCardText {
-  /** The renderer's kind line for an entity (`GraphCanvasProps.kindLine`); `entityKindLine` of its kind otherwise. */
-  kindLine?: ((entity: Entity) => KindLineText | undefined) | undefined
-  /** The renderer's declared word for a kind's kind line (`GraphCanvasProps.kindLabel`), which `entityKindLine` shows. */
-  kindLabel?: ((kind: string) => string | undefined) | undefined
-  /** A short code identifier right of the kind line, such as a version, cut to `cardTextMetrics.detailLength`. */
-  detail?: ((entity: Entity) => string | undefined) | undefined
-  /** The card's header metrics in reading order (see `GraphCanvasProps.metrics`). */
-  metrics?: CardMetrics | undefined
-  /** Whether an entity's label is human language, measured in semibold sans whole (`cardLabelRuns`). */
-  prose?: ((entity: Entity) => boolean) | undefined
-  /** Each entity's label as runs of code and text, each measured in its font; code whole when absent. */
-  labelRuns?: ((entity: Entity) => readonly LabelRun[]) | undefined
-  /** A card's icon before its kind line (`GraphCanvasProps.icon`), which the kind line makes room for. */
-  icon?: ((entity: Entity) => string | undefined) | undefined
-  /**
-   * In a comparison, the parts of a row's status footer (the domain's wording, else the comparison's own), which the
-   * card makes room for; leave it out for one revision, which has no status.
-   */
-  status?: ((row: EntityChange<Entity>) => readonly StatusPart[] | undefined) | undefined
-  /** Whether the card shows a comparison, so its width also holds the status footer; one revision has none. */
-  comparing?: boolean
-  /**
-   * Most lines a label wraps onto (`GraphCanvasProps.labelLines`, `titleLines` by default): the card then needs only
-   * its widest line's width.
-   */
-  labelLines?: number | undefined
-  /** The theme's extra-small type size over the default 12: text, and the cards that hold it, scale with it. */
-  textScale?: number
-}
-
-/**
- * The width a graph card's text needs: its widest line in either revision (the kind line with its icon, its note and
- * the detail at its right, the label or its widest wrapped line, and in a comparison the status footer), between
- * `cardWidthRange.min` and `.max`, rounded up to a multiple of 4. A graph's cards share the widest of their widths
- * (see `graphCardsWidth`), the same at every progress, so no card resizes while scrubbing.
- */
-export function graphCardWidth(row: EntityChange<Entity>, text: GraphCardText = {}): number {
-  const m = cardTextMetrics
-  const scale = text.textScale ?? 1
-  const sides = [row.before, row.after].filter((side): side is Entity => side !== undefined)
-  const details = sides.map(side => text.detail?.(side)).filter((value): value is string => Boolean(value))
-  const detail = Math.max(0, ...details.map(value => cardTextWidth(detailText(value), 'mono', scale)))
-  const iconRoom = hasIcon(row, text.icon) ? cardIconRoom : 0
-  const runsOf = cardLabelRuns(text)
-  const {reserve} = metricLayout(row, text.metrics, false, scale)
-  let need = 0
-  for (const entity of sides) {
-    // A label that wraps needs only its widest line; one cut short, the widest card (the card label width rule).
-    const room = cardWidthRange.max - 2 * m.inset
-    const label = labelRunsCardWidth(runsOf(entity), room, entity.kind === 'file' ? 1 : text.labelLines, scale)
-    if (entity.kind === 'file') {
-      need = Math.max(need, m.fileInset + label + m.inset + reserve)
-      continue
-    }
-    const kind = text.kindLine?.(entity) ?? entityKindLine(entity.kind, text.kindLabel?.(entity.kind))
-    const note = kindNote(kind, entity.confidence === 'inferred')
-    const kindWidth =
-      iconRoom +
-      cardTextWidth(kind.text, kind.identifier ? 'mono' : 'prose', scale) +
-      (note ? cardTextWidth(` · ${note}`, 'prose', scale) : 0)
-    need = Math.max(need, 2 * m.inset + Math.max(label, kindWidth + (detail ? m.detailGap + detail : 0) + reserve))
-  }
-  if (text.comparing) {
-    const parts = text.status?.(row) ?? statusParts(row)
-    need = Math.max(need, 2 * m.inset + svgStatusWidth(parts, row, scale))
-  }
-  // An icon takes room of its own: the widest card is that much wider, so its text keeps the room it had.
-  return Math.min(
-    cardWidthRange.max + Math.ceil(iconRoom + reserve),
-    Math.max(cardWidthRange.min, Math.ceil(need / cardWidthStep) * cardWidthStep),
-  )
-}
-
-/** The one width a graph's cards share: the widest any of its rows' text needs (see `graphCardWidth`). */
-export function graphCardsWidth(rows: readonly EntityChange<Entity>[], text: GraphCardText = {}): number {
-  return rows.reduce<number>((widest, row) => Math.max(widest, graphCardWidth(row, text)), cardWidthRange.min)
 }
 
 /** The runs a single run's lines make: each line one run of its format. */

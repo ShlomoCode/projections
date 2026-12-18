@@ -102,6 +102,7 @@ export function useSettledCallbacks(props: GraphCanvasProps): GraphCanvasProps {
     metrics: useSettled(props.metrics, props, ofEntities),
     prose: useSettled(props.prose, props, ofEntities),
     labelRuns: useSettled(props.labelRuns, props, ofEntities),
+    method: useSettled(props.method, props, ofEntities),
     kindLine: useSettled(props.kindLine, props, ofEntities),
     kindLabel: useSettled(props.kindLabel, props, ofKinds),
     describeStatus: useSettled(props.describeStatus, props, ofStatus),

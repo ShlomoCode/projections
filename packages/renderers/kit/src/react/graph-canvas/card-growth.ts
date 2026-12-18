@@ -1,7 +1,8 @@
 // How much taller cards grow for what they hold beyond a kind line and a one-line label.
 import type {Entity} from '@githubnext/projections-schemas'
 import type {EntityChange} from '@githubnext/projections-renderer-sdk/presentation'
-import {cardLabelRunLines, cardTextMetrics, cardWidthRange, titleLines} from '../../card-text.js'
+import {cardTextMetrics, cardWidthRange, titleLines} from '../../card-text.js'
+import {labelLinesSpan, methodLabelRunLines} from '../../card-method.js'
 import {cardLabelRuns} from '../../label-runs.js'
 import type {GraphCanvasProps} from './props.js'
 import {cardSection, type CardBand} from '../../graph-canvas/band.js'
@@ -81,7 +82,7 @@ export function cardSections(
  */
 export function labelGrowth(
   rows: readonly EntityChange<Entity>[],
-  props: Pick<GraphCanvasProps, 'labelLines' | 'prose' | 'labelRuns'>,
+  props: Pick<GraphCanvasProps, 'labelLines' | 'prose' | 'labelRuns' | 'method'>,
   widths: ReadonlyMap<string, number>,
   textScale: number,
   reserve: (row: EntityChange<Entity>) => number,
@@ -93,15 +94,20 @@ export function labelGrowth(
   const widest = cardWidthRange.max - 2 * cardTextMetrics.inset
   for (const row of rows) {
     const sides = [row.before, row.after].filter((side): side is Entity => side !== undefined && side.kind !== 'file')
-    const lines = Math.max(
-      1,
+    const span = Math.max(
+      0,
       ...sides.map(side => {
         const room = (widths.get(row.id) ?? 0) - 2 * cardTextMetrics.inset - reserve(row)
-        // Where a label breaks: the card label wrap rule, as its card draws it (see `cardLabelRunLines`).
-        return cardLabelRunLines(runsOf(side), room, widest, max, textScale).length
+        // Where a label breaks: the card label wrap rule, with a route's pill in place of its method, as its card
+        // draws it (see `methodLabelRunLines`).
+        const {lines, method} = methodLabelRunLines(runsOf(side), side.label, props.method?.(side), room, widest, max, textScale)
+        return labelLinesSpan(
+          lines.map(line => line.map(run => run.text).join('')),
+          method,
+        )
       }),
     )
-    if (lines > 1) growth.set(row.id, (lines - 1) * cardTextMetrics.labelLine)
+    if (span > 0) growth.set(row.id, span)
   }
   return growth
 }

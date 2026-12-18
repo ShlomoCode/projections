@@ -5,7 +5,8 @@ import type {EntityChange} from '@githubnext/projections-renderer-sdk/presentati
 import {statusParts} from '../../emphasis.js'
 import {createGraphTransition} from '../../graph-transition/create.js'
 import type {GraphTransition} from '../../graph-transition.js'
-import {cardWidthRange, entityKindLine, graphCardWidth} from '../../card-text.js'
+import {cardWidthRange, entityKindLine} from '../../card-text.js'
+import {graphCardWidth} from '../../card-width.js'
 import {hasIcon} from '../../card-icons.js'
 import {usePaintGate} from '../shell/frame.js'
 import {diffCardText} from '../../diff-card/text.js'
@@ -157,6 +158,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
     props.metrics,
     props.prose,
     props.labelRuns,
+    props.method,
     props.describeStatus,
     props.synthetic,
     props.syntheticAction,
@@ -173,7 +175,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
   const sized = useMemo(() => model.entities.filter(row => !compact.has(row.id)), [model, compact])
   const cards = useMemo(() => {
     if (!diff) return undefined
-    const {kindLine, kindLabel, detail, describeStatus} = text.props
+    const {kindLine, kindLabel, detail, method, describeStatus} = text.props
     const runsOf = cardLabelRuns(text.props)
     const card = (row: EntityChange<Entity>, width?: number) => {
       const entity = (row.after ?? row.before)!
@@ -186,6 +188,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
         metrics: text.props.metrics,
         // Each revision's label run by run, in the fonts the other comparison modes draw it in.
         labelRuns: runsOf,
+        method,
         labelLines: text.props.labelLines,
         fields: fields?.get(row.id),
         status: describeStatus?.(statusNode(row)) ?? statusParts(row),
@@ -204,7 +207,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
   const widths = useMemo(() => {
     const own = [...compact].map(([id, card]) => [id, card.width] as const)
     if (cards) return new Map([...fanInWidths(model, new Map([...cards].map(([id, card]) => [id, card.width])), orientation), ...own])
-    const {kindLine, kindLabel, detail, prose, labelRuns, describeStatus} = text.props
+    const {kindLine, kindLabel, detail, prose, labelRuns, method, describeStatus} = text.props
     const status = describeStatus && ((row: EntityChange<Entity>) => describeStatus(statusNode(row)))
     const rowText = {
       kindLine,
@@ -213,6 +216,7 @@ function Canvas({props, latest}: {props: GraphCanvasProps; latest: GraphCanvasPr
       metrics: text.props.metrics,
       prose,
       labelRuns,
+      method,
       icon,
       status,
       comparing,

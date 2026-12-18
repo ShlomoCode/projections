@@ -1,17 +1,9 @@
 // A card's own text: its kind line with the detail at its right, then its label, each cut to fit.
-import {
-  identifier,
-  keyed,
-  labelRun,
-  runsFormat,
-  wholeText,
-  wrapAttribute,
-  type LabelRun,
-} from '@githubnext/projections-renderer-sdk/presentation'
+import {Fragment} from 'react'
+import {identifier, keyed, runsFormat, wholeText, wrapAttribute, type LabelRun} from '@githubnext/projections-renderer-sdk/presentation'
 import type {Entity} from '@githubnext/projections-schemas'
 import type {TransitionNode} from '../../graph-transition.js'
 import {
-  cardLabelRunLines,
   cardTextMetrics,
   cardWidthRange,
   cardTextWidth,
@@ -23,20 +15,20 @@ import {
   kindText,
   type KindLineText,
 } from '../../card-text.js'
+import {labelLinesSpan, methodLabel, methodLabelRunLines} from '../../card-method.js'
 import {cardLabelRuns} from '../../label-runs.js'
+import {runsText} from '../../run-slices.js'
 import {cardIconRoom, hasIcon} from '../../card-icons.js'
 import {metricLayout} from '../../card-metrics.js'
 import {KindLine} from './cards.js'
 import type {Drawing} from './drawing.js'
+import {MethodPill, withoutMethod} from './svg-http-method.js'
+import {LabelLines, afterMethod, runsFont} from './card-label.js'
 import {relabelRise, minimumKind, minimumNote} from '../../constants/react.js'
 import {rollRounded, versionColumns, versionRollRuns, type VersionColumn} from '../../version-roll.js'
 
 /** The text of a label's lines, joined. */
-const linesText = (lines: readonly (readonly LabelRun[])[]): string =>
-  lines
-    .flat()
-    .map(run => run.text)
-    .join('')
+const linesText = (lines: readonly (readonly LabelRun[])[]): string => lines.map(runsText).join('')
 
 /** What comes between a kind line and its note (see `KindLine`). */
 const noteSeparator = ' · '
@@ -60,6 +52,12 @@ export interface CardLinesLayout {
   /** The label's runs on its lines (see `GraphCanvasProps.labelLines`), and each revision's, Before then After. */
   shown: LabelRun[][]
   labels: LabelRun[][][]
+  /** The request method each revision's label leads with, drawn as a pill (`GraphCanvasProps.method`), Before then After. */
+  methods: (string | undefined)[]
+  /** The method of the revision `shown` lays out (`entity`'s), whose pill leads it. */
+  method: string | undefined
+  /** The text's scale (`GraphCanvasProps.textScale`), which the pill's room is measured in. */
+  textScale: number
   /** The baseline of the label's last line, in the revision with the most. */
   labelBottom: number
   /** Each revision's detail, and as drawn. */
@@ -94,8 +92,6 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
   const kindY = top + cardTextMetrics.firstBaseline
   const labelY = top + (fileNode ? cardTextMetrics.firstBaseline : cardTextMetrics.labelBaseline)
   const runsOf = cardLabelRuns(props)
-  const mixed = runsFormat(runsOf(entity)) === 'mixed'
-  const labelFont = runsFont(runsOf(entity))
   const details = [node.before, node.after].map(side => (side ? props.detail?.(side) : undefined))
   const shownDetails = details.map(text => (text ? detailText(text) : undefined))
   const kindLine = kindOf(entity) ?? entityKindLine(entity.kind, props.kindLabel?.(entity.kind))
@@ -135,19 +131,29 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
   const besideLabel = fileNode && detailWidth ? cardTextMetrics.detailGap + detailWidth : 0
   const labelRoom = (fileNode ? textRight : labelRight) - textLeft - besideLabel
   const lineLimit = fileNode ? 1 : props.labelLines
-  // Where a label breaks: the card label wrap rule, as a diff card's label breaks (see `cardLabelRunLines`).
+  // A route's label is laid out with its method's pill in place of its method (`methodLabelRunLines`), where it fits,
+  // and breaks by the card label wrap rule, as a diff card's label breaks (see `cardLabelRunLines`).
   const widest = cardWidthRange.max - 2 * cardTextMetrics.inset
-  const labelLinesOf = (side: Entity) => cardLabelRunLines(runsOf(side), labelRoom, widest, lineLimit, textScale)
-  const shown = labelLinesOf(entity)
-  const labels = [node.before, node.after].map(side => (side ? labelLinesOf(side) : shown))
-  const labelBottom = labelY + (Math.max(...labels.map(lines => lines.length)) - 1) * cardTextMetrics.labelLine
+  const methodOf = (side: Entity) => (fileNode ? undefined : props.method?.(side))
+  const linesOf = (side: Entity) => methodLabelRunLines(runsOf(side), side.label, methodOf(side), labelRoom, widest, lineLimit, textScale)
+  const own = linesOf(entity)
+  const sides = [node.before, node.after].map(side => (side ? linesOf(side) : own))
+  const shown = own.lines
+  const method = own.method
+  const labels = sides.map(side => side.lines)
+  const methods = sides.map(side => side.method)
+  const labelBottom = labelY + Math.max(...sides.map(side => labelLinesSpan(side.lines.map(runsText), side.method)))
+  // Its font is decided by what it draws: a route's path after its pill, whatever its method's own format.
+  const drawn = shown.flatMap((line, index) => (index === 0 ? afterMethod(line, method) : line))
+  const mixed = runsFormat(drawn) === 'mixed'
+  const labelFont = runsFont(drawn)
   const cutDetails = details.filter((text, index) => text !== undefined && fileDetails[index] !== shownDetails[index])
   const whole = [
     !card && !fileNode && kindShown !== kindLine.text ? kindLine.text : undefined,
     // The note about the view stays out of the tooltip; the rest, cut short, is in it whole.
     !card && !fileNode && rest && note !== fullNote && note !== rest ? rest : undefined,
     ...(card ? [] : [...new Set(cutDetails)]),
-    !card && linesText(shown) !== entity.label ? entity.label : undefined,
+    !card && linesText(shown) !== methodLabel(entity.label, method, textScale) ? entity.label : undefined,
   ].filter(Boolean) as string[]
   return {
     entity,
@@ -163,6 +169,9 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
     mixed,
     shown,
     labels,
+    methods,
+    method,
+    textScale,
     labelBottom,
     details,
     shownDetails: fileDetails,
@@ -175,7 +184,24 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
 }
 
 export function CardLines({node, text, reducedMotion = false}: {node: TransitionNode; text: CardLinesLayout; reducedMotion?: boolean}) {
-  const {fileNode, textLeft, kindLeft, kindY, labelY, labelFont, mixed, shown, labels, kindLine, kindShown, note, noteContext} = text
+  const {
+    fileNode,
+    textLeft,
+    kindLeft,
+    kindY,
+    labelY,
+    labelFont,
+    mixed,
+    shown,
+    labels,
+    methods,
+    method,
+    textScale,
+    kindLine,
+    kindShown,
+    note,
+    noteContext,
+  } = text
   const relabeled = node.before && node.after && node.before.label !== node.after.label
   return (
     <>
@@ -183,66 +209,44 @@ export function CardLines({node, text, reducedMotion = false}: {node: Transition
       <CardDetail node={node} text={text} reducedMotion={reducedMotion} />
       {relabeled ? (
         // The old name rises out as the new one rises in.
-        (['before', 'after'] as const).map((side, index) => (
-          <text
-            key={side}
-            x={textLeft}
-            y={labelY + (index ? relabelRise : 0) - relabelRise * node.local}
-            {...labelFont}
-            className={`node-label${fileNode ? ' file-path' : ''}`}
-            {...wholeText(linesText(labels[index] ?? []), (index ? node.after : node.before)?.label ?? '')}
-            opacity={index ? node.local : 1 - node.local}
-          >
-            <LabelLines lines={labels[index] ?? []} x={textLeft} wrap={`label-${side}`} mixed={mixed} />
-          </text>
-        ))
+        (['before', 'after'] as const).map((side, index) => {
+          const y = labelY + (index ? relabelRise : 0) - relabelRise * node.local
+          const opacity = index ? node.local : 1 - node.local
+          const lines = labels[index] ?? []
+          // Each element carries its own opacity, as the renderer checks read it: none is wrapped in a fading group.
+          return (
+            <Fragment key={side}>
+              <MethodPill lines={lines.map(runsText)} method={methods[index]} x={textLeft} y={y} textScale={textScale} opacity={opacity} />
+              <text
+                x={textLeft}
+                y={y}
+                {...labelFont}
+                className={`node-label${fileNode ? ' file-path' : ''}`}
+                {...wholeText(withoutMethod(lines.map(runsText), methods[index]).join(''), (index ? node.after : node.before)?.label ?? '')}
+                opacity={opacity}
+              >
+                <LabelLines lines={lines} x={textLeft} wrap={`label-${side}`} mixed={mixed} method={methods[index]} textScale={textScale} />
+              </text>
+            </Fragment>
+          )
+        })
       ) : (
-        <text
-          x={textLeft}
-          y={labelY}
-          {...labelFont}
-          className={`node-label pk-diff-text${fileNode ? ' file-path' : ''}`}
-          // A label cut short says its whole text, by which it chose its font (`labelFont`).
-          {...wholeText(linesText(shown), text.entity.label)}
-        >
-          <LabelLines lines={shown} x={textLeft} wrap="label" mixed={mixed} />
-        </text>
+        <>
+          <MethodPill lines={shown.map(runsText)} method={method} x={textLeft} y={labelY} textScale={textScale} />
+          <text
+            x={textLeft}
+            y={labelY}
+            {...labelFont}
+            className={`node-label pk-diff-text${fileNode ? ' file-path' : ''}`}
+            // A label cut short says its whole text, by which it chose its font (`labelFont`).
+            {...wholeText(withoutMethod(shown.map(runsText), method).join(''), text.entity.label)}
+          >
+            <LabelLines lines={shown} x={textLeft} wrap="label" mixed={mixed} method={method} textScale={textScale} />
+          </text>
+        </>
       )}
     </>
   )
-}
-
-/**
- * The font a label's `text` element sets: a label of one format is set in it whole (an identifier for code, the
- * label's sans for text), marked as that run (`labelRun`); a mixed one sets none, and each run its own (`LineRuns`).
- */
-function runsFont(runs: readonly LabelRun[]): object {
-  const format = runsFormat(runs)
-  if (format === 'mixed') return {}
-  return {...(format === 'code' ? identifier : {}), ...labelRun(format)}
-}
-
-/**
- * A line's runs: its text, in the font its label's `text` sets, when the label has one format; else a `tspan` for each
- * run, in its own font and marked as its run.
- */
-function LineRuns({runs, mixed}: {runs: readonly LabelRun[]; mixed: boolean}) {
-  if (!mixed) return runs.map(run => run.text).join('')
-  return keyed(runs, run => `${run.format}:${run.text}`).map(([key, run]) => (
-    <tspan key={key} {...(run.format === 'code' ? identifier : {})} {...labelRun(run.format)}>
-      {run.text}
-    </tspan>
-  ))
-}
-
-/** A label's lines: its runs, or a line under the first for each line it wraps onto, each marked part of `wrap`. */
-function LabelLines({lines, x, wrap, mixed}: {lines: readonly (readonly LabelRun[])[]; x: number; wrap: string; mixed: boolean}) {
-  if (lines.length === 1) return <LineRuns runs={lines[0] ?? []} mixed={mixed} />
-  return keyed(lines, line => line.map(run => run.text).join('')).map(([key, line], index) => (
-    <tspan key={key} x={x} dy={index ? cardTextMetrics.labelLine : 0} {...{[wrapAttribute]: wrap}}>
-      <LineRuns runs={line} mixed={mixed} />
-    </tspan>
-  ))
 }
 
 /**

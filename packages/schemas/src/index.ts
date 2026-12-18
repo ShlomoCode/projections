@@ -76,7 +76,15 @@ export {
   kindHues,
   kindTones,
   labelFormats,
+  maxJsxNameLength,
+  maxPackageNameLength,
+  maxRendererPaceStepMs,
+  maxRendererSourcePathLength,
+  maxRendererStyles,
+  minRendererPaceStepMs,
   protocolVersion,
+  rendererCapabilityFlags,
+  rendererRuntimes,
   schemaBaseUrl,
   schemaUrl,
   undeclaredLabelFormat,
@@ -86,6 +94,7 @@ export {
   type Json,
   type KindColor,
   type LabelFormat,
+  type RendererRuntime,
   type Vocabulary,
 } from './constants.js'
 

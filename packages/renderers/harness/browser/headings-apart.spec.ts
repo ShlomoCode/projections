@@ -1,4 +1,4 @@
-import {expect, test} from '@playwright/test'
+import {expect, test, type Page} from '@playwright/test'
 import type {EntitySample} from '@githubnext/projections-renderer-testing/playwright'
 import {fileURLToPath} from 'node:url'
 
@@ -15,16 +15,10 @@ const boundary = (id: string, heading: string, halo: string) => `
     <text x="16" y="28" fill="${heading}">Package ${id}</text>
   </g>`
 
-test("an entity's samples read the heading drawn apart from it, and not its halo", async ({page}) => {
-  await page.setContent(`
-    <svg width="800" height="400">
-      <g transform="translate(0 0)">${boundary('a', 'black', 'white')}</g>
-      <g transform="translate(0 100)">${boundary('b', 'rgb(190, 40, 60)', 'white')}</g>
-      <g transform="translate(0 200)">${boundary('c', 'black', 'rgb(200, 240, 200)')}</g>
-    </svg>
-  `)
+/** The probe's entity samples of the page as it is drawn. */
+async function samplesOf(page: Page): Promise<EntitySample[]> {
   await page.addScriptTag({path: probeScript})
-  const samples = await page.evaluate(
+  return page.evaluate(
     () =>
       new Promise<EntitySample[]>((resolve, reject) => {
         const channel = new MessageChannel()
@@ -50,10 +44,41 @@ test("an entity's samples read the heading drawn apart from it, and not its halo
         window.postMessage({projectionsProbe: 0, type: 'connect'}, '*', [channel.port2])
       }),
   )
+}
+
+test("an entity's samples read the heading drawn apart from it, and not its halo", async ({page}) => {
+  await page.setContent(`
+    <svg width="800" height="400">
+      <g transform="translate(0 0)">${boundary('a', 'black', 'white')}</g>
+      <g transform="translate(0 100)">${boundary('b', 'rgb(190, 40, 60)', 'white')}</g>
+      <g transform="translate(0 200)">${boundary('c', 'black', 'rgb(200, 240, 200)')}</g>
+    </svg>
+  `)
+  const samples = await samplesOf(page)
   const byId = new Map(samples.map(sample => [sample.id, sample]))
   // The heading's words are the boundary's text, read once: its unseen copy and its halo aren't.
   expect(byId.get('a')?.text).toBe('Package a')
   // A heading painted otherwise (a change mark left at an endpoint) is the boundary's paint; a halo painted otherwise isn't.
   expect(byId.get('b')?.paint).not.toBe(byId.get('a')?.paint)
   expect(byId.get('c')?.paint).toBe(byId.get('a')?.paint)
+})
+
+test("an entity's samples read a part painted in its category in another layer, each part once", async ({page}) => {
+  // Circles whose names are drawn in one layer above them all, each marked with its circle (`categoryOf`), as file
+  // packing draws them: a name's runs are marked too, and read once with it.
+  await page.setContent(`
+    <svg width="400" height="200">
+      <g data-entity-id="a"><circle cx="40" cy="40" r="30" fill="gray"></circle></g>
+      <g data-entity-id="b"><circle cx="140" cy="40" r="30" fill="gray"></circle></g>
+      <g>
+        <text x="20" y="100" fill="rgb(40, 90, 200)" data-projections-category-of="a">main.ts</text>
+        <text x="120" y="100" fill="rgb(190, 40, 60)" data-projections-category-of="b"><tspan data-projections-category-of="b">index.ts</tspan></text>
+      </g>
+    </svg>
+  `)
+  const byId = new Map((await samplesOf(page)).map(sample => [sample.id, sample]))
+  expect(byId.get('a')?.text).toBe('main.ts')
+  expect(byId.get('b')?.text).toBe('index.ts')
+  // A name in another ink is its circle's paint, so endpoints whose names differ in ink don't read alike.
+  expect(byId.get('b')?.paint).not.toBe(byId.get('a')?.paint)
 })

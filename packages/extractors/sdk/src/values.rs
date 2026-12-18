@@ -126,7 +126,12 @@ impl LabelFormat {
 }
 
 /// Declares what an item's whole label is (`labelFormat`), and returns it.
+/// Any runs it declared (`labelParts`, which take precedence) go, so the
+/// whole label is that format.
 pub fn label_format(mut item: Value, format: LabelFormat) -> Value {
+    if let Some(object) = item.as_object_mut() {
+        object.remove("labelParts");
+    }
     item["labelFormat"] = json!(format.name());
     item
 }

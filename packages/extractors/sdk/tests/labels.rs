@@ -40,3 +40,15 @@ fn the_engine_accepts_what_label_parts_writes() {
     let response = projections_engine::normalize(&extraction, "").unwrap();
     assert_eq!(response["entities"][0]["labelParts"][1]["text"], "/users");
 }
+
+#[test]
+fn a_whole_label_format_replaces_runs_declared_before() {
+    let mixed = label_parts(
+        json!({"id": "r", "kind": "route"}),
+        &[(LabelFormat::Text, "GET "), (LabelFormat::Code, "/users")],
+    );
+    assert_eq!(
+        label_format(mixed, LabelFormat::Text),
+        json!({"id": "r", "kind": "route", "label": "GET /users", "labelFormat": "text"})
+    );
+}

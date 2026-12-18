@@ -22,7 +22,7 @@ pub(super) const GIT_TIMEOUT_MS: u64 = 30_000;
 
 /// How much of a process's stderr is kept in memory: its end, as a tool says
 /// why it failed last. The rest goes to the run's log, when it has one.
-const STDERR_TAIL: usize = 1024 * 1024;
+pub(super) const STDERR_TAIL: usize = 1024 * 1024;
 
 /// What a process may write: up to `stdout` bytes on stdout, counting on past
 /// that to `drain` bytes to say how much it wrote, and stderr of any length,
@@ -442,26 +442,17 @@ impl ProcessFailure {
     /// extractor puts its error) and its end (where a tool says why it failed),
     /// each cut at a line.
     pub fn stderr_shown(&self, maximum: usize) -> String {
+        shown(self.stderr(), maximum)
+    }
+
+    /// [`Self::stderr_shown`] without the credentials of the URLs in it, removed from all of it before it is cut, so a
+    /// cut can't keep a password without the `@host` that marks it as one.
+    pub fn stderr_without_credentials(&self, maximum: usize) -> String {
         let stderr = self.stderr();
-        if stderr.len() <= maximum {
-            return stderr;
-        }
-        let half = maximum / 2;
-        let mut head = half;
-        while !stderr.is_char_boundary(head) {
-            head -= 1;
-        }
-        let head = stderr[..head].rfind('\n').map_or(&stderr[..head], |newline| &stderr[..=newline]);
-        let mut tail = stderr.len() - half;
-        while !stderr.is_char_boundary(tail) {
-            tail += 1;
-        }
-        let tail = &stderr[tail..];
-        let tail = tail
-            .split_once('\n')
-            .filter(|(_, rest)| !rest.is_empty())
-            .map_or(tail, |(_, rest)| rest);
-        format!("{head}[…]\n{tail}")
+        shown(
+            projections_extractor_sdk::redaction::without_credentials(&stderr).into_owned(),
+            maximum,
+        )
     }
 
     /// A process `program` that exited (or timed out) with `message`, having written `stderr`.
@@ -477,12 +468,36 @@ impl ProcessFailure {
         }
     }
 }
+/// `stderr` in at most about `maximum` bytes ([`ProcessFailure::stderr_shown`]).
+fn shown(stderr: String, maximum: usize) -> String {
+    if stderr.len() <= maximum {
+        return stderr;
+    }
+    let half = maximum / 2;
+    let mut head = half;
+    while !stderr.is_char_boundary(head) {
+        head -= 1;
+    }
+    let head = stderr[..head].rfind('\n').map_or(&stderr[..head], |newline| &stderr[..=newline]);
+    let mut tail = stderr.len() - half;
+    while !stderr.is_char_boundary(tail) {
+        tail += 1;
+    }
+    let tail = &stderr[tail..];
+    let tail = tail
+        .split_once('\n')
+        .filter(|(_, rest)| !rest.is_empty())
+        .map_or(tail, |(_, rest)| rest);
+    format!("{head}[…]\n{tail}")
+}
+
 impl std::fmt::Display for ProcessFailure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if String::from_utf8_lossy(&self.stderr).trim().is_empty() {
             return write!(formatter, "{}", self.message);
         }
-        write!(formatter, "{}: {}", self.message, self.stderr_shown(4096))
+        // Credentials are removed from all of it before it is cut, which could keep a password without its `@host`.
+        write!(formatter, "{}: {}", self.message, self.stderr_without_credentials(4096))
     }
 }
 impl std::error::Error for ProcessFailure {}

@@ -414,8 +414,16 @@ done";
             Some("This commit's lockfiles differ from the working tree's (package-lock.json), and it used the working tree's packages."),
             anyhow::Error::from(failure),
         );
+        // Shared, the reason leaves out the tool's message: it is in the run's log.
         assert_eq!(
             super::super::diagnostic(&error)["message"],
+            format!(
+                "TypeScript reported 2 errors in the sources the public API reads. First: src/build.ts:924 TS2353. What the tool said is in {}. This commit's lockfiles differ from the working tree's (package-lock.json), and it used the working tree's packages.",
+                super::super::shared::tests::log_place()
+            )
+        );
+        assert_eq!(
+            super::super::detail(&error),
             "TypeScript reported 2 errors in the sources the public API reads. First: src/build.ts:924 TS2353: Object literal may only specify known properties. This commit's lockfiles differ from the working tree's (package-lock.json), and it used the working tree's packages."
         );
         // A timeout isn't explained by what the run borrowed.

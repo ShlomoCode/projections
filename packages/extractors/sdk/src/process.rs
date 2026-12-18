@@ -343,6 +343,12 @@ mod tests {
         for written in [format!("{url}{ys}"), format!("{url}{}\n", &ys[1..])] {
             assert_eq!(super::tail(written.as_bytes(), super::MAX_STDERR), super::OMITTED.as_bytes());
         }
+        // A Windows line ending keeps only its last byte, none of the word.
+        let written = format!("{url}{}\r\n", &ys[2..]);
+        assert_eq!(
+            super::tail(written.as_bytes(), super::MAX_STDERR),
+            format!("{}\n", super::OMITTED).as_bytes()
+        );
         // Cut where a line begins, the line is kept whole.
         let lines = format!("{}\n{}\n", "a".repeat(10), "b".repeat(super::MAX_STDERR - 1));
         let kept = String::from_utf8(super::tail(lines.as_bytes(), super::MAX_STDERR)).unwrap();
@@ -506,10 +512,12 @@ mod tests {
 
     #[test]
     fn a_long_one_line_diagnostic_s_credentials_are_removed_before_it_is_cut() {
+        // An absolute root on every platform (`/` isn't one on Windows); the test runs nothing in it.
+        let root = tempfile::tempdir().unwrap();
         let request = serde_json::json!({
             "protocolVersion": 0,
             "projection": {"id": "t", "definition": {"id": "t", "extractor": "t"}},
-            "repository": {"root": "/", "revision": {"kind": "working-tree", "ref": "working-tree", "commit": "0".repeat(40), "dirty": false}},
+            "repository": {"root": root.path(), "revision": {"kind": "working-tree", "ref": "working-tree", "commit": "0".repeat(40), "dirty": false}},
             "capabilities": {"trusted": true, "network": false}
         });
         let cx = crate::Context::new("t", request).unwrap();

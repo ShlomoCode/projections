@@ -203,12 +203,12 @@ impl Runner {
         }
         if let Some(error) = failure {
             return Err(ProcessFailure {
-                program: argv[0].clone(),
                 message: format!("{error:#}"),
                 stdout: output,
                 stderr: diagnostic,
                 timed_out,
                 overflow,
+                runner_git: false,
             }
             .into());
         }
@@ -357,8 +357,11 @@ impl Runner {
         self.run_bytes(&argv, root, input, timeout_ms, &environment, maximum)
             .map(|(output, _)| output)
             .map_err(|mut error| {
-                if let Some(failure) = error.downcast_mut::<ProcessFailure>().filter(|failure| failure.timed_out) {
-                    failure.message = self.git_timeout(args, timeout_ms);
+                if let Some(failure) = error.downcast_mut::<ProcessFailure>() {
+                    failure.runner_git = true;
+                    if failure.timed_out {
+                        failure.message = self.git_timeout(args, timeout_ms);
+                    }
                 }
                 error
             })
@@ -395,7 +398,6 @@ pub fn which_in(program: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
 /// A process that failed: what went wrong, and what it wrote.
 #[derive(Debug)]
 pub struct ProcessFailure {
-    pub(super) program: String,
     pub(super) message: String,
     pub(super) stdout: Vec<u8>,
     pub(super) stderr: Vec<u8>,
@@ -404,6 +406,9 @@ pub struct ProcessFailure {
     /// When it wrote more to stdout than it may, how much it wrote, if no more
     /// than the runner counted.
     pub(super) overflow: Option<Option<u64>>,
+    /// Whether it was Git the runner ran itself ([`Runner::git`]), set where it does: never a process a definition
+    /// named, whatever its executable is called.
+    pub(super) runner_git: bool,
 }
 
 impl ProcessFailure {
@@ -411,18 +416,18 @@ impl ProcessFailure {
     #[cfg(test)]
     pub(crate) fn timeout(program: &str) -> Self {
         Self {
-            program: program.to_owned(),
             message: format!("{program} timed out"),
             stdout: Vec::new(),
             stderr: Vec::new(),
             timed_out: true,
             overflow: None,
+            runner_git: false,
         }
     }
-    /// Whether the process was Git, which the runner runs itself, rather
-    /// than an extractor or tool a definition named.
+    /// Whether the process was Git that the runner ran itself, rather than an extractor or tool a definition named:
+    /// known from where it ran, never from the executable's name, so an extractor called `git` is an extractor.
     pub fn is_git(&self) -> bool {
-        Path::new(&self.program).file_stem().is_some_and(|stem| stem == "git")
+        self.runner_git
     }
     /// What went wrong, for example `node exited with exit status: 1`.
     pub fn message(&self) -> &str {
@@ -455,17 +460,23 @@ impl ProcessFailure {
         )
     }
 
-    /// A process `program` that exited (or timed out) with `message`, having written `stderr`.
+    /// A process that exited (or timed out) with `message`, having written `stderr`, for tests.
     #[cfg(test)]
-    pub(crate) fn exited(program: &str, message: &str, stderr: &str, timed_out: bool) -> Self {
+    pub(crate) fn exited(message: &str, stderr: &str, timed_out: bool) -> Self {
         Self {
-            program: program.into(),
             message: message.into(),
             stdout: Vec::new(),
             stderr: stderr.as_bytes().to_vec(),
             timed_out,
             overflow: None,
+            runner_git: false,
         }
+    }
+
+    /// This failure as Git's that the runner ran itself ([`Runner::git`]), for tests.
+    #[cfg(test)]
+    pub(crate) fn of_runner_git(self) -> Self {
+        Self { runner_git: true, ..self }
     }
 }
 /// `stderr` in at most about `maximum` bytes ([`ProcessFailure::stderr_shown`]).

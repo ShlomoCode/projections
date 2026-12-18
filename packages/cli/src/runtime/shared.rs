@@ -140,7 +140,7 @@ pub(crate) mod tests {
         };
         let url = super::run_log(job).unwrap();
         assert_eq!(url, "https://github.com/example/shop/actions/runs/4242/attempts/2");
-        let failure = super::super::ProcessFailure::exited("python3", "python3 exited with exit status: 1", "boom\n", false);
+        let failure = super::super::ProcessFailure::exited("python3 exited with exit status: 1", "boom\n", false);
         assert!(super::shared_reason_in(&failure, Some(&url)).contains(&format!("its stderr is in the run's log ({url})")));
         // Outside CI, or with a value that isn't of its form, no place is named.
         assert_eq!(super::run_log(|_| None), None);
@@ -162,7 +162,7 @@ pub(crate) mod tests {
                 "first": {"message": "pj-canary-message", "path": "src/App.cs", "line": 12, "code": "CS0103"}}});
             super::super::ProcessFailure {
                 stdout: report.to_string().into_bytes(),
-                ..super::super::ProcessFailure::exited("projections", "projections exited with 1", "", false)
+                ..super::super::ProcessFailure::exited("projections exited with 1", "", false)
             }
         };
         let tail = format!(". First: src/App.cs:12 CS0103. What the tool said is in the run's log ({url}).");
@@ -195,7 +195,7 @@ pub(crate) mod tests {
             "first": {"message": "m", "path": "src/App.cs", "line": 12, "code": "CS0103"}}});
         let failure = super::super::ProcessFailure {
             stdout: report.to_string().into_bytes(),
-            ..super::super::ProcessFailure::exited("projections", "projections exited with 1", "", false)
+            ..super::super::ProcessFailure::exited("projections exited with 1", "", false)
         };
         let shared = super::shared_reason_in(&failure, Some(url));
         let tail = format!(". First: src/App.cs:12 CS0103. What the tool said is in the run's log ({url}).");
@@ -217,7 +217,7 @@ pub(crate) mod tests {
             "first": {"message": "m", "path": path, "line": 12, "code": "CS0103"}}});
         let failure = super::super::ProcessFailure {
             stdout: report.to_string().into_bytes(),
-            ..super::super::ProcessFailure::exited("projections", "projections exited with 1", "", false)
+            ..super::super::ProcessFailure::exited("projections exited with 1", "", false)
         };
         let shared = super::shared_reason_in(&failure, Some(url));
         let suffix = format!(". First: {path}:12 CS0103. What the tool said is in the run's log ({url}).");
@@ -245,10 +245,9 @@ pub(crate) mod tests {
         );
         let structured = anyhow::Error::from(super::super::ProcessFailure {
             stdout: reported.into_bytes(),
-            ..super::super::ProcessFailure::exited("projections", "projections exited with 1", &format!("error: {marker}\n"), false)
+            ..super::super::ProcessFailure::exited("projections exited with 1", &format!("error: {marker}\n"), false)
         });
         let unreported = anyhow::Error::from(super::super::ProcessFailure::exited(
-            "python3",
             "python3 exited with exit status: 1",
             &format!("Traceback (most recent call last):\nValueError: https://user:{marker}@db.example.test/{marker}\n"),
             false,

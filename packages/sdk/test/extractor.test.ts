@@ -216,6 +216,23 @@ test('an uncaught error shows its causes in the log', () => {
   )
 })
 
+test('an uncaught error is logged whole, however deep its causes and long its strings', () => {
+  const report = new URL('../src/extractor/report.ts', import.meta.url).href
+  const script = [
+    `import {reportFailures} from ${JSON.stringify(report)}`,
+    `reportFailures()`,
+    `let cause = new Error('the root diagnosis')`,
+    `for (let depth = 0; depth < 6; depth++) cause = new Error('context ' + depth, {cause})`,
+    // A URL across inspect()'s default 10,000-character cut, in a thrown string.
+    `const url = 'x'.repeat(9990) + ' https://user:secret@example.test'`,
+    `setTimeout(() => { throw new Error('outer', {cause: [cause, url]}) })`,
+  ].join('\n')
+  assert.throws(
+    () => execFileSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}),
+    (error: {stderr: string}) => error.stderr.includes('the root diagnosis') && error.stderr.includes('secret@example.test'),
+  )
+})
+
 test('an error whose message is not a string has the shared summary', () => {
   const error = new Error('replaced')
   Object.defineProperty(error, 'message', {value: null})

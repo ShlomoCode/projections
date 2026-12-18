@@ -411,10 +411,16 @@ function wroteExtraction() {
   extracted = true
 }
 let reporting = false
-/** A thrown value as the log shows it, or nothing when showing it throws. */
+/**
+ * A thrown value as the log shows it, or nothing when showing it throws: whole, every cause however deep and every
+ * string however long, so a URL isn't cut before the `@host` the runner's redaction needs to find its password.
+ */
 function shown(thrown) {
   try {
-    return inspect(thrown)
+    return inspect(thrown, {
+      depth: Infinity,
+      maxStringLength: Infinity,
+    })
   } catch {
     return ''
   }

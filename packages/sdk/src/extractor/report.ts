@@ -3,11 +3,13 @@
 // `warnings`; `fail()` ends the extractor with why it failed, as a failure report on stdout, so the runner names that
 // rather than guessing from stderr. The Python module, Rust SDK and Go SDK report the same shapes.
 import {writeSync} from 'node:fs'
-import {MAX_FAILURE_CAUSES, MAX_WARNINGS} from './constants.ts'
+import {MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
+import {failureSummary} from './failure.ts'
 import {described, isObject, quoted, say} from './messages.ts'
 
 export {MAX_WARNINGS} from './constants.ts'
+export {failureSummary} from './failure.ts'
 
 /**
  * A message about the examined revision, located where the extractor knows where: the file (relative to the project,
@@ -112,37 +114,6 @@ let extracted = false
 /** Records that `result()` wrote the extraction. */
 export function wroteExtraction(): void {
   extracted = true
-}
-
-/** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
-function messageOf(thrown: unknown): string {
-  if (thrown instanceof Error) return thrown.message
-  if (typeof thrown === 'string') return thrown
-  if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
-  if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
-  try {
-    // Undefined for a value JSON has no text for, such as an object whose `toJSON()` returns nothing.
-    const text = JSON.stringify(thrown) as string | undefined
-    return text ?? ''
-  } catch {
-    // A cyclic object has no JSON text: the summary then says the extractor failed.
-    return ''
-  }
-}
-
-/**
- * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
- * as the Rust SDK joins an error's chain; the shared words when they say nothing.
- */
-export function failureSummary(error: unknown): string {
-  const parts: string[] = []
-  let at: unknown = error
-  for (let depth = 0; at !== undefined && at !== null && depth < MAX_FAILURE_CAUSES; depth++) {
-    const message = messageOf(at).trim()
-    if (message && !parts.includes(message)) parts.push(message)
-    at = at instanceof Error ? at.cause : undefined
-  }
-  return parts.length ? parts.join(': ') : say('extractorFailed')
 }
 
 let reporting = false

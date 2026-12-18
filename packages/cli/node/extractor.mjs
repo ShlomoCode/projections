@@ -207,6 +207,33 @@ function withSubject(document) {
 // src/extractor/constants.ts
 /** Token estimates' costs are thousandths of a token, and their ranges per mille of the estimate. */
 const MILLI_PER_TOKEN = 1e3
+// src/extractor/failure.ts
+/** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
+function messageOf(thrown) {
+  if (thrown instanceof Error) return thrown.message
+  if (typeof thrown === 'string') return thrown
+  if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
+  if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
+  try {
+    return JSON.stringify(thrown) ?? ''
+  } catch {
+    return ''
+  }
+}
+/**
+ * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
+ * as the Rust SDK joins an error's chain; the shared words when they say nothing.
+ */
+function failureSummary(error) {
+  const parts = []
+  let at = error
+  for (let depth = 0; at !== void 0 && at !== null && depth < 16; depth++) {
+    const message = messageOf(at).trim()
+    if (message && !parts.includes(message)) parts.push(message)
+    at = at instanceof Error ? at.cause : void 0
+  }
+  return parts.length ? parts.join(': ') : say('extractorFailed')
+}
 // src/extractor/report.ts
 const reported = []
 /** A diagnostic's optional text field, `name`, checked. */
@@ -317,32 +344,6 @@ let extracted = false
 /** Records that `result()` wrote the extraction. */
 function wroteExtraction() {
   extracted = true
-}
-/** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
-function messageOf(thrown) {
-  if (thrown instanceof Error) return thrown.message
-  if (typeof thrown === 'string') return thrown
-  if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
-  if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
-  try {
-    return JSON.stringify(thrown) ?? ''
-  } catch {
-    return ''
-  }
-}
-/**
- * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
- * as the Rust SDK joins an error's chain; the shared words when they say nothing.
- */
-function failureSummary(error) {
-  const parts = []
-  let at = error
-  for (let depth = 0; at !== void 0 && at !== null && depth < 16; depth++) {
-    const message = messageOf(at).trim()
-    if (message && !parts.includes(message)) parts.push(message)
-    at = at instanceof Error ? at.cause : void 0
-  }
-  return parts.length ? parts.join(': ') : say('extractorFailed')
 }
 let reporting = false
 /** Whether an uncaught error is ending the run: the first one's report stands. */

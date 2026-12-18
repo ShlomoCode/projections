@@ -84,6 +84,34 @@ public sealed class PathsTests : IDisposable
     }
 
     [Fact]
+    public void AFileIsOpenedWithoutFollowingASymlinkSwappedInForIt()
+    {
+        Write("real.txt", "a");
+        Symlink("swapped.txt", "real.txt");
+
+        using (NoFollow.OpenRead(Path.Join(root, "real.txt")))
+        {
+        }
+
+        Assert.Throws<IOException>(() => NoFollow.OpenRead(Path.Join(root, "swapped.txt")));
+        // A directory opens on Unix and is refused as one; Windows refuses to open it at all.
+        Assert.Throws<IOException>(() => NoFollow.OpenRead(root));
+    }
+
+    [Fact]
+    public void ACommitsTreeListsItsFilesNotItsSubmodules()
+    {
+        Write("a.txt", "a");
+        Git("init", "-q");
+        Git("add", "a.txt");
+        Git("update-index", "--add", "--cacheinfo", "160000,0123456789012345678901234567890123456789,vendor/lib");
+        var tree = Git("write-tree").Trim();
+        var git = JsonSerializer.Serialize(new { directory = Path.Join(root, ".git"), tree });
+
+        Assert.Equal(["a.txt"], Request($$"""{"git": {{git}}}""").Files());
+    }
+
+    [Fact]
     public void ADanglingSymlinkIsASymlinkNotAMissingFile()
     {
         Symlink("gone", "nowhere");
@@ -146,6 +174,22 @@ public sealed class PathsTests : IDisposable
         var path = Path.Join(root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    /// <summary>What <c>git</c> with <paramref name="arguments"/> writes, run in <see cref="root" />.</summary>
+    private string Git(params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var git = System.Diagnostics.Process.Start(start)!;
+        var output = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        Assert.Equal(0, git.ExitCode);
+        return output;
     }
 
     private void Symlink(string name, string target)

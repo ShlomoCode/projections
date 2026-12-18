@@ -120,7 +120,8 @@ public sealed partial class Request
             }
             else if (character == '?')
             {
-                source.Append("[^/]");
+                // One character, not one UTF-16 code unit: a surrogate pair is one, never two halves, as the other SDKs count it.
+                source.Append(@"(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^/\uD800-\uDFFF])");
             }
             else
             {

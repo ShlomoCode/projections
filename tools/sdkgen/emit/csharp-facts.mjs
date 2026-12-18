@@ -62,35 +62,117 @@ const checks = [
   ['maximum', 'CheckMaximum', String],
 ]
 
-/** The schema at `node`, its `$ref` followed (`#/$defs/id` in the kind's own document, or another's). */
+/** The schema at `node`, its `$ref` followed, and the document it is in (`#/$defs/id` in the kind's own, or another's). */
 function resolved(node, document, schemaAt) {
-  if (!node.$ref) return node
+  if (!node.$ref) return {node, document}
   const [target, pointer = ''] = node.$ref.startsWith('#') ? [document, node.$ref.slice(1)] : node.$ref.split('#')
   const found = pointer
     .split('/')
     .slice(1)
     .reduce((at, part) => at?.[part], schemaAt(target))
   if (!found) throw new Error(`${document}: ${node.$ref} names nothing`)
-  return {...resolved(found, target, schemaAt), ...Object.fromEntries(Object.entries(node).filter(([key]) => key !== '$ref'))}
+  const inner = resolved(found, target, schemaAt)
+  return {node: {...inner.node, ...Object.fromEntries(Object.entries(node).filter(([key]) => key !== '$ref'))}, document: inner.document}
 }
 
-/** The `Check()` of a kind's fields: a line per constraint its schema puts on a field beyond its type. */
-function checkLines(schema, schemaAt) {
-  const lines = []
-  for (const [field, node] of Object.entries(schema.properties ?? {})) {
-    if (field === 'kind' || field === 'id') continue
-    const constrained = resolved(node, schema.$id, schemaAt)
-    for (const [keyword, helper, literal] of checks) {
-      if (constrained[keyword] !== undefined) {
-        lines.push(`        ${helper}(${JSON.stringify(field)}, ${pascal(field)}, ${literal(constrained[keyword])});`)
-      }
+/** A C# string for the field path `path`, interpolated when it names an index or a key. */
+const pathLiteral = path => (path.includes('{') ? `$${JSON.stringify(path)}` : JSON.stringify(path))
+
+/** The deepest records, lists and maps a kind's checks follow: past it a schema is cyclic, which sdkgen doesn't map. */
+const MAX_DEPTH = 8
+
+/** The C# expression for `field` of the record `value`: a `Maybe<T>` (absent or null) by its value, null unless present. */
+const member = (value, field) =>
+  `${value}.${pascal(field.name)}${!field.required && field.type.nullable && field.type.kind !== 'json' ? '.Value' : ''}`
+
+/**
+ * The checks of the value `expression` (C#), of the model's `type` and the schema `node`, at the field path `path`: a
+ * line per constraint on it beyond its type and, through a record's fields, a list's items and a map's values, each one
+ * nested in it. A value that may be absent or null is checked once it is there; one the model keeps as JSON isn't
+ * typed, so nothing in it is. `names` numbers the variables, which C# scopes to the whole method.
+ */
+function valueChecks(type, node, document, context, expression, path, indent, depth) {
+  const {schemaAt, types, names} = context
+  if (depth > MAX_DEPTH) throw new Error(`${document}: ${path} nests deeper than ${MAX_DEPTH}, which sdkgen doesn't map`)
+  const {node: resolvedNode, document: at} = resolved(node, document, schemaAt)
+  const branches = (resolvedNode.anyOf ?? resolvedNode.oneOf ?? []).filter(branch => branch.type !== 'null')
+  const schema = branches.length === 1 ? resolved(branches[0], at, schemaAt).node : resolvedNode
+  const record = type.kind === 'named' ? types.get(type.name) : undefined
+  if (type.kind === 'json' || type.kind === 'opaque' || (type.kind === 'map' && type.values.kind === 'json')) return []
+  const lines = record
+    ? []
+    : checks
+        .filter(([keyword]) => schema[keyword] !== undefined)
+        .map(([keyword, helper, literal]) => `${indent}${helper}(${pathLiteral(path)}, ${expression}, ${literal(schema[keyword])});`)
+  const nests = Boolean(record?.fields) || type.kind === 'array' || type.kind === 'map'
+  const value = nests ? `value${names.next++}` : ''
+  const deeper = `${indent}    `
+  const within = inner => (inner.length ? [`${indent}if (${expression} is { } ${value})`, `${indent}{`, ...inner, `${indent}}`] : [])
+  if (record?.fields) {
+    const properties = schema.properties ?? {}
+    lines.push(
+      ...within(
+        record.fields
+          .filter(field => properties[field.name])
+          .flatMap(field =>
+            valueChecks(field.type, properties[field.name], at, context, member(value, field), `${path}.${field.name}`, deeper, depth + 1),
+          ),
+      ),
+    )
+  } else if (type.kind === 'array') {
+    const [item, index] = [`item${names.next}`, `index${names.next++}`]
+    const inner = valueChecks(type.items, schema.items ?? {}, at, context, item, `${path}[{${index}}]`, `${deeper}    `, depth + 1)
+    if (inner.length) {
+      lines.push(
+        ...within([
+          `${deeper}foreach (var (${item}, ${index}) in ${value}.Select((each, at) => (each, at)))`,
+          `${deeper}{`,
+          ...inner,
+          `${deeper}}`,
+        ]),
+      )
+    }
+  } else if (type.kind === 'map') {
+    const [key, entry] = [`key${names.next}`, `entry${names.next++}`]
+    const inner = valueChecks(
+      type.values,
+      schema.additionalProperties ?? {},
+      at,
+      context,
+      entry,
+      `${path}[{${key}}]`,
+      `${deeper}    `,
+      depth + 1,
+    )
+    if (inner.length) {
+      lines.push(...within([`${deeper}foreach (var (${key}, ${entry}) in ${value})`, `${deeper}{`, ...inner, `${deeper}}`]))
     }
   }
   return lines
 }
 
+/** The `Check()` of a kind's fields: a line per constraint its schema puts on a field beyond its type, nested ones too. */
+function checkLines(type, schema, schemaAt, types) {
+  const context = {schemaAt, types, names: {next: 0}}
+  const properties = schema.properties ?? {}
+  return type.fields
+    .filter(field => field.name !== 'kind' && field.name !== 'id' && properties[field.name])
+    .flatMap(field =>
+      valueChecks(
+        field.type,
+        properties[field.name],
+        schema.$id,
+        context,
+        member('this', field).replace(/^this\./u, ''),
+        field.name,
+        '        ',
+        0,
+      ),
+    )
+}
+
 /** A kind's class: its fields beside `kind` and `id`, which `Fact` holds with the fields this release doesn't know. */
-function kindDeclaration(kind, type, schema, schemaAt, inCore) {
+function kindDeclaration(kind, type, schema, schemaAt, inCore, types) {
   const name = kindClass(kind)
   const experimental = schema.stability === 'experimental'
   const lines = [
@@ -129,7 +211,7 @@ function kindDeclaration(kind, type, schema, schemaAt, inCore) {
       `    public ${modifiers}${spelledType} ${property_} { get; set; }`,
     )
   }
-  const constraints = checkLines(schema, schemaAt)
+  const constraints = checkLines(type, schema, schemaAt, types)
   if (constraints.length) {
     lines.push(
       '',
@@ -149,7 +231,10 @@ function kindDeclaration(kind, type, schema, schemaAt, inCore) {
 /** A library's file: its kinds' classes, and the kinds its reader types. */
 function libraryFile(library, kinds, schemas, model, schemaAt) {
   const {namespace: space, holder, description, with: shared} = libraries[library]
-  const declared = kinds.map(kind => ({kind, ...kindDeclaration(kind, model.types.get(kindClass(kind)), schemas(kind), schemaAt, !shared)}))
+  const declared = kinds.map(kind => ({
+    kind,
+    ...kindDeclaration(kind, model.types.get(kindClass(kind)), schemas(kind), schemaAt, !shared, model.types),
+  }))
   const anyExperimental = declared.some(({experimental}) => experimental)
   const registered = declared.map(
     ({kind, requiresId}) => `.With<${kindClass(kind)}>(${kindClass(kind)}.KindName, requiresId: ${requiresId})`,

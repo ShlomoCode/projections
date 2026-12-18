@@ -223,6 +223,11 @@ public sealed class DiRegistration : Fact
         CheckMinLength("keyLabel", KeyLabel, 1);
         CheckMinLength("keyType", KeyType, 1);
         CheckMinLength("implementation", Implementation, 1);
+        if (Factory is { } value0)
+        {
+            CheckMinLength("factory.binds", value0.Binds, 1);
+            CheckMinLength("factory.shown", value0.Shown, 1);
+        }
     }
 }
 
@@ -314,6 +319,70 @@ public sealed class DiType : Fact
         CheckMinLength("name", Name, 1);
         CheckMinLength("namespace", Namespace, 1);
         CheckMinLength("assembly", Assembly, 1);
+        if (BaseTypes is { } value0)
+        {
+            foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"baseTypes[{index1}]", item1, 1);
+            }
+        }
+        if (Interfaces is { } value2)
+        {
+            foreach (var (item3, index3) in value2.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"interfaces[{index3}]", item3, 1);
+            }
+        }
+        if (Attributes is { } value4)
+        {
+            foreach (var (item5, index5) in value4.Select((each, at) => (each, at)))
+            {
+                if (item5 is { } value6)
+                {
+                    CheckMinLength($"attributes[{index5}].type", value6.Type, 1);
+                    if (value6.Arguments is { } value7)
+                    {
+                        foreach (var (item8, index8) in value7.Select((each, at) => (each, at)))
+                        {
+                            if (item8 is { } value9)
+                            {
+                                CheckMinLength($"attributes[{index5}].arguments[{index8}].type", value9.Type, 1);
+                            }
+                        }
+                    }
+                    if (value6.Named is { } value10)
+                    {
+                        foreach (var (key11, entry11) in value10)
+                        {
+                            if (entry11 is { } value12)
+                            {
+                                CheckMinLength($"attributes[{index5}].named[{key11}].type", value12.Type, 1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (Constructors is { } value13)
+        {
+            foreach (var (item14, index14) in value13.Select((each, at) => (each, at)))
+            {
+                if (item14 is { } value15)
+                {
+                    foreach (var (item16, index16) in value15.Select((each, at) => (each, at)))
+                    {
+                        if (item16 is { } value17)
+                        {
+                            CheckMinLength($"constructors[{index14}][{index16}].name", value17.Name, 1);
+                            CheckMinimum($"constructors[{index14}][{index16}].position", value17.Position, 0);
+                            CheckMinLength($"constructors[{index14}][{index16}].key", value17.Key, 1);
+                            CheckMinLength($"constructors[{index14}][{index16}].type", value17.Type, 1);
+                            CheckMinLength($"constructors[{index14}][{index16}].definition", value17.Definition, 1);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -48,7 +48,14 @@ export const DomainSchemaName = define(document, 'domainSchema', Type.Enum([...d
 /** One of `vocabularyNames`, an entry of an extraction's `vocabularies`; the extraction schema's `$defs/vocabulary`. */
 export const VocabularyName = define(document, 'vocabulary', Type.Enum([...vocabularyNames]))
 /** An item's `confidence`, the `Confidence` type; the extraction schema's `$defs/confidence`. */
-export const ConfidenceLevel = define(document, 'confidence', Type.Enum(['authoritative', 'derived', 'inferred']))
+export const ConfidenceLevel = define(
+  document,
+  'confidence',
+  Type.Enum(['authoritative', 'derived', 'inferred'], {
+    description:
+      'How an item is known: `authoritative`, read from the source of truth such as a compiler or a lockfile; `derived`, computed from authoritative facts; or `inferred`, a heuristic guess.',
+  }),
+)
 /**
  * The distinct IDs an item had at earlier revisions, declaring identity continuity for comparators; the extraction
  * schema's `$defs/previousIds`. Several items may claim one previous ID, which declares a split.
@@ -59,19 +66,33 @@ const Position = Type.Integer({minimum: 1, maximum: safe})
 export const EvidenceSchema = define(
   document,
   'evidence',
-  Closed({
-    kind: Text,
-    source: Text,
-    location: Type.Optional(Closed({line: Position, column: Type.Optional(Position)})),
-  }),
+  Closed(
+    {
+      kind: annotated(Text, {description: 'What the source is, such as `file`.'}),
+      source: annotated(Text, {description: 'The file or other source, relative to the project for a file.'}),
+      location: Type.Optional(
+        Closed(
+          {
+            line: annotated(Position, {description: 'The line, from 1.'}),
+            column: Type.Optional(annotated(Position, {description: 'The column in the line, from 1.'})),
+          },
+          {description: 'The place in the source, when known.'},
+        ),
+      ),
+    },
+    {description: 'Where an item was found: a file and, optionally, a place in it.'},
+  ),
 )
 
 const annotations = {
-  data: Type.Optional(Data),
-  previousIds: Type.Optional(PreviousIds),
-  evidence: Type.Optional(Type.Array(EvidenceSchema)),
-  confidence: Type.Optional(ConfidenceLevel),
+  data: Type.Optional(annotated(Data, {description: 'What the renderer shows, as JSON.'})),
+  previousIds: Type.Optional(
+    annotated(PreviousIds, {description: 'IDs the item had at earlier revisions, so a rename is not a removal and an addition.'}),
+  ),
+  evidence: Type.Optional(Type.Array(EvidenceSchema, {description: 'Where the item was found.'})),
+  confidence: Type.Optional(annotated(ConfidenceLevel, {description: 'How the item is known.'})),
 }
+const itemId = annotated(Text, {description: 'Identifies the item across revisions; entities and relationships share one set of IDs.'})
 
 /**
  * What a label or a part of one is, `code` or `text` (see `labelFormats`); the extraction schema's `$defs/labelFormat`.
@@ -89,7 +110,13 @@ export const LabelFormatSchema = define(
 export const LabelPartSchema = define(
   document,
   'labelPart',
-  Closed({text: Type.String({minLength: 1}), format: LabelFormatSchema}, {description: 'A run of the label, in one format.'}),
+  Closed(
+    {
+      text: Type.String({minLength: 1, description: "The run's text; never empty."}),
+      format: annotated(LabelFormatSchema, {description: 'What the run is.'}),
+    },
+    {description: 'One run of a label, in one format.'},
+  ),
 )
 
 // A label's format is presentation: it never changes the item's content, so a comparison doesn't count a change of
@@ -115,15 +142,34 @@ const labelFormatting = {
 export const EntitySchema = define(
   document,
   'entity',
-  Closed({id: Text, kind: Text, label: Type.String(), ...labelFormatting, ...annotations}),
+  Closed(
+    {
+      id: itemId,
+      kind: annotated(Text, {
+        description: 'What the entity is, such as `package`, `service` or `flag`; renderers and comparators key on it.',
+      }),
+      label: Type.String({description: "The entity's name as people read it."}),
+      ...labelFormatting,
+      ...annotations,
+    },
+    {description: 'One thing an extraction describes.'},
+  ),
 )
 /** The JSON Schema of a `Relationship`, the extraction schema's `$defs/relationship`: `labelParts` only with a `label`. */
 export const RelationshipSchema = define(
   document,
   'relationship',
   Closed(
-    {id: Text, kind: Text, from: Text, to: Text, label: Type.Optional(Type.String()), ...labelFormatting, ...annotations},
-    {dependentRequired: {labelParts: ['label']}},
+    {
+      id: itemId,
+      kind: annotated(Text, {description: 'What the link is, such as `depends-on` or `contains`.'}),
+      from: annotated(Text, {description: 'The ID of the entity the link starts at.'}),
+      to: annotated(Text, {description: 'The ID of the entity the link ends at.'}),
+      label: Type.Optional(Type.String({description: "The link's name as people read it, if it has one."})),
+      ...labelFormatting,
+      ...annotations,
+    },
+    {description: 'A directed link between two entities, by their IDs.', dependentRequired: {labelParts: ['label']}},
   ),
 )
 
@@ -176,7 +222,7 @@ export const VolatileSchema = define(
         description:
           'A JSON pointer under `/data/`, with RFC 6901 escapes; a `*` segment matches any object key or array index, so a key that is literally `*` cannot be addressed.',
       }),
-      tolerance: Type.Optional(ToleranceSchema),
+      tolerance: Type.Optional(annotated(ToleranceSchema, {description: 'How much a number may vary; absent for any difference.'})),
       generated: Type.Optional(
         Type.Literal(true, {
           description:
@@ -210,8 +256,8 @@ export const ExtractionSchema = define(
   undefined,
   Closed(
     {
-      protocolVersion: Type.Literal(0),
-      schema: DomainSchemaName,
+      protocolVersion: Type.Literal(0, {description: "The extractor protocol's version."}),
+      schema: annotated(DomainSchemaName, {description: 'The domain schema the extraction follows, such as `graph/v0`.'}),
       vocabularies: Type.Optional(
         Type.Array(VocabularyName, {
           description:
@@ -224,7 +270,10 @@ export const ExtractionSchema = define(
         description:
           "The extraction's entities: as many as its definition's `execution.maxEntities` allows (50,000 by default), at most 250,000.",
       }),
-      relationships: Type.Array(RelationshipSchema, {maxItems: maxRelationships}),
+      relationships: Type.Array(RelationshipSchema, {
+        maxItems: maxRelationships,
+        description: "The extraction's relationships: directed links between its entities, by their IDs.",
+      }),
       volatile: Type.Optional(
         Type.Array(VolatileSchema, {
           maxItems: maxVolatileDeclarations,
@@ -249,7 +298,7 @@ export const ExtractionSchema = define(
             'unknown, never present; v1 will require it. Part of the digest when written.',
         }),
       ),
-      metadata: Type.Optional(Data),
+      metadata: Type.Optional(annotated(Data, {description: 'Data about the extraction as a whole.'})),
     },
     {
       description: 'One aspect of the code at one revision, as produced by an extractor on stdout.',

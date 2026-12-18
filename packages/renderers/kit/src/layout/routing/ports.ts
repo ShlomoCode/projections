@@ -4,6 +4,7 @@ import {hubPortSpacing} from '../../graph-canvas/fan-in.js'
 import {entryInset, layoutEpsilon} from '../../constants.js'
 import {compareIds} from '../model.js'
 import type {RoutingContext, Segment} from './context.js'
+import {replan} from './segment.js'
 import {build} from './build.js'
 import {enterable} from './boundaries.js'
 
@@ -38,7 +39,7 @@ export function assign(ctx: RoutingContext, target: string, ordered: readonly Se
   for (const [index, segment] of ordered.entries()) {
     const end = at(inFace(target), middle + offsets[index]!)
     const moved = !segment.end || Math.hypot(segment.end.x - end.x, segment.end.y - end.y) > layoutEpsilon
-    segment.end = end
+    replan(segment, {end})
     // A route already built follows its port.
     if (moved && segment.route) build(ctx, segment)
   }

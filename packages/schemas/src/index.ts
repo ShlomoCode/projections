@@ -78,6 +78,7 @@ export {
   labelFormats,
   maxJsxNameLength,
   maxPackageNameLength,
+  maxRendererNests,
   maxRendererPaceStepMs,
   maxRendererSourcePathLength,
   maxRendererStyles,

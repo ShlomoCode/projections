@@ -275,8 +275,17 @@ test('the development server serves the generated entry, and makes a mounting en
     return {server, text}
   }
   try {
-    const generated = await serve({view: 'src/view.js', kit: join(root, 'kit').replaceAll('\\', '/')})
+    const generated = await serve({view: 'src/view.js', kit: join(root, 'kit').replaceAll('\\', '/'), nests: ['graph']})
     try {
+      // The manifest a development server serves is the one the build writes, declarations included.
+      assert.deepEqual(JSON.parse(await generated.text('/__projections/renderer.json')), {
+        format: 'projections.renderer',
+        version: 0,
+        name: 'flags',
+        title: 'Flags',
+        handles: [],
+        nests: ['graph'],
+      })
       const page = await generated.text('/')
       // The renderer starts once a local Inspector's check probe has loaded, so the probe listens before the renderer
       // says it's ready.
@@ -319,6 +328,7 @@ test("a renderer's source renderer.json declares its build as data, and the buil
       entry: 'src/main.jsx',
       jsx: {factory: 'h', fragment: 'Fragment'},
       styles: ['src/outline.css'],
+      nests: ['graph'],
     }),
     'renderer/src/outline.css': '.outline { color: rebeccapurple }\n',
     'renderer/src/main.jsx': [
@@ -343,6 +353,7 @@ test("a renderer's source renderer.json declares its build as data, and the buil
       title: 'Outline',
       handles: [],
       comparisonModes: ['side-by-side'],
+      nests: ['graph'],
     })
   } finally {
     delete globalThis.drawn

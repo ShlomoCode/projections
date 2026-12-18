@@ -449,6 +449,23 @@ test('the conventions schema takes the shared sections, and rejects an unknown o
   assert.equal(validate('conventions', {fields: {'1st': {on: ['column'], tag: 'pii'}}}), false)
 })
 
+test("a definition's conventions are checked against its built-in's own sections", () => {
+  const prisma = conventions => ({id: 'database', extractor: 'prisma-schema', renderer: 'database', inputs: {conventions}})
+  assert.equal(validate('definition', prisma({fields: {pii: {on: ['column', 'enum'], tag: 'pii'}}})), true)
+  assert.equal(validate('definition', prisma({fields: {pii: {on: ['index'], tag: 'pii'}}})), false)
+  assert.equal(validate('definition', prisma({naming: {tables: {prefix: 'shop_'}}})), false)
+  // So are an upstream entry's.
+  const upstream = conventions => ({
+    id: 'database',
+    renderer: 'database',
+    extractor: {command: ['node', 'x.mjs'], upstream: {schema: {extractor: 'prisma-schema', inputs: {conventions}}}},
+  })
+  assert.equal(validate('definition', upstream({fields: {pii: {on: ['column'], tag: 'pii'}}})), true)
+  assert.equal(validate('definition', upstream({naming: {tables: {prefix: 'shop_'}}})), false)
+  // Another extractor's inputs are its own.
+  assert.equal(validate('definition', {...prisma({}), extractor: 'repository-map', inputs: {conventions: {anything: 1}}}), true)
+})
+
 test("a definition's kinds present their fields: a phrase of 1 to 64 characters for each of at most 16 fields", () => {
   const presenting = fields => ({...definition, presentation: {kinds: {dependencies: {color: 'blue', fields}}}})
   const fields = count => Object.fromEntries(Array.from({length: count}, (_, index) => [`field${index}`, {phrase: 'requires'}]))
@@ -764,6 +781,7 @@ test('the renderer manifest schema follows parseRendererManifest: names, handles
   assert.equal(validate('renderer', valid), true)
   assert.equal(validate('renderer', {...valid, title: '🧭'.repeat(200)}), true)
   assert.equal(validate('renderer', {format: 'projections.renderer', version: 0, name: 'x', title: 'X', handles: []}), true)
+  assert.equal(validate('renderer', {...valid, nests: ['graph', 'dag']}), true)
   for (const invalid of [
     {...valid, extra: true},
     {...valid, name: 'Basic'},
@@ -777,6 +795,9 @@ test('the renderer manifest schema follows parseRendererManifest: names, handles
     {...valid, accepts: [{schema: 'graph/v9'}]},
     {...valid, accepts: [{schema: 'graph/v0', vocabulary: 'unknown/v0'}]},
     {...valid, accepts: [{schema: 'graph/v0'}, {schema: 'graph/v0'}]},
+    {...valid, nests: []},
+    {...valid, nests: ['graph', 'graph']},
+    {...valid, nests: ['a/b']},
   ]) {
     assert.equal(validate('renderer', invalid), false, JSON.stringify(invalid))
   }

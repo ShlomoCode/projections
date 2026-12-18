@@ -457,6 +457,98 @@ The Linguist release the language table was generated from, for example `v9.7.0`
 
 ## Presentation (`@githubnext/projections-sdk/renderer`)
 
+### `AlignedItem`
+
+```ts
+interface AlignedItem<T>
+```
+
+An alignment step with its item: one both sequences keep or `before` alone has (from `before`), or one `after` adds.
+
+| Member | Signature | Description |
+|---|---|---|
+| `item` | `item: T` | The item, from `before` unless it was added. |
+| `op` | `op: AlignStep["op"]` | `same` for an item both sequences keep, `removed` for one only `before` has, `added` for one only `after` has. |
+
+### `alignedItems`
+
+```ts
+alignedItems<T>(before: Array<T>, after: Array<T>, steps: Array<AlignStep>): Array<AlignedItem<T>>
+```
+
+An alignment's steps with their items (`AlignedItem`), for a caller that reads the items rather than their indices.
+
+### `AlignLimits`
+
+```ts
+interface AlignLimits
+```
+
+How much work an alignment may do before it gives up on a shortest one (`Alignment.minimal`).
+
+| Member | Signature | Description |
+|---|---|---|
+| `budget` | `budget?: number` | Upper bound on edit distance × items compared, the work the search may do. Defaults to `alignBudget`. |
+| `maxDistance` | `maxDistance?: number` | Upper bound on the edit distance searched. Defaults to `alignMaxDistance`. |
+
+### `Alignment`
+
+```ts
+interface Alignment
+```
+
+Two sequences aligned (`alignSequences`): every item's step, and whether the alignment is a shortest one.
+
+| Member | Signature | Description |
+|---|---|---|
+| `minimal` | `minimal: boolean` | False when the limits stopped the search and the changed middle reads as replaced whole: removed, then added. |
+| `steps` | `steps: Array<AlignStep>` | Every item of both sequences once, in order: `same` and `removed` steps spell `before`, `same` and `added` `after`. |
+
+### `AlignOptions`
+
+```ts
+interface AlignOptions extends AlignLimits
+```
+
+How `alignSequences` searches: its limits, which of several shortest alignments it keeps, and whether it trims.
+
+| Member | Signature | Description |
+|---|---|---|
+| `budget` | `budget?: number` | Upper bound on edit distance × items compared, the work the search may do. Defaults to `alignBudget`. |
+| `maxDistance` | `maxDistance?: number` | Upper bound on the edit distance searched. Defaults to `alignMaxDistance`. |
+| `ties` | `ties?: AlignTies` | Which of several equally short alignments to keep (`AlignTies`). Defaults to `reading`. |
+| `trim` | `trim?: boolean` | Keep the items both sequences start and end with first, in linear time, and search only the middle between them: fast for long texts changed in one place. The budget is spent on the middle alone. |
+
+### `alignSequences`
+
+```ts
+alignSequences<T>(before: Array<T>, after: Array<T>, key?: (item: T) => string, options?: AlignOptions): Alignment
+```
+
+Aligns two sequences: the items both keep, in order, and the ones only `before` or only `after` has, by index, in
+reading order. Items are equal when `key` gives them the same string (by default, the item as a string). The
+alignment is a shortest one (Myers' algorithm, in memory the square of the edit distance), the tie-break choosing
+among several (`ties`), unless the limits stop the search: then the changed middle reads as removed whole, then
+added whole, and `minimal` is false.
+
+### `AlignStep`
+
+```ts
+type AlignStep = { after: number; before: number; op: "same" } | { after: number; op: "added" } | { before: number; op: "removed" }
+```
+
+One step of an alignment: an item both sequences keep, or one only `before` or only `after` has, by its index.
+
+### `AlignTies`
+
+```ts
+type AlignTies = "classic" | "reading"
+```
+
+Which of several equally short alignments to keep. `reading` (the default) reads from the start, keeping each item
+as soon as it can and removing before it adds: the longest-common-subsequence order the word diffs read in.
+`classic` keeps the alignment of Myers' own backtrack, which line diffs read in.
+
 ### `BasisValue`
 
 ```ts
@@ -1039,6 +1131,45 @@ type LabelSource = { vocabularies?: ("agentic-workflows/v0" | "aspire/v0" | "dep
 
 What `labelRuns` reads of the extraction an item comes from: the vocabularies it declares.
 
+### `Line`
+
+```ts
+interface Line
+```
+
+One line of text and the terminator that ended it (`''` for a final line without one).
+
+| Member | Signature | Description |
+|---|---|---|
+| `eol` | `eol: "" \| "\n" \| "\r" \| "\r\n"` | The terminator that ended the line: LF, CRLF, CR, or none for a final line without one. |
+| `text` | `text: string` | The line's text, without its terminator. |
+
+### `lineDiff`
+
+```ts
+lineDiff(beforeText: string, afterText: string, limits?: AlignLimits): LineDiff
+```
+
+A line diff of two texts. Lines are equal only when their text and their terminator match, so line-ending and
+final-newline changes show as changed lines. Common leading and trailing lines are kept in linear time and the
+middle is aligned in Myers' classic order (`alignSequences`), within `limits`, beyond which the middle shows as
+wholly replaced (`minimal: false`).
+
+### `LineDiff`
+
+```ts
+interface LineDiff
+```
+
+A line diff of two texts (`lineDiff`): both texts' lines, and the steps that align them.
+
+| Member | Signature | Description |
+|---|---|---|
+| `after` | `after: Array<Line>` | The lines of the text after. |
+| `before` | `before: Array<Line>` | The lines of the text before. |
+| `minimal` | `minimal: boolean` | False when the limits replaced the changed middle wholesale instead of finding a minimal diff. |
+| `steps` | `steps: Array<AlignStep>` | Every line of both sides once, by index, in order; within a run of changes, removals precede additions. |
+
 ### `matchesFilter`
 
 ```ts
@@ -1454,6 +1585,15 @@ label, then its own `label` when it has one, for example "api → serde (depends
 (a version range such as `*`, a port) rarely says what it connects, so a control named by it alone reads
 "Inspect relationship *".
 
+### `removalsFirst`
+
+```ts
+removalsFirst(steps: Array<AlignStep>): Array<AlignStep>
+```
+
+Steps with each run of changes (the steps between two `same` ones) reordered to its removals, then its additions:
+the conventional reading order of a line diff.
+
 ### `reviewSentence`
 
 ```ts
@@ -1594,6 +1734,14 @@ snapshotChanges<T extends { id: string }>(entities: Array<T>): Array<EntityChang
 ```
 
 Rows for a single extraction's items: each `unchanged`, with only `after`, under its own ID, in the given order.
+
+### `splitLines`
+
+```ts
+splitLines(text: string): Array<Line>
+```
+
+Splits text into lines, keeping each line's terminator. A trailing terminator ends the last line rather than starting an empty one.
 
 ### `statisticsCount`
 
@@ -2095,6 +2243,14 @@ One run of a word diff: text both passages share, or text only one has.
 |---|---|---|
 | `op` | `op: "added" \| "removed" \| "same"` | `same` for text both passages have, `removed` for text only `before` has, `added` for text only `after` has. |
 | `text` | `text: string` | The run's text, never empty: the `same` and `removed` runs spell `before`, the `same` and `added` runs `after`. |
+
+### `wordTokens`
+
+```ts
+wordTokens(text: string): Array<string>
+```
+
+Splits text into words, runs of space and single marks of punctuation: the tokens a word diff compares, which spell the text.
 
 ### `wrapAttribute`
 
@@ -3220,6 +3376,7 @@ Manifest each renderer bundle ships as `renderer.json` beside its `index.html`.
 | `format` | `format: "projections.renderer"` | Identifies the file as a renderer manifest. |
 | `handles` | `handles: Array<string>` | Definition renderer names this bundle presents, for example `["graph", "dag"]`. |
 | `name` | `name: string` | Bundle directory name, for example `basic`. |
+| `nests` | `nests?: Array<string>` | The built-in renderers this one runs in frames of its own (`document-request`), by name or a name one handles. Hosts supply a custom renderer only these, and a page that carries a custom renderer carries only these besides the built-in renderer for its schema; absent, it nests none. |
 | `nouns` | `nouns?: Readonly<Record<string, DeclaredNoun \| false>>` | The renderer's words for the kinds it draws; absent means it declares none. See `DeclaredNouns`. |
 | `title` | `title: string` | The renderer's human-readable name, which hosts show in their messages and menus; 1 to 200 characters. |
 | `version` | `version: 0` | The manifest format version; hosts reject any other. |
@@ -3921,6 +4078,7 @@ A renderer bundle's build. Give exactly one of `view` and `entry`:
 | `jsx` | `jsx?: RendererJsx` | How to compile JSX (see `RendererJsx`); absent, Vite reads `tsconfig.json`. |
 | `kit` | `kit?: string` | With `view`: the renderer kit the generated entry mounts with (default `@githubnext/projections-sdk/kit`): it imports `mountRenderer` from its `/react` entry and its styles from `/react.css`. |
 | `name` | `name: string` | Bundle name, a lowercase identifier; the host serves the bundle at `renderers/<name>/`. |
+| `nests` | `nests?: Array<string>` | The built-in renderers this one runs in frames of its own (`embedRenderer`, `document-request`), written to `renderer.json`. Hosts supply a custom renderer only these; absent, it nests none. |
 | `nouns` | `nouns?: Readonly<Record<string, DeclaredNoun \| false>>` | The renderer's words for the kinds it draws (see `DeclaredNouns`), written to `renderer.json` and, with `view`, passed to `mountRenderer` unless the view's `options` give nouns of their own. With `entry`, pass the same object to `mountRenderer`, where function nouns may refine it. |
 | `outDir` | `outDir?: string` | Output directory (default `dist`). |
 | `styles` | `styles?: Array<string>` | Plain CSS stylesheets to include besides those the renderer's modules import, relative to the package. |
@@ -4071,6 +4229,7 @@ A renderer package's source `renderer.json`: its manifest and its build, declare
 | `handles` | `handles: Array<string>` | Definition renderer names this bundle presents, for example `["graph", "dag"]`. |
 | `jsx` | `jsx?: RendererJsx` | How to compile JSX; absent, the build reads `tsconfig.json`. |
 | `name` | `name: string` | Bundle directory name, for example `basic`. |
+| `nests` | `nests?: Array<string>` | The built-in renderers this one runs in frames of its own (`document-request`), by name or a name one handles. Hosts supply a custom renderer only these, and a page that carries a custom renderer carries only these besides the built-in renderer for its schema; absent, it nests none. |
 | `nouns` | `nouns?: Readonly<Record<string, DeclaredNoun \| false>>` | The renderer's words for the kinds it draws; absent means it declares none. See `DeclaredNouns`. |
 | `runtime` | `runtime: "none" \| "react" \| "sdk"` | The shared runtime the host supplies: `react`, `sdk` or `none`. |
 | `styles` | `styles?: Array<string>` | Plain CSS stylesheets to include besides those its modules import. |

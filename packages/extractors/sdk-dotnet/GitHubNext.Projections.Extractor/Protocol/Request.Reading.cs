@@ -94,11 +94,15 @@ public sealed partial class Request
         return read;
     }
 
-    /// <summary>Whether <paramref name="version"/> is this protocol's: the number 0, however JSON writes it.</summary>
+    /// <summary>
+    /// Whether <paramref name="version"/> is this protocol's: the number 0, however JSON writes it (<c>0.0</c>,
+    /// <c>0e10</c>), every digit before its exponent 0. Read as a double, <c>1e-400</c> would be 0 too.
+    /// </summary>
     private static bool SpeaksThisProtocol(JsonNode? version) =>
         version is JsonValue number
-        && number.GetValueKind() == JsonValueKind.Number
-        && number.GetValue<double>() == Contract.ProtocolVersion;
+        && number.TryGetValue<JsonElement>(out var element)
+        && element.ValueKind == JsonValueKind.Number
+        && element.GetRawText().Split('e', 'E')[0].All(digit => digit is '0' or '.' or '-');
 
     /// <summary>All of <paramref name="input"/>, failing past the most a request may hold with its upstream extractions.</summary>
     private static byte[] Bounded(Stream input)

@@ -32,8 +32,16 @@ public class RequestTests
     }
 
     [Theory]
+    [InlineData("1e-400")]
+    [InlineData("0.5")]
+    public void ANumberThatIsNotZeroIsNotThisProtocolEvenWhereADoubleWouldRoundIt(string version) =>
+        Assert.Throws<FormatException>(() => Request.Read(RequestJson().Replace("\"protocolVersion\": 0", $"\"protocolVersion\": {version}", StringComparison.Ordinal)));
+
+    [Theory]
     [InlineData("0.0")]
     [InlineData("0e0")]
+    [InlineData("0e10")]
+    [InlineData("-0")]
     public void ProtocolZeroIsReadHoweverJsonWritesIt(string version)
     {
         var request = Request.Read(RequestJson().Replace("\"protocolVersion\": 0", $"\"protocolVersion\": {version}", StringComparison.Ordinal));

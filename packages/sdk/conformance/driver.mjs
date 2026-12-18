@@ -51,8 +51,10 @@ function protocol(testCase) {
   })
   // fail() writes its report on stdout and exits with status 1; anything else that writes exits with 0.
   if (run.status === (testCase.fail ? 1 : 0) && run.stdout) return {value: JSON.parse(run.stdout)}
-  const error = /^error: (.*)$/mu.exec(run.stderr)
-  return error ? {error: error[1]} : {error: `the extractor exited with ${run.status}: ${run.stderr}`}
+  // An error is its message only from an extractor that failed and wrote nothing: one that also wrote, or exited 0,
+  // broke the protocol, and the case says so.
+  const error = run.status !== 0 && !run.stdout ? /^error: (.*)$/mu.exec(run.stderr) : null
+  return error ? {error: error[1]} : {error: `the extractor exited with ${run.status}, stdout ${JSON.stringify(run.stdout)}: ${run.stderr}`}
 }
 
 const families = {

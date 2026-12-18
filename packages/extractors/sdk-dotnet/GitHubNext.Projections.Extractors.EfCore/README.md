@@ -11,6 +11,11 @@ application's own EF Core (`efcore.table`, `efcore.column`, `efcore.key`,
 `columns`, `keys`, `indexes`, `check-constraints`, `foreign-keys` and
 `limitations`. Each reads the facts and draws into the composition's `Graph`;
 `EfCoreSchema.Draw(facts, passes)` runs them and returns the extraction.
+`EfCoreSchema.Main(passes)` is the whole extractor: it builds the project the
+definition names with the repository's own `dotnet`, runs the prebuilt .NET
+helper in its own process to gather the facts, runs the passes and writes the
+extraction. The built-in is `EfCoreSchema.Main()` with `Defaults`
+([`cmd/efcore-schema`](../cmd/efcore-schema/Program.cs)).
 
 ## Extending
 
@@ -41,8 +46,13 @@ var keyed = new Pass<SchemaComposition>("tables-have-primary-keys", composition 
     }
 });
 
-var passes = EfCoreSchema.Defaults.After(EfCoreSchema.KeysPass, keyed);
+return EfCoreSchema.Main(EfCoreSchema.Defaults.After(EfCoreSchema.KeysPass, keyed));
 ```
+
+Built ahead of extraction by a prepare step, the program runs as a custom
+extractor with the repository's .NET 10
+(`"command": ["dotnet", "tools/Shop.Projections/bin/Release/net10.0/Shop.Projections.dll"]`),
+with the `inputs` and `execution.environment` `efcore-schema` takes.
 
 The built-in's items stay as `Defaults` draw them, which
 `GitHubNext.Projections.Extractor.Testing`'s `Preservation.Compose` checks; the

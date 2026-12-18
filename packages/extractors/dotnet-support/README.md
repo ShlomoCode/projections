@@ -95,6 +95,11 @@ access for the helper are not required. The helper targets .NET 8 with
 the selected SDK's Roslyn targets that SDK's runtime. Grant
 `DOTNET_ROLL_FORWARD` through `execution.environment` to override this.
 
+`efcore-schema` also needs the **.NET 10 runtime** installed beside that SDK.
+Its extraction is drawn in C# by `GitHubNext.Projections.Extractors.EfCore`
+(`packages/extractors/sdk-dotnet`), whose prebuilt program runs on .NET 10 and
+runs the helper as before; without that runtime it fails naming the requirement.
+
 The helper is compiled against the Roslyn 4.8 reference assemblies of .NET SDK
 8.0.100; a newer SDK's compiler satisfies that reference. A repository that
 replaces the compiler (for example with `Microsoft.Net.Compilers.Toolset`)
@@ -477,8 +482,13 @@ files appears; the helper therefore adds nothing to `THIRD_PARTY_NOTICES.txt`.
 Restoring those reference packages needs NuGet access (or a populated package
 cache) at build time only. Without a usable SDK, the build prints a warning and
 omits the helper; set `PROJECTIONS_REQUIRE_HELPERS=1` to fail instead (CI does
-when `native` is enabled). SDK failures such as restore or compile errors always
-fail the build. After changing package references, regenerate the lock file with
+when `native` is enabled). The same script publishes the .NET built-ins'
+programs (`packages/extractors/sdk-dotnet/cmd/<built-in>`) with the .NET SDK
+`packages/extractors/sdk-dotnet/global.json` pins into
+`packages/extractors/sdk-dotnet/cmd/publish/`, which the CLI embeds beside the
+helper; they too hold only first-party assemblies. SDK failures such as restore
+or compile errors always fail the build. After changing package references,
+regenerate the lock file with
 `dotnet restore helper/Projections.Dotnet.csproj --force-evaluate`.
 
 ## Validation and CI
@@ -527,8 +537,9 @@ and run `dotnet-public-api` from the standalone executable.
 
 An enabled native switch **fails**, rather than skips, when SDKs, NuGet
 packages, provider native dependencies or builds are missing/broken. CI should
-provision Rust and .NET 8 with `actions/setup-dotnet` (`dotnet-version: 8.0.x`),
-then execute the command above with `dotnet` on PATH. Cache NuGet packages, not
+provision Rust and .NET 8 with `actions/setup-dotnet` (`dotnet-version: 8.0.x`)
+and the .NET 10 SDK `sdk-dotnet/global.json` pins (`global-json-file`), then
+execute the command above with `dotnet` on PATH. Cache NuGet packages, not
 historical application binaries. The Projections build needs HTTPS to the
 configured NuGet feed (this repository's `nuget.config` selects
 packagefeedproxy.microsoft.io; or a prepopulated cache) to publish the helper;

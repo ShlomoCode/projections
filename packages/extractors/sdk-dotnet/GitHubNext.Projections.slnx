@@ -4,6 +4,9 @@
   <Project Path="GitHubNext.Projections.Extractors.DotnetServices/GitHubNext.Projections.Extractors.DotnetServices.csproj" />
   <Project Path="GitHubNext.Projections.Extractors.EfCore/GitHubNext.Projections.Extractors.EfCore.csproj" />
   <Project Path="GitHubNext.Projections.Extractors.PublicApi/GitHubNext.Projections.Extractors.PublicApi.csproj" />
+  <Folder Name="/cmd/">
+    <Project Path="cmd/efcore-schema/Projections.EfCoreSchema.csproj" />
+  </Folder>
   <Folder Name="/conformance/">
     <Project Path="conformance/GitHubNext.Projections.Extractor.Conformance.csproj" />
   </Folder>

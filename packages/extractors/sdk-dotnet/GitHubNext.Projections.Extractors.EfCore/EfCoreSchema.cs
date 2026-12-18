@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GitHubNext.Projections.Extractor;
+using GitHubNext.Projections.Extractors.Dotnet;
 
 namespace GitHubNext.Projections.Extractors.EfCore;
 
@@ -13,7 +14,7 @@ namespace GitHubNext.Projections.Extractors.EfCore;
 public static class EfCoreSchema
 {
     /// <summary>The built-in's ID.</summary>
-    public const string Extractor = "efcore-schema";
+    public const string Id = "efcore-schema";
 
     /// <summary>The domain schema it draws.</summary>
     public const string Schema = "database/v0";
@@ -170,6 +171,55 @@ public static class EfCoreSchema
     /// <summary>The built-in's passes, in its order: what <c>efcore-schema</c> draws.</summary>
     public static Passes<SchemaComposition> Defaults { get; } =
         new(Tables, Columns, Keys, Indexes, CheckConstraints, ForeignKeys, Limitations);
+
+    /// <summary>
+    /// Runs the built-in as an extractor process, with <paramref name="passes"/> (by default <see cref="Defaults"/>):
+    /// <c>return EfCoreSchema.Main(EfCoreSchema.Defaults.After(EfCoreSchema.KeysPass, conventions));</c>. It builds the
+    /// project the definition names with the repository's own <c>dotnet</c>, runs the prebuilt helper on it in its own
+    /// process, reads the facts the helper gathers, runs the passes over them and writes the extraction.
+    /// </summary>
+    /// <param name="passes">The passes to run; <see cref="Defaults"/> when null.</param>
+    /// <returns>The process's exit code.</returns>
+    public static int Main(Passes<SchemaComposition>? passes = null) =>
+        global::GitHubNext.Projections.Extractor.Extractor.Main(request => Extract(request, passes));
+
+    /// <summary>
+    /// The extraction of the request's definition, as <see cref="Main"/> writes it: a snapshot or a revision without
+    /// what the inputs name as it is, else what <paramref name="passes"/> draw from the facts the helper gathers.
+    /// </summary>
+    /// <param name="request">The extractor request.</param>
+    /// <param name="passes">The passes to run; <see cref="Defaults"/> when null.</param>
+    public static Extraction Extract(Request request, Passes<SchemaComposition>? passes = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (helper, installed) = DotnetHelper.Locate();
+        var read = DotnetHelper.Read(request, Contract, helper, facts: true, installed);
+        if (read.Kind == HelperReadKind.Extraction)
+        {
+            return read.Value.Deserialize<Extraction>()!;
+        }
+
+        var extraction = Draw(Facts.Read(read.Value!.ToJsonString(), EfCoreFacts.Kinds), passes);
+        Validate(JsonSerializer.SerializeToNode(extraction)!.AsObject());
+        return extraction;
+    }
+
+    /// <summary>What the built-in reads from the helper, and the check its extraction passes.</summary>
+    private static readonly HelperContract Contract = new(Id, Schema, Composition: true, Validate);
+
+    /// <summary>Every column must have <c>data.type</c>, its store type.</summary>
+    private static void Validate(JsonObject extraction)
+    {
+        foreach (var node in extraction["entities"]?.AsArray() ?? [])
+        {
+            var column = node?["kind"] is JsonValue kind && kind.GetValueKind() == JsonValueKind.String && kind.GetValue<string>() == "column";
+            var typed = node?["data"]?["type"] is JsonValue type && type.GetValueKind() == JsonValueKind.String;
+            if (column && !typed)
+            {
+                throw new InvalidOperationException("Every EF Core column must have data.type");
+            }
+        }
+    }
 
     /// <summary>The extraction <paramref name="passes"/> (by default <see cref="Defaults"/>) draw from <paramref name="facts"/>.</summary>
     /// <param name="facts">The facts the helper gathered, read with <see cref="EfCoreFacts.Kinds"/>.</param>

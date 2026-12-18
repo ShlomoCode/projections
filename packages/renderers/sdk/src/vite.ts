@@ -12,6 +12,7 @@ import {
   type RendererCapabilities,
   type RendererManifest,
 } from './protocol.js'
+import {nestedNames} from './protocol/manifest.js'
 import {
   defaultRendererSource,
   esbuildJsx,
@@ -79,6 +80,11 @@ export interface RendererBuildOptions {
    * `mountRenderer` from its `/react` entry and its styles from `/react.css`.
    */
   kit?: string
+  /**
+   * The built-in renderers this one runs in frames of its own (`embedRenderer`, `document-request`), written to
+   * `renderer.json`. Hosts supply a custom renderer only these; absent, it nests none.
+   */
+  nests?: readonly string[]
   /** How to compile JSX (see `RendererJsx`); absent, Vite reads `tsconfig.json`. */
   jsx?: RendererJsx
   /** Plain CSS stylesheets to include besides those the renderer's modules import, relative to the package. */
@@ -106,6 +112,24 @@ const preInitScript =
 /** Makes text safe inside an inline `<script>` or `<style>` element. */
 function inline(text: string, element: 'script' | 'style'): string {
   return text.replace(new RegExp(`</(${element})`, 'gi'), '<\\/$1')
+}
+
+/**
+ * The manifest `options` declare, as the build writes it to `renderer.json` and a development server serves it at
+ * `/__projections/renderer.json`: one function, so the two never disagree.
+ */
+function rendererManifestOf(options: Omit<RendererBuildOptions, 'entry' | 'outDir'>): RendererManifest {
+  return {
+    format: 'projections.renderer',
+    version: 0,
+    name: options.name,
+    title: options.title,
+    handles: [...(options.handles ?? [])],
+    ...(options.comparisonModes ? {comparisonModes: [...options.comparisonModes]} : {}),
+    ...(options.accepts ? {accepts: options.accepts.map(item => ({...item}))} : {}),
+    ...(options.nouns ? {nouns: {...options.nouns}} : {}),
+    ...(options.nests ? {nests: [...options.nests]} : {}),
+  }
 }
 
 /**
@@ -158,16 +182,7 @@ ${inline(script.code, 'script')}</script>
 </body>
 </html>
 `
-        const manifest: RendererManifest = {
-          format: 'projections.renderer',
-          version: 0,
-          name: options.name,
-          title: options.title,
-          handles: options.handles ?? [],
-          ...(options.comparisonModes ? {comparisonModes: [...options.comparisonModes]} : {}),
-          ...(options.accepts ? {accepts: options.accepts.map(item => ({...item}))} : {}),
-          ...(options.nouns ? {nouns: {...options.nouns}} : {}),
-        }
+        const manifest = rendererManifestOf(options)
         this.emitFile({type: 'asset', fileName: 'index.html', source: html})
         this.emitFile({type: 'asset', fileName: 'renderer.json', source: `${JSON.stringify(manifest, null, 2)}\n`})
         this.emitFile({type: 'asset', fileName: 'THIRD_PARTY_NOTICES.txt', source: notices})
@@ -216,16 +231,7 @@ export function rendererDevContentSecurityPolicy(origin: string): string {
  * server runs, `rendererDevServerFile` records its URL.
  */
 export function rendererDevServerPlugin(options: Omit<RendererBuildOptions, 'outDir'>): Plugin {
-  const manifest = (): RendererManifest => ({
-    format: 'projections.renderer',
-    version: 0,
-    name: options.name,
-    title: options.title,
-    handles: options.handles ?? [],
-    ...(options.comparisonModes ? {comparisonModes: [...options.comparisonModes]} : {}),
-    ...(options.accepts ? {accepts: options.accepts.map(item => ({...item}))} : {}),
-    ...(options.nouns ? {nouns: {...options.nouns}} : {}),
-  })
+  const manifest = () => rendererManifestOf(options)
   return {
     name: 'projections-renderer-dev-server',
     apply: 'serve',
@@ -439,6 +445,7 @@ export function rendererConfig(options: RendererBuildOptions | RendererSourceBui
   if (options.nouns && !parseDeclaredNouns(options.nouns)) {
     throw new Error('Renderer nouns must map kinds to a singular and plural noun, or to false')
   }
+  if (options.nests && !nestedNames(options.nests)) throw new Error('Renderer nests must be distinct built-in renderer names')
   return {
     publicDir: false,
     ...(options.jsx ? {esbuild: esbuildJsx(options.jsx)} : {}),

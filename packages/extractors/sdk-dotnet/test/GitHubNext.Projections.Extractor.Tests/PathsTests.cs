@@ -52,6 +52,24 @@ public sealed class PathsTests : IDisposable
     }
 
     [Fact]
+    public void ANamedPipeIsNotReadAsAFile()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Opened without waiting for a writer, it is refused rather than read as empty.
+        using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", Path.Join(root, "pipe")))
+        {
+            mkfifo.WaitForExit();
+        }
+
+        Assert.Throws<IOException>(() => RepositoryPaths.ReadFile(Path.Join(root, "pipe"), 100));
+        Assert.Throws<IOException>(() => Request("{}").ReadBytes("pipe"));
+    }
+
+    [Fact]
     public void AFileIsReadWithinItsBound()
     {
         Write("big.txt", new string('x', 100));

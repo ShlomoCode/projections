@@ -116,23 +116,34 @@ internal sealed class Dotnet
 
     /// <summary>
     /// Restores of the project in <paramref name="directory" /> use the granted <c>NUGET_PACKAGES</c>, else the folder
-    /// <see cref="Packages" /> chooses (or the repository's configuration does), and share NuGet's locks with every other
-    /// extraction using that folder (<see cref="Scratch" />).
+    /// <see cref="Packages" /> chooses (or the repository's configuration does), with an HTTP cache of its own
+    /// (<see cref="HttpCache" />), and share NuGet's locks for both with every other extraction using that folder
+    /// (<see cref="Scratch" />).
     /// </summary>
     internal void UsePackages(Request request, string directory, string scratch)
     {
         // Each project chooses its own folders: an earlier project's NUGET_PACKAGES would hide this one's nuget.config
         // from the probe, and its scratch folder would lock another folder. A granted variable is the definition's,
         // never in this environment.
-        Environment.Remove("NUGET_PACKAGES");
-        Environment.Remove("NUGET_SCRATCH");
+        foreach (var derived in new[] { "NUGET_PACKAGES", "NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH" })
+        {
+            Environment.Remove(derived);
+        }
+
         var (packages, set) = granted.TryGetValue("NUGET_PACKAGES", out var named) ? (named, true) : Packages(request, directory, scratch);
 
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the Rust
         // extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if (!ScratchGranted(request) && !NativePaths.StartsWith(packages, scratch))
+        if (!Granted(request, "NUGET_SCRATCH") && !NativePaths.StartsWith(packages, scratch))
         {
             Environment["NUGET_SCRATCH"] = Path.Join(packages, Scratch);
+        }
+
+        // NuGet's HTTP cache, which those locks cover too, goes with the packages folder: by default it is the user's own
+        // on Windows, which extractions restoring into other folders, under other locks, would share.
+        if (!Granted(request, "NUGET_HTTP_CACHE_PATH"))
+        {
+            Environment["NUGET_HTTP_CACHE_PATH"] = Path.Join(packages, HttpCache);
         }
 
         if (set)
@@ -270,9 +281,16 @@ internal sealed class Dotnet
     /// </summary>
     internal const string Scratch = ".projections-scratch";
 
-    /// <summary>Whether the definition grants a <c>NUGET_SCRATCH</c>, which then applies as it is.</summary>
-    private static bool ScratchGranted(Request request) =>
-        request.ToolEnvironment(["NUGET_SCRATCH"]).TryGetValue("NUGET_SCRATCH", out var value) && value.Length > 0;
+    /// <summary>
+    /// NuGet's HTTP cache (<c>NUGET_HTTP_CACHE_PATH</c>) for restores into a packages folder, inside it, unless the
+    /// definition grants one: the lock folder (<see cref="Scratch" />) is the packages folder's, so the HTTP cache its
+    /// locks cover is too. No package ID can name it.
+    /// </summary>
+    internal const string HttpCache = ".projections-http-cache";
+
+    /// <summary>Whether the definition grants the variable <paramref name="name" />, which then applies as it is.</summary>
+    private static bool Granted(Request request, string name) =>
+        request.ToolEnvironment([name]).TryGetValue(name, out var value) && value.Length > 0;
 
     /// <summary>
     /// Asks NuGet, from the project directory and without user-level configuration, which <c>globalPackagesFolder</c> the

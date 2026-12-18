@@ -59,6 +59,9 @@ internal sealed class FakeDotnet : IDisposable
     /// <summary>Whether the build leaves a named pipe where MSBuild writes its results (on Unix).</summary>
     internal bool ResultsPipe { get; set; }
 
+    /// <summary>Whether the build leaves its results file read-only (on Unix).</summary>
+    internal bool ResultsReadOnly { get; set; }
+
     /// <summary>What a failing <c>dotnet nuget locals</c> writes to stderr.</summary>
     internal string? FailedNuget { get; set; }
 
@@ -76,6 +79,9 @@ internal sealed class FakeDotnet : IDisposable
 
     /// <summary>What the build with EnableWindowsTargeting writes when it fails too.</summary>
     internal string? WindowsFailure { get; set; }
+
+    /// <summary>What the helper writes to stdout when it succeeds; an empty extraction unless set.</summary>
+    internal string? HelperWrites { get; set; }
 
     /// <summary>What the helper writes to stderr when it fails.</summary>
     internal string? FailedHelper { get; set; }
@@ -96,11 +102,11 @@ internal sealed class FakeDotnet : IDisposable
     internal string Project => Path.Join(Repository, "App.csproj");
 
     /// <summary>What <paramref name="contract" />'s built-in reads with <paramref name="inputs" /> (by default, App.csproj with this <c>dotnet</c>).</summary>
-    internal HelperRead Collect(HelperContract contract, JsonObject? inputs = null, bool installed = true, bool keepReceivedJson = true)
+    internal HelperRead Collect(HelperContract contract, JsonObject? inputs = null, bool installed = true, bool keepReceivedJson = true, bool facts = false)
     {
         Configure();
         inputs ??= new JsonObject { ["project"] = "App.csproj", ["dotnet"] = Executable };
-        return DotnetHelper.Read(Request(inputs, contract.Id, keepReceivedJson: keepReceivedJson), contract, Helper, facts: false, installed, Diagnostics);
+        return DotnetHelper.Read(Request(inputs, contract.Id, keepReceivedJson: keepReceivedJson), contract, Helper, facts, installed, Diagnostics);
     }
 
     /// <summary>A request in the repository for a definition of <paramref name="extractor" /> with <paramref name="inputs" />, granting <see cref="User" />.</summary>
@@ -185,14 +191,8 @@ internal sealed class FakeDotnet : IDisposable
     private void Configure()
     {
         File.WriteAllText(Path.Join(fake, "results.json"), Results);
-        if (ResultsPipe)
-        {
-            File.WriteAllText(Path.Join(fake, "results.pipe"), "");
-        }
-        else
-        {
-            File.Delete(Path.Join(fake, "results.pipe"));
-        }
+        Mark("results.pipe", ResultsPipe);
+        Mark("results.read-only", ResultsReadOnly);
 
         Answer("msbuild", $"MSBuild version {Msbuild}\n{Msbuild}\n", Warnings.GetValueOrDefault("msbuild"));
         if (FailedNuget is not null)
@@ -203,7 +203,7 @@ internal sealed class FakeDotnet : IDisposable
         {
             Answer("nuget", RepositoryPackages is null ? null : $"global-packages: {RepositoryPackages}/\n", Warnings.GetValueOrDefault("nuget"));
         }
-        Answer("helper", FailedHelper is null ? HelperOutput : "", FailedHelper ?? Warnings.GetValueOrDefault("helper"), FailedHelper is null ? 0 : 1);
+        Answer("helper", FailedHelper is null ? HelperWrites ?? HelperOutput : "", FailedHelper ?? Warnings.GetValueOrDefault("helper"), FailedHelper is null ? 0 : 1);
         if (Windows)
         {
             Answer("build", $"{Netsdk1100} [{Project}]\n", code: 1);
@@ -213,6 +213,19 @@ internal sealed class FakeDotnet : IDisposable
         {
             Answer("build", FailedBuild, FailedBuild is null ? Warnings.GetValueOrDefault("build") : null, FailedBuild is null ? 0 : 1);
             Answer("build-windows", null);
+        }
+    }
+
+    /// <summary>Leaves the marker file <paramref name="name" /> for the script when <paramref name="set" />, else removes it.</summary>
+    private void Mark(string name, bool set)
+    {
+        if (set)
+        {
+            File.WriteAllText(Path.Join(fake, name), "");
+        }
+        else
+        {
+            File.Delete(Path.Join(fake, name));
         }
     }
 
@@ -272,6 +285,7 @@ internal sealed class FakeDotnet : IDisposable
               done
               if [ -n "$results" ]; then
                 if [ -f "$fake/results.pipe" ]; then /usr/bin/mkfifo "$results"; else /bin/cat "$fake/results.json" > "$results"; fi
+                if [ -f "$fake/results.read-only" ]; then /bin/chmod 444 "$results"; fi
                 echo "Build succeeded."
               else
                 /bin/cat "$fake/results.json"

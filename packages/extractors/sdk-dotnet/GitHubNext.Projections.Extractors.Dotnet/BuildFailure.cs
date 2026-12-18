@@ -77,6 +77,15 @@ internal static class BuildFailure
         return Extractor.Extractor.Fail(summary, located);
     }
 
+    /// <summary>
+    /// The distinct errors the failed <c>dotnet</c> command in <paramref name="error" />'s chain reported, in order, from
+    /// all it said (<see cref="DotnetOutput.SaidInFull" />): each <c>CODE: message</c>, or its message when it has no
+    /// code, without the paths MSBuild puts around it or a URL's credentials. A warning is none, even one that quotes an
+    /// error.
+    /// </summary>
+    internal static List<string> ReportedErrors(Exception error) =>
+        [.. Errors(DotnetOutput.SaidInFull(error)).Select(found => found.Code is { } code ? $"{code}: {found.Message}" : found.Message)];
+
     /// <summary>The distinct error lines of what a build said, parsed, in order.</summary>
     internal static List<MsbuildError> Errors(string said)
     {

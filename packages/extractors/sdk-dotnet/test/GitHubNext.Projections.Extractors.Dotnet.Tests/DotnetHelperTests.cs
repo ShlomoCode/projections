@@ -411,6 +411,90 @@ public sealed class DotnetHelperTests
     }
 
     [Fact]
+    public void NugetsHttpCacheGoesWithThePackagesFolder()
+    {
+        static string? Cache((string Name, string Value)[] user)
+        {
+            using var fake = new FakeDotnet("http-cache");
+            foreach (var (name, value) in user)
+            {
+                fake.User[name] = value;
+            }
+
+            fake.Collect(Api);
+            var build = fake.Runs().FindIndex(argv => argv[1] == "build");
+            return fake.Environments()[build].GetValueOrDefault("NUGET_HTTP_CACHE_PATH");
+        }
+
+        // Its locks are the packages folder's, so it is too: by default it is the user's own on Windows.
+        Assert.Equal(Path.Join("/users/me", ".nuget", "packages", ".projections-http-cache"), Cache([(Home, "/users/me")]));
+        Assert.Equal(Path.Join("/ci/nuget", ".projections-http-cache"), Cache([("NUGET_PACKAGES", "/ci/nuget")]));
+        // A granted one applies as it is.
+        Assert.Equal("/ci/http", Cache([(Home, "/users/me"), ("NUGET_HTTP_CACHE_PATH", "/ci/http")]));
+    }
+
+    [Fact]
+    public void ARunForFactsReturnsWhatTheHelperGatheredAsItIs()
+    {
+        // A facts document has none of an extraction's fields: it reaches the extractor library unchecked.
+        const string gathered = """{"factsVersion":0,"gatherer":{"name":"projections-dotnet","version":"1"},"facts":[]}""";
+        using var fake = new FakeDotnet("facts") { HelperWrites = gathered };
+
+        var read = fake.Collect(Api, facts: true);
+
+        Assert.Equal(HelperReadKind.Facts, read.Kind);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(gathered), read.Value), read.Value?.ToJsonString());
+    }
+
+    [Fact]
+    public void AFailedHelpersSummaryRightAfterTheStderrItsEndWasCutFromStaysFirst()
+    {
+        // The runner keeps the end of stderr from inside a line; the summary's marker is the first whole line after it.
+        using var fake = new FakeDotnet("helper-cut");
+        const string summary = "System.InvalidOperationException: the model could not be read";
+        fake.FailedHelper = $"{Repeat("x", 2 * Contract.MaxStderr)}\n{DotnetOutput.FailureMarker}\n{summary}\n";
+
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Api)).Message;
+
+        // It leads what the failure says, rather than following the note that earlier output was left out.
+        Assert.Contains($": {summary}", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWarningThatSaysErrorIsNoError()
+    {
+        static Exception Failed(string stdout) => new ToolFailedException("dotnet", 1, Encoding.UTF8.GetBytes(stdout), ReadOnlyMemory<byte>.Empty);
+
+        // The first error, not a warning before it that mentions one.
+        var error = Failed(
+            "/r/App.csproj : warning NU1801: An error occurred while retrieving package metadata for 'Example'.\n"
+            + "/r/App.csproj : error NU1101: Unable to find package Example. [/r/App.csproj]\n");
+        Assert.StartsWith("Skipped App.csproj (NU1101: Unable to find package Example.)", DotnetHelper.WindowsSkip("App.csproj", error), StringComparison.Ordinal);
+
+        // A warning quoting NETSDK1100 isn't the SDK refusing the project.
+        Assert.False(DotnetHelper.WindowsOnly(Failed(
+            "/r/App.csproj : warning MSB3277: error NETSDK1100: To build a project targeting Windows, set it.\n"
+            + "/r/Program.cs(1,1): error CS0103: The name 'x' does not exist in the current context [/r/App.csproj]\n")));
+        Assert.True(DotnetHelper.WindowsOnly(Failed($"{FakeDotnet.Netsdk1100} [/r/App.csproj]\n")));
+    }
+
+    [Fact]
+    public void ReadOnlyBuildResultsAreRead()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // The helper only reads them.
+        using var fake = new FakeDotnet("results-read-only") { ResultsReadOnly = true };
+
+        fake.Collect(Api);
+
+        Assert.EndsWith(DotnetHelper.HelperAssembly, fake.Runs()[^1][1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AStderrKeptFromInsideAFeedsCredentialsDoesNotShowThem()
     {
         // The runner keeps the end of stderr, which here starts inside the credentials, past the `://` that marks them.

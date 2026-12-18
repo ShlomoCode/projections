@@ -461,6 +461,35 @@ fn a_failure_is_told_by_its_first_error_even_past_the_end_its_message_keeps() {
 }
 
 #[test]
+fn a_warning_that_says_error_is_no_error() {
+    let failed = |stdout: &str| -> anyhow::Error {
+        Failure {
+            message: "dotnet exited with exit status: 1".into(),
+            stdout: stdout.as_bytes().to_vec(),
+            stderr: Vec::new(),
+        }
+        .into()
+    };
+    // The first error, not a warning before it that mentions one.
+    let error = failed(
+        "/r/App.csproj : warning NU1801: An error occurred while retrieving package metadata for 'Example'.\n\
+         /r/App.csproj : error NU1101: Unable to find package Example. [/r/App.csproj]\n",
+    );
+    assert!(
+        windows_skip("App.csproj", &error).starts_with("Skipped App.csproj (NU1101: Unable to find package Example.)"),
+        "{}",
+        windows_skip("App.csproj", &error)
+    );
+    // A warning quoting NETSDK1100 isn't the SDK refusing the project.
+    let error = failed(
+        "/r/App.csproj : warning MSB3277: error NETSDK1100: To build a project targeting Windows, set it.\n\
+         /r/Program.cs(1,1): error CS0103: The name 'x' does not exist in the current context [/r/App.csproj]\n",
+    );
+    assert!(!windows_only(&error));
+    assert!(windows_only(&failed(&format!("{NETSDK1100} [/r/App.csproj]\n"))));
+}
+
+#[test]
 fn each_project_a_dotnet_restores_chooses_its_own_packages_and_locks() {
     // One `Dotnet` restores several projects (nuget-dependencies): `configured` sets globalPackagesFolder in its
     // nuget.config, `plain` doesn't. NuGet's NUGET_PACKAGES, as in NuGet itself, overrides any configuration.
@@ -512,6 +541,30 @@ fn each_project_a_dotnet_restores_chooses_its_own_packages_and_locks() {
     // Nor does its scratch folder lock this one's folder.
     dotnet.use_packages(&cx, &plain, &scratch).unwrap();
     assert_eq!(chosen(&dotnet), in_users);
+}
+
+#[test]
+fn nugets_http_cache_goes_with_the_packages_folder() {
+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let cache = |user: &[(&str, &str)]| {
+        let fixture = installed("http-cache");
+        let mut fake = Fake::new(Some(fixture.0.join("collectors")), false);
+        fake.user = user.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+        fixture.collect(&fake).unwrap();
+        let runs = fake.runs();
+        let build = runs.iter().position(|argv| argv[1] == "build").unwrap();
+        fake.environments()[build].get("NUGET_HTTP_CACHE_PATH").cloned()
+    };
+    // Its locks are the packages folder's, so it is too: by default it is the user's own on Windows.
+    let users = Path::new("/users/me").join(".nuget").join("packages").join(toolchain::HTTP_CACHE);
+    assert_eq!(cache(&[(home, "/users/me")]), Some(users.to_string_lossy().into_owned()));
+    let ci = Path::new("/ci/nuget").join(toolchain::HTTP_CACHE);
+    assert_eq!(cache(&[("NUGET_PACKAGES", "/ci/nuget")]), Some(ci.to_string_lossy().into_owned()));
+    // A granted one applies as it is.
+    assert_eq!(
+        cache(&[(home, "/users/me"), ("NUGET_HTTP_CACHE_PATH", "/ci/http")]),
+        Some("/ci/http".into())
+    );
 }
 
 #[test]

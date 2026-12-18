@@ -82,6 +82,19 @@ pub(crate) fn build(cx: &Context, project: &str, error: anyhow::Error) -> anyhow
     fail(summary, Some(located))
 }
 
+/// The distinct errors the failed `dotnet` command in `error`'s chain reported, in order, from all it said
+/// ([`crate::said_in_full`]): each `CODE: message`, or its message when it has no code, without the paths MSBuild puts
+/// around it or a URL's credentials. A warning is none, even one that quotes an error.
+pub fn reported_errors(error: &anyhow::Error) -> Vec<String> {
+    errors(&crate::said_in_full(error))
+        .into_iter()
+        .map(|error| match error.code {
+            Some(code) => format!("{code}: {}", error.message),
+            None => error.message,
+        })
+        .collect()
+}
+
 /// The distinct error lines of what a build said, parsed, in order.
 fn errors(said: &str) -> Vec<Error> {
     let mut seen = BTreeSet::new();

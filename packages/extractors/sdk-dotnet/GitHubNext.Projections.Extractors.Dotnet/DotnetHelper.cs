@@ -180,20 +180,20 @@ internal static class DotnetHelper
         : $"The prebuilt .NET helper is missing from this source checkout ({helperPath}). Publish it explicitly with `node packages/extractors/dotnet-support/scripts/publish.mjs` (requires the .NET 8 SDK and NuGet access once); extraction never builds or restores the helper";
 
     /// <summary>
-    /// Whether <paramref name="path" /> is a regular file, as the helper needs to read the build results: one a named
-    /// pipe took the place of would keep it waiting for a writer. Opened for writing too, which no pipe waits on, it can
-    /// seek, as no pipe or socket can.
+    /// The size of <paramref name="path" /> when it is a regular file, reached without following a symlink, as the helper
+    /// needs to read the build results; <see langword="null" /> for anything else. It is opened without waiting, so a
+    /// named pipe in its place is refused rather than left to keep the helper waiting for a writer: one has no length.
     /// </summary>
-    internal static bool RegularFile(string path)
+    internal static long? RegularFileLength(string path)
     {
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-            return stream.CanSeek;
+            using var handle = NoFollow.OpenRead(path);
+            return RandomAccess.GetLength(handle);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -218,8 +218,7 @@ internal static class DotnetHelper
 
     /// <summary>Whether the failed <c>dotnet</c> command in <paramref name="error" />'s chain refused a Windows-only project (<see cref="WindowsOnlyCode" />).</summary>
     internal static bool WindowsOnly(Exception error) =>
-        Text.Lines(DotnetOutput.SaidInFull(error))
-            .Any(line => line.Contains("error", StringComparison.Ordinal) && line.Contains($"{WindowsOnlyCode}: ", StringComparison.Ordinal));
+        BuildFailure.ReportedErrors(error).Any(said => said.StartsWith($"{WindowsOnlyCode}: ", StringComparison.Ordinal));
 
     /// <summary>
     /// The limitation that skips the Windows-only <paramref name="project" /> whose build or restore with
@@ -228,38 +227,7 @@ internal static class DotnetHelper
     /// </summary>
     internal static string WindowsSkip(string project, Exception error)
     {
-        string? first = null;
-        foreach (var line in Text.Lines(DotnetOutput.SaidInFull(error)))
-        {
-            var at = line.IndexOf(" error ", StringComparison.Ordinal);
-            var marker = " error ".Length;
-            if (at < 0)
-            {
-                at = line.IndexOf("error ", StringComparison.Ordinal);
-                marker = "error ".Length;
-            }
-
-            if (at < 0)
-            {
-                continue;
-            }
-
-            var said = line[(at + marker)..].TrimStart(':', ' ').Trim();
-            // Without MSBuild's trailing `[project]` or a feed URL's credentials.
-            var bracket = said.LastIndexOf(" [", StringComparison.Ordinal);
-            if (bracket >= 0 && said.EndsWith(']'))
-            {
-                said = said[..bracket];
-            }
-
-            said = DotnetOutput.WithoutCredentials(said.TrimEnd());
-            if (said.Length > 0)
-            {
-                first = said;
-                break;
-            }
-        }
-
+        var first = BuildFailure.ReportedErrors(error).FirstOrDefault();
         return first switch
         {
             // Its message says to set EnableWindowsTargeting, which was already done.
@@ -431,13 +399,12 @@ internal static class DotnetHelper
 
             if (toFile)
             {
-                var results = new FileInfo(build);
-                if (!results.Exists || results.LinkTarget is not null || !RegularFile(build))
+                if (RegularFileLength(build) is not { } length)
                 {
                     throw new InvalidOperationException("MSBuild did not write the requested build results");
                 }
 
-                if (results.Length > MaxBuildResults)
+                if (length > MaxBuildResults)
                 {
                     throw new InvalidOperationException($"MSBuild build results exceed {Text.Number(MaxBuildResults)} bytes");
                 }
@@ -457,11 +424,12 @@ internal static class DotnetHelper
         string written;
         try
         {
-            written = dotnet.Run(request, root, [helperPath], received);
+            written = dotnet.RunUnabridged(request, root, [helperPath], received);
         }
         catch (Exception error)
         {
-            throw DotnetOutput.HelperSummaryFirst(error);
+            // Its summary is found in what it said as the runner kept it, before anything is taken out of that.
+            throw DotnetOutput.Redacted(DotnetOutput.HelperSummaryFirst(error));
         }
 
         var value = DotnetValues.ParseJson(written);

@@ -88,23 +88,33 @@ impl Dotnet {
     }
 
     /// Restores of the project in `directory` use the granted `NUGET_PACKAGES`,
-    /// else the folder [`packages`] chooses, and share NuGet's locks with every
-    /// other extraction using that folder ([`SCRATCH`]).
+    /// else the folder [`packages`] chooses, with an HTTP cache of its own
+    /// ([`HTTP_CACHE`]), and share NuGet's locks for both with every other
+    /// extraction using that folder ([`SCRATCH`]).
     pub fn use_packages(&mut self, cx: &Context, directory: &Path, scratch: &Path) -> Result<()> {
         // Each project chooses its own folders: an earlier project's NUGET_PACKAGES would hide this one's nuget.config
         // from the probe, and its scratch folder would lock another folder. A granted variable is the definition's,
         // never in this environment.
-        self.env.remove("NUGET_PACKAGES");
-        self.env.remove("NUGET_SCRATCH");
+        for derived in ["NUGET_PACKAGES", "NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH"] {
+            self.env.remove(derived);
+        }
         let (packages, set) = match self.granted.get("NUGET_PACKAGES") {
             Some(packages) => (PathBuf::from(packages), true),
             None => packages(cx, directory, &self.executable, &self.env, scratch)?,
         };
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the .NET
         // SDK's extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if !scratch_granted(cx) && !packages.starts_with(scratch) {
+        if !granted(cx, "NUGET_SCRATCH") && !packages.starts_with(scratch) {
             self.env
                 .insert("NUGET_SCRATCH".into(), packages.join(SCRATCH).to_string_lossy().into_owned());
+        }
+        // NuGet's HTTP cache, which those locks cover too, goes with the packages folder: by default it is the user's
+        // own on Windows, which extractions restoring into other folders, under other locks, would share.
+        if !granted(cx, "NUGET_HTTP_CACHE_PATH") {
+            self.env.insert(
+                "NUGET_HTTP_CACHE_PATH".into(),
+                packages.join(HTTP_CACHE).to_string_lossy().into_owned(),
+            );
         }
         if set {
             self.env.insert("NUGET_PACKAGES".into(), packages.to_string_lossy().into_owned());
@@ -177,11 +187,15 @@ fn nuget_home(cx: &Context) -> Option<PathBuf> {
 /// can name it.
 pub(crate) const SCRATCH: &str = ".projections-scratch";
 
-/// Whether the definition grants a `NUGET_SCRATCH`, which then applies as it is.
-fn scratch_granted(cx: &Context) -> bool {
-    cx.environment(&["NUGET_SCRATCH".into()])
-        .get("NUGET_SCRATCH")
-        .is_some_and(|value| !value.is_empty())
+/// NuGet's HTTP cache (`NUGET_HTTP_CACHE_PATH`) for restores into a packages
+/// folder, inside it, unless the definition grants one: the lock folder
+/// ([`SCRATCH`]) is the packages folder's, so the HTTP cache its locks cover is
+/// too. No package ID can name it.
+pub(crate) const HTTP_CACHE: &str = ".projections-http-cache";
+
+/// Whether the definition grants the variable `name`, which then applies as it is.
+fn granted(cx: &Context, name: &str) -> bool {
+    cx.environment(&[name.into()]).get(name).is_some_and(|value| !value.is_empty())
 }
 
 /// Asks NuGet, from the project directory and without user-level configuration,

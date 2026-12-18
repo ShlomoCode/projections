@@ -273,7 +273,10 @@ A project's `RestorePackagesPath` moves its restore without moving the lock
 folder: extractions that restore it into the same folder share locks when they
 share an environment, as one definition's do, but not when their definitions
 grant different `NUGET_PACKAGES`. Grant them one `NUGET_SCRATCH` to share them
-then.
+then. NuGet's HTTP cache, which the same locks cover, goes with the packages
+folder too, `.projections-http-cache` inside it, unless `NUGET_HTTP_CACHE_PATH`
+is granted: by default it is the user's own on Windows, where extractions
+restoring into different packages folders would share it under different locks.
 
 ### Helper location
 

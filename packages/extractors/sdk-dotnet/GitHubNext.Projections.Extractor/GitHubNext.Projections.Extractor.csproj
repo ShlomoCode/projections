@@ -11,5 +11,6 @@
     <InternalsVisibleTo Include="GitHubNext.Projections.Extractor.Testing" />
     <InternalsVisibleTo Include="GitHubNext.Projections.Extractor.Conformance" />
     <InternalsVisibleTo Include="GitHubNext.Projections.Extractors.Dotnet.Tests" />
+    <InternalsVisibleTo Include="GitHubNext.Projections.Extractors.Dotnet" />
   </ItemGroup>
 </Project>

@@ -228,7 +228,7 @@ test("a file's name, drawn in the label layer apart from its circle, is read as 
   const sampled = await stage.measure<EntitySample[]>('samples')
   const named = await stage.frame
     .locator('.fp-labels [data-projections-category-of]')
-    .evaluateAll(parts => parts.map(part => ({id: part.getAttribute('data-projections-category-of') ?? '', text: part.textContent ?? ''})))
+    .evaluateAll(parts => parts.map(part => ({id: part.getAttribute('data-projections-category-of') ?? '', text: part.textContent})))
   expect(named.length).toBeGreaterThan(0)
   for (const {id, text} of named) {
     const sample = sampled.find(candidate => candidate.key === id)

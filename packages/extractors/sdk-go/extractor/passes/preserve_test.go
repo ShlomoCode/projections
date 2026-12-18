@@ -175,3 +175,47 @@ func TestPreserveRefusesAnEquivalentAValueItCannotDetach(t *testing.T) {
 		t.Fatalf("Preserve = %v, want it to refuse the comparison", err)
 	}
 }
+
+type ref *node
+
+type key struct{ Name *string }
+
+func (k key) MarshalText() ([]byte, error) { return []byte(*k.Name), nil }
+
+func TestPreserveCopiesMapKeysAndKeepsNamedPointerTypes(t *testing.T) {
+	name := "api"
+	builtIn := func() (extractor.Extraction, error) {
+		data := map[string]any{"ref": ref(&node{Name: "root"}), "owners": map[key]int{{Name: &name}: 1}}
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", data)}}, nil
+	}
+	extend := func() (extractor.Extraction, error) {
+		e, _ := builtIn()
+		name = "billing"
+		return e, nil
+	}
+	sameRef := func(before, after any) bool {
+		_ = before.(extractor.Entity).Data["ref"].(ref)
+		return true
+	}
+	found, err := Preserve(builtIn, extend, sameRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for owner := range found.BuiltIn.Entities[0].Data["owners"].(map[key]int) {
+		if *owner.Name != "api" {
+			t.Errorf("the built-in's key is now %s", *owner.Name)
+		}
+	}
+}
+
+func TestPreserveRejectsAConfidenceTheSchemaLacks(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) { return extractor.Extraction{}, nil }
+	extend := func() (extractor.Extraction, error) {
+		entity := service("api", nil)
+		entity.Confidence = "bogus"
+		return extractor.Extraction{Entities: []extractor.Entity{entity}}, nil
+	}
+	if _, err := Preserve(builtIn, extend, nil); err == nil || !strings.Contains(err.Error(), `"bogus"`) {
+		t.Fatalf("Preserve = %v, want the unknown confidence", err)
+	}
+}

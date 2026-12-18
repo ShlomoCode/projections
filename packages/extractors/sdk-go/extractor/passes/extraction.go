@@ -22,7 +22,33 @@ func drawn(e extractor.Extraction) (extractor.Extraction, error) {
 			return e, fmt.Errorf("Relationship %s has an endpoint not drawn by the extraction", relationship.ID)
 		}
 	}
+	if err := confident(e); err != nil {
+		return e, err
+	}
 	return e, identities(e)
+}
+
+// confident fails for an item whose confidence isn't one the schema has: Confidence is a string, so a Go extraction can
+// hold another.
+func confident(e extractor.Extraction) error {
+	check := func(id string, confidence extractor.Confidence) error {
+		switch confidence {
+		case "", extractor.Authoritative, extractor.Derived, extractor.Inferred:
+			return nil
+		}
+		return fmt.Errorf("Item %s has confidence %q, not authoritative, derived or inferred", id, confidence)
+	}
+	for _, entity := range e.Entities {
+		if err := check(entity.ID, entity.Confidence); err != nil {
+			return err
+		}
+	}
+	for _, relationship := range e.Relationships {
+		if err := check(relationship.ID, relationship.Confidence); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // identities fails for a previous ID the extraction can't mean: one of its current IDs, one an item claims twice, or one

@@ -88,7 +88,8 @@ func (c *copier) reference(v reflect.Value) (reflect.Value, error) {
 	}
 	switch v.Kind() {
 	case reflect.Pointer:
-		out := reflect.New(v.Type().Elem())
+		// Converted back, so a named pointer type (type Ref *Node) stays one.
+		out := reflect.New(v.Type().Elem()).Convert(v.Type())
 		c.seen[key] = out
 		inner, err := c.copy(v.Elem())
 		if err == nil {
@@ -99,11 +100,15 @@ func (c *copier) reference(v reflect.Value) (reflect.Value, error) {
 		out := reflect.MakeMap(v.Type())
 		c.seen[key] = out
 		for entry := v.MapRange(); entry.Next(); {
+			copiedKey, err := c.copy(entry.Key())
+			if err != nil {
+				return out, err
+			}
 			value, err := c.copy(entry.Value())
 			if err != nil {
 				return out, err
 			}
-			out.SetMapIndex(entry.Key(), value)
+			out.SetMapIndex(copiedKey, value)
 		}
 		return out, nil
 	default:

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
+import {plain} from '../../kit/test/markup.mjs'
 import {writtenParameters} from '../node_modules/.cache/test/parameters.js'
 import {Segments} from '../node_modules/.cache/test/runs.js'
 import {contractSignatures} from '../node_modules/.cache/test/signature-contracts.js'
@@ -113,7 +114,7 @@ test("a parameter appended after the others marks it, not the comma before it (t
   assert.equal(signatureLayout(segments), 'inline')
   const markup = renderToStaticMarkup(createElement(Segments, {segments}))
   assert.deepEqual(
-    [...markup.matchAll(/<ins[^>]*>(.*?)<\/ins>/gu)].map(([, run]) => run.replaceAll(/<[^>]+>/gu, '')),
+    [...markup.matchAll(/<ins[^>]*>(.*?)<\/ins>/gu)].map(([, run]) => plain(run)),
     ['signal?: AbortSignal'],
   )
   // Without a contract the token diff keeps the same rule.
@@ -201,13 +202,7 @@ test('a reordered parameter reads as moved, not removed and added', () => {
     )
   }
   const markup = renderToStaticMarkup(createElement(Segments, {segments}))
-  assert.equal(
-    markup
-      .replaceAll(/<[^>]+>/gu, '')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>'),
-    after,
-  )
+  assert.equal(plain(markup).replaceAll('&lt;', '<').replaceAll('&gt;', '>'), after)
   assert.match(markup, /<mark class="api-moved" data-change-hue="moved">/u)
   assert.equal(signatureLayout(segments), 'inline')
   // Swapped: one of the two moved.

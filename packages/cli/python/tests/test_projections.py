@@ -227,6 +227,11 @@ class FailureTest(unittest.TestCase):
         cut = "a" * 980 + " https://user:" + "t" * 100 + "@example.test"
         self.assertEqual(projections._report._failure_summary(RuntimeError(cut)), "a" * 980 + "…")
 
+    def test_a_message_with_an_undecodable_byte_is_escaped(self):
+        summary = projections._report._failure_summary(RuntimeError("schema \udcff missing"))
+        self.assertEqual(summary, "schema \\udcff missing")
+        summary.encode("utf-8")
+
     def test_result_writes_nothing_once_a_failure_report_holds_stdout(self):
         with fresh_result() as stdout:
             projections._extracted.append(True)

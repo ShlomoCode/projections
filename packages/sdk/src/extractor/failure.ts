@@ -22,7 +22,8 @@ function bounded(text: string): string {
 
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
 function messageOf(thrown: unknown): string {
-  if (isError(thrown)) return thrown.message
+  // An error's message, when it's a string: one built by hand can hold anything.
+  if (isError(thrown)) return typeof thrown.message === 'string' ? thrown.message : ''
   if (typeof thrown === 'string') return thrown
   if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
   if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()

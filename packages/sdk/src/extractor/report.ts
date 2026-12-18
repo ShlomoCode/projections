@@ -87,6 +87,9 @@ export function warn(warning: Diagnostic | string): void {
 /** The warnings reported so far, for `result()`. */
 export const warnings = (): readonly Diagnostic[] => reported
 
+/** Whether the extraction is on stdout: a failure after it is the log's alone, since stdout holds one document. */
+let extracted = false
+
 /**
  * Ends the extractor because it failed for `summary`, the first error it found being `first` (a string is one without
  * a location): writes the failure report to stdout, with the warnings reported so far, and the failure to stderr, and
@@ -102,15 +105,13 @@ export function fail(summary: string, first?: Diagnostic | string): never {
     failure: {summary, ...(located ? {first: located} : {})},
     ...(reported.length ? {warnings: reported} : {}),
   }
-  // Written at once: the process exits next.
+  // Written at once: the process exits next. Stdout holds its one document now, whatever throws while it exits.
   writeSync(1, JSON.stringify(report))
+  extracted = true
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
   writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
 }
-
-/** Whether the extraction is on stdout: a failure after it is the log's alone, since stdout holds one document. */
-let extracted = false
 
 /** Records that `result()` wrote the extraction. */
 export function wroteExtraction(): void {

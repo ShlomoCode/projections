@@ -111,7 +111,8 @@ def _failure_summary(error):
     for _ in range(_MAX_CAUSES):
         if at is None:
             break
-        message = str(at).strip()
+        # A lone surrogate (a POSIX file name's undecodable byte) as escape text: the report must encode as UTF-8.
+        message = str(at).encode("utf-8", "backslashreplace").decode("utf-8").strip()
         if message and message not in parts:
             parts.append(message)
         at = at.__cause__

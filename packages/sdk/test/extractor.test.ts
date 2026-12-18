@@ -201,3 +201,26 @@ test('an uncaught error shows its causes in the log', () => {
     (error: {stderr: string}) => error.stderr.includes('[cause]') && error.stderr.includes('the inner detail'),
   )
 })
+
+test('an error whose message is not a string has the shared summary', () => {
+  const error = new Error('replaced')
+  Object.defineProperty(error, 'message', {value: null})
+  assert.equal(failureSummary(error), 'The extractor failed')
+})
+
+test('a failure report is the only document even when an exit listener throws', () => {
+  const script = [
+    `import {fail} from ${JSON.stringify(sdk)}`,
+    `import {reportFailures} from ${JSON.stringify(new URL('../src/extractor/report.ts', import.meta.url).href)}`,
+    `reportFailures()`,
+    `process.on('exit', () => { throw new Error('the listener failed') })`,
+    `fail('The schema has no tables')`,
+  ].join('\n')
+  assert.throws(
+    () => execFileSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}),
+    (error: {stdout: string}) => {
+      const written: unknown = JSON.parse(error.stdout)
+      return typeof written === 'object' && written !== null && 'failure' in written
+    },
+  )
+})

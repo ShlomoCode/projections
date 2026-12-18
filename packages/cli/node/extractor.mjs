@@ -228,7 +228,7 @@ function bounded(text) {
 }
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
 function messageOf(thrown) {
-  if (isError(thrown)) return thrown.message
+  if (isError(thrown)) return typeof thrown.message === 'string' ? thrown.message : ''
   if (typeof thrown === 'string') return thrown
   if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
   if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
@@ -330,6 +330,8 @@ function warn(warning) {
 }
 /** The warnings reported so far, for `result()`. */
 const warnings = () => reported
+/** Whether the extraction is on stdout: a failure after it is the log's alone, since stdout holds one document. */
+let extracted = false
 /**
  * Ends the extractor because it failed for `summary`, the first error it found being `first` (a string is one without
  * a location): writes the failure report to stdout, with the warnings reported so far, and the failure to stderr, and
@@ -353,12 +355,11 @@ function fail(summary, first) {
     ...(reported.length ? {warnings: reported} : {}),
   }
   writeSync(1, JSON.stringify(report))
+  extracted = true
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
   writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
 }
-/** Whether the extraction is on stdout: a failure after it is the log's alone, since stdout holds one document. */
-let extracted = false
 /** Records that `result()` wrote the extraction. */
 function wroteExtraction() {
   extracted = true

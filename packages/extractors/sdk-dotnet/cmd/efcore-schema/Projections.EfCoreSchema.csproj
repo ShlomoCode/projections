@@ -12,7 +12,6 @@
     <RollForward>Major</RollForward>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>embedded</DebugType>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../GitHubNext.Projections.Extractors.EfCore/GitHubNext.Projections.Extractors.EfCore.csproj" />

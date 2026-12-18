@@ -195,6 +195,46 @@ pub const DUPLICATE_ID: &str = "Two items have the id {id}; entities and relatio
 
 Said when two items share an ID.
 
+### `contract::messages::EXTENSION_AMBIGUOUS_PREVIOUS_ID`
+
+```rust
+pub const EXTENSION_AMBIGUOUS_PREVIOUS_ID: &str = "Ambiguous previous ID {id}"
+```
+
+Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.
+
+### `contract::messages::EXTENSION_CHANGED_ITEM`
+
+```rust
+pub const EXTENSION_CHANGED_ITEM: &str = "The extension changed built-in item {id}"
+```
+
+Said when an extension's extraction has an item of the built-in's, changed.
+
+### `contract::messages::EXTENSION_CHANGED_SCHEMA`
+
+```rust
+pub const EXTENSION_CHANGED_SCHEMA: &str = "The extension changed the built-in schema"
+```
+
+Said when an extension's extraction has another schema than the built-in's.
+
+### `contract::messages::EXTENSION_LOST_ITEM`
+
+```rust
+pub const EXTENSION_LOST_ITEM: &str = "The extension lost built-in item {id}"
+```
+
+Said when an extension's extraction lacks an item the built-in's has.
+
+### `contract::messages::EXTENSION_NOT_DETERMINISTIC`
+
+```rust
+pub const EXTENSION_NOT_DETERMINISTIC: &str = "The extension is not deterministic"
+```
+
+Said when an extension draws another extraction when run again on the same input.
+
 ### `contract::messages::EXTRACTION_UNKNOWN_FIELD`
 
 ```rust
@@ -282,6 +322,30 @@ pub const NO_ROOT: &str = "This request has no repository.root, so the extractor
 ```
 
 Said when the request has no repository root to read files from.
+
+### `contract::messages::NUMBER_NOT_FINITE`
+
+```rust
+pub const NUMBER_NOT_FINITE: &str = "JSON numbers are finite, not {value}"
+```
+
+Said when a value to write as JSON holds a number JSON cannot hold.
+
+### `contract::messages::PASS_DUPLICATE`
+
+```rust
+pub const PASS_DUPLICATE: &str = "the composition has two passes named `{name}`; its passes are {passes}"
+```
+
+Said when a composition has two passes with one name.
+
+### `contract::messages::PASS_MISSING`
+
+```rust
+pub const PASS_MISSING: &str = "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}"
+```
+
+Said when a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have.
 
 ### `contract::messages::REQUEST_NO_PROTOCOL_VERSION`
 
@@ -468,6 +532,17 @@ pub fn canonical(path: &Path) -> Result<PathBuf>
 `fs::canonicalize`, without the `\\?\` verbatim prefix Windows adds whenever the
 ordinary spelling denotes the same path. Tools such as MSBuild can't expand
 wildcards under verbatim paths, so every path handed to a tool uses this.
+
+### `canonical_json`
+
+```rust
+pub fn canonical_json(value: &Value) -> Result<String>
+```
+
+`value` as RFC 8785 canonical JSON: object keys in UTF-16 code-unit order,
+numbers and strings as JavaScript's `JSON.stringify` writes them, no
+whitespace. These are the bytes the Engine hashes. (A `Value` holds no
+number JSON can't, so the other SDKs' error for one has no case here.)
 
 ### `database_extraction`
 
@@ -1258,6 +1333,11 @@ The shared protocol messages, each with `{placeholder}`s the SDK fills.
 | `DIAGNOSTIC_NEEDS_MESSAGE` | `pub const DIAGNOSTIC_NEEDS_MESSAGE: &str = "{label} needs a message, a nonempty string, not {message}"` | Said when a diagnostic's message is not a nonempty string. |
 | `DIAGNOSTIC_NOT_OBJECT` | `pub const DIAGNOSTIC_NOT_OBJECT: &str = "{label} must be a string or an object with a message, not {kind}"` | Said when a warning or failure detail is neither a message nor an object with one. |
 | `DUPLICATE_ID` | `pub const DUPLICATE_ID: &str = "Two items have the id {id}; entities and relationships share one set of IDs"` | Said when two items share an ID. |
+| `EXTENSION_AMBIGUOUS_PREVIOUS_ID` | `pub const EXTENSION_AMBIGUOUS_PREVIOUS_ID: &str = "Ambiguous previous ID {id}"` | Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID. |
+| `EXTENSION_CHANGED_ITEM` | `pub const EXTENSION_CHANGED_ITEM: &str = "The extension changed built-in item {id}"` | Said when an extension's extraction has an item of the built-in's, changed. |
+| `EXTENSION_CHANGED_SCHEMA` | `pub const EXTENSION_CHANGED_SCHEMA: &str = "The extension changed the built-in schema"` | Said when an extension's extraction has another schema than the built-in's. |
+| `EXTENSION_LOST_ITEM` | `pub const EXTENSION_LOST_ITEM: &str = "The extension lost built-in item {id}"` | Said when an extension's extraction lacks an item the built-in's has. |
+| `EXTENSION_NOT_DETERMINISTIC` | `pub const EXTENSION_NOT_DETERMINISTIC: &str = "The extension is not deterministic"` | Said when an extension draws another extraction when run again on the same input. |
 | `EXTRACTION_UNKNOWN_FIELD` | `pub const EXTRACTION_UNKNOWN_FIELD: &str = "An extraction has no field {field}; besides its entities and relationships it may have {fields}"` | Said when the extraction has a field the protocol does not define. |
 | `FAIL_NEEDS_SUMMARY` | `pub const FAIL_NEEDS_SUMMARY: &str = "{function} needs a summary, a nonempty string, not {summary}"` | Said when a failure's summary is not a nonempty string. |
 | `FILE_LIST_NOT_PATHS` | `pub const FILE_LIST_NOT_PATHS: &str = "The revision's file list {file} is not an array of paths"` | Said when the runner's listing of the revision's files is not a JSON array of strings. |
@@ -1269,6 +1349,9 @@ The shared protocol messages, each with `{placeholder}`s the SDK fills.
 | `ITEMS_NOT_COLLECTION` | `pub const ITEMS_NOT_COLLECTION: &str = "{field} must be an array of objects, or an object of them keyed by ID, not {kind}"` | Said when entities or relationships are neither a list nor a map keyed by ID. |
 | `NO_REQUEST` | `pub const NO_REQUEST: &str = "No extractor request on stdin. Projections sends one when it runs this extractor (projections show -p <id> --trust); to run it by hand, pipe a request in"` | Said when stdin is a terminal, so no runner sent a request. |
 | `NO_ROOT` | `pub const NO_ROOT: &str = "This request has no repository.root, so the extractor can't read the examined revision"` | Said when the request has no repository root to read files from. |
+| `NUMBER_NOT_FINITE` | `pub const NUMBER_NOT_FINITE: &str = "JSON numbers are finite, not {value}"` | Said when a value to write as JSON holds a number JSON cannot hold. |
+| `PASS_DUPLICATE` | `` pub const PASS_DUPLICATE: &str = "the composition has two passes named `{name}`; its passes are {passes}" `` | Said when a composition has two passes with one name. |
+| `PASS_MISSING` | `` pub const PASS_MISSING: &str = "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}" `` | Said when a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have. |
 | `REQUEST_NO_PROTOCOL_VERSION` | `pub const REQUEST_NO_PROTOCOL_VERSION: &str = "The extractor request has no protocolVersion; this module speaks {protocolVersion}. Use the module of the Projections that runs the extractor"` | Said when the request has no protocol version. |
 | `REQUEST_NOT_JSON` | `pub const REQUEST_NOT_JSON: &str = "The extractor request on stdin is not JSON: {error}"` | Said when the request is not JSON. |
 | `REQUEST_NOT_OBJECT` | `pub const REQUEST_NOT_OBJECT: &str = "The extractor request on stdin is not a JSON object"` | Said when the request is JSON but not an object. |
@@ -1431,6 +1514,55 @@ pub use projections_extractor_sdk::contract::MAX_WARNINGS;
 ```
 
 The most warnings one extraction reports; the rest are dropped.
+
+### `passes`
+
+```rust
+pub mod passes
+```
+
+Passes: the named steps a composable built-in runs over its state, and the operations an extension composes them
+with ([the pass contract](https://github.com/githubnext/projections/blob/main/docs/design/extractor-passes.md)). A
+library names its state's `State` family and its `defaults()`; an extension is the defaults with passes of its own
+put before or after a named one, one replaced or one removed. A state that borrows (the extractor's context, say)
+is a family over that borrow, so one composition runs over any of them:
+
+```rust
+use projections_extractor_sdk::passes::{self, State};
+
+pub struct Database<'c> {
+    pub files: &'c [String],
+    pub tables: usize,
+}
+
+/// The family of [`Database`]s, whatever they borrow.
+pub enum Databases {}
+impl State for Databases {
+    type At<'c> = Database<'c>;
+}
+
+pub type Pass = passes::Pass<Databases>;
+pub type Passes = passes::Passes<Databases>;
+
+pub fn defaults() -> Passes {
+    Passes::from(vec![Pass::new("tables", |database| {
+        database.tables = database.files.len();
+        Ok(())
+    })])
+}
+```
+
+A state that borrows nothing is `Plain`: `passes::Passes<Plain<Schema>>`.
+
+A composition that names a pass it doesn't have, or has two passes with one name, fails when it is checked or run,
+before any pass runs, with the first such failure: so an earlier pass's error can't hide it.
+
+| Member | Signature | Description |
+|---|---|---|
+| `Pass` | `pub struct Pass<S: State> { .. }` | One named step of a composition. |
+| `Passes` | `pub struct Passes<S: State>(pub Vec<Pass<S>>)` | An ordered composition. Its passes are public, so a library can build one from a list; `Passes::check` still finds two passes with one name among them. |
+| `Plain` | `pub struct Plain<T>(_)` | The family of a state that borrows nothing: `T` itself. |
+| `State` | `pub trait State` | The states a composition's passes run over: one type for each lifetime its state borrows for (`At<'c>`), so a pass written once runs over the state of any run. |
 
 ### `PROTOCOL_VERSION`
 
@@ -1613,6 +1745,19 @@ links, only the columns their tables have.
 |---|---|---|
 | `has_column` | `fn has_column(&self, name: &str) -> bool;` | Whether the table has a column named `name`. |
 | `id` | `fn id(&self) -> &str;` | The table's item ID. |
+
+### `passes::State`
+
+```rust
+pub trait State
+```
+
+The states a composition's passes run over: one type for each lifetime its state borrows for (`At<'c>`), so a
+pass written once runs over the state of any run.
+
+| Member | Signature | Description |
+|---|---|---|
+| `At` | `type At` | The state, borrowing for `'c`. |
 
 ## Types
 
@@ -2011,6 +2156,48 @@ Captured output of a completed tool process.
 |---|---|---|
 | `stderr` | `pub stderr: String` |  |
 | `stdout` | `pub stdout: String` |  |
+
+### `passes::Pass`
+
+```rust
+pub struct Pass<S: State> { .. }
+```
+
+One named step of a composition.
+
+| Member | Signature | Description |
+|---|---|---|
+| `name` | `pub name: String` |  |
+| `new` | `pub fn new(name: &str, run: impl Fn(&mut <S as State>::At) -> Result<()> + 'static) -> Self` | A pass named `name` that runs `run`. Name it through the library's alias (`Pass::new`), which fixes the state, so a closure's parameter needs no type. |
+| `run` | `pub fn run(&self, state: &mut <S as State>::At) -> Result<()>` | Runs it over `state`. Its failure is the extraction's, as it is: an option that isn't valid says so. |
+
+### `passes::Passes`
+
+```rust
+pub struct Passes<S: State>(pub Vec<Pass<S>>)
+```
+
+An ordered composition. Its passes are public, so a library can build one from a list; `Passes::check` still
+finds two passes with one name among them.
+
+| Member | Signature | Description |
+|---|---|---|
+| `0` | `0: Vec<Pass<S>>` |  |
+| `after` | `pub fn after(self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self` | These passes with `add` inserted after the one named `name`. Without one, the composition fails when it runs. |
+| `before` | `pub fn before(self, name: &str, add: impl IntoIterator<Item = Pass<S>>) -> Self` | These passes with `add` inserted before the one named `name`. Without one, the composition fails when it runs, naming the passes it has. |
+| `check` | `pub fn check(&self) -> Result<()>` | Fails, saying what's wrong, when the composition names a pass it doesn't have or has two passes with one name: an extraction checks it before it reads anything, so no other failure comes first. |
+| `names` | `pub fn names(&self) -> Vec<&str>` | The passes' names, in the order they run. |
+| `replace` | `pub fn replace(self, name: &str, with: Pass<S>) -> Self` | These passes with the one named `name` replaced by `with`. Without one, the composition fails when it runs. |
+| `run` | `pub fn run(&self, state: &mut <S as State>::At) -> Result<()>` | Checks the composition (`Passes::check`), then runs each pass over `state`, in order. |
+| `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. Two passes with one name already fail it, whichever this removes. |
+
+### `passes::Plain`
+
+```rust
+pub struct Plain<T>(_)
+```
+
+The family of a state that borrows nothing: `T` itself.
 
 ### `Program`
 

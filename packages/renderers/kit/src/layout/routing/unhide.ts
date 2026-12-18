@@ -6,7 +6,8 @@ import {routing, type RoutingContext, type RoutingGeometry, type RoutingState, t
 import {build} from './build.js'
 import {drawnAs} from './keys.js'
 import {acceptance, accepts} from './objective.js'
-import {moveRun, restoreRun, runAt} from './runs.js'
+import {moveRun, runAt} from './runs.js'
+import {trial} from './trial.js'
 import {positionTolerance, unhideAttempts} from '../../constants.js'
 
 /**
@@ -55,12 +56,8 @@ function moveOff(ctx: RoutingContext, segment: Segment, clear: () => boolean): b
       if (place >= low - positionTolerance && place <= high + positionTolerance) places.push(place)
     }
   }
-  const saved = segment.run
-  for (const place of places.slice(0, unhideAttempts)) {
-    if (!moveRun(ctx, segment, place, {alike: true})) continue
-    if (clear()) return true
-    restoreRun(ctx, segment, saved)
-  }
+  // Kept at the first place it moves to and runs clear there; else back where it was.
+  for (const place of places.slice(0, unhideAttempts)) if (moveRun(ctx, segment, place, {alike: true, keep: clear})) return true
   clear()
   return false
 }
@@ -71,15 +68,16 @@ function moveOff(ctx: RoutingContext, segment: Segment, clear: () => boolean): b
  * else put back as it was. Whether it moved.
  */
 function reroute(ctx: RoutingContext, segment: Segment, clear: () => boolean): boolean {
-  const saved = segment.drawn
-  const corridor = ctx.state.corridors.get(segment)
-  ctx.state.corridors.delete(segment)
-  build(ctx, segment)
-  if (clear()) return true
-  // The route drawn before, leaving where the new one does.
-  const now = segment.drawn
-  if (now) segment.drawn = {...saved, route: saved?.route ?? now.route, ...(now.start ? {start: now.start} : {})}
-  if (corridor) ctx.state.corridors.set(segment, corridor)
-  clear()
-  return false
+  const kept = trial(
+    ctx,
+    [segment],
+    () => {
+      ctx.state.corridors.delete(segment)
+      build(ctx, segment)
+    },
+    clear,
+    'restore',
+  )
+  if (!kept) clear()
+  return kept
 }

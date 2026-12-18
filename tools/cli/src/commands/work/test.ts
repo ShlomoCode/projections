@@ -103,28 +103,6 @@ function goTest(unit: Unit, filter: string | undefined): Run {
   }
 }
 
-/**
- * A .NET solution's tests (dotnet test on Microsoft.Testing.Platform, which its global.json selects), restored with its
- * lock files enforced, the test methods whose name contains `filter` when there is one.
- */
-function dotnetTest(root: string, unit: Unit, filter: string | undefined): Run {
-  const solution = solutionIn(root, unit.path)
-  return {
-    target: unit.path,
-    command: {
-      argv: [
-        'dotnet',
-        'test',
-        '--solution',
-        solution,
-        '-p:RestoreLockedMode=true',
-        ...(filter === undefined ? [] : ['--filter-method', `*${filter}*`]),
-      ],
-      cwd: unit.path,
-    },
-  }
-}
-
 /** The target that runs the extractor SDKs' conformance suite (tools/scripts/sdk-conformance.mjs). */
 export const SDK_CONFORMANCE = 'sdk-conformance'
 

@@ -42,6 +42,24 @@ public class RequestTests
     }
 
     [Fact]
+    public void AQuestionMarkInASubjectGlobIsOneCharacterBeyondTheBasicPlaneToo()
+    {
+        var listing = Path.GetTempFileName();
+        File.WriteAllText(listing, "[\"\U0001F600.cs\"]");
+        try
+        {
+            var request = Request.Read(RequestJson($$""", "files": {"file": {{System.Text.Json.JsonSerializer.Serialize(listing)}}}"""));
+
+            Assert.True(request.SubjectMatches("?.cs"));
+            Assert.False(request.SubjectMatches("??.cs"));
+        }
+        finally
+        {
+            File.Delete(listing);
+        }
+    }
+
+    [Fact]
     public void TheAccessorsAnswerForTheProject()
     {
         var request = Request.Read(RequestJson(", \"project\": \"packages/app\""));

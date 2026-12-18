@@ -288,13 +288,17 @@ public static class RepositoryPaths
         }
     }
 
+    /// <summary>
+    /// <paramref name="path" /> opened to read without following a symlink at it, and checked to be a regular file once
+    /// open: one swapped for a symlink after <see cref="Inspect" /> looked at it is refused, not read through.
+    /// </summary>
     private static SafeFileHandle OpenRead(string path)
     {
         try
         {
-            return File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return NoFollow.OpenRead(path);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException error)
         {
             throw new IOException($"Cannot open {path}", error);
         }

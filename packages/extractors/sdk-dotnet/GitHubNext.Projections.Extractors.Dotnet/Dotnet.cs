@@ -198,7 +198,7 @@ internal sealed class Dotnet
         }
 
         // What it wrote to stderr (a build's warnings, the helper's notes on what it left out) is kept for the log.
-        DotnetHelper.Diagnose(diagnostics, DotnetOutput.WholeLines(output.Stderr));
+        DotnetHelper.Diagnose(diagnostics, output.Stderr);
         return output.Stdout;
     }
 
@@ -306,7 +306,6 @@ internal sealed class Dotnet
             .Select(line => line.Trim())
             .FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
             .Trim()
-            .TrimEnd('/', '\\')
             ?? throw new InvalidOperationException("`dotnet nuget locals global-packages --list` did not report a folder");
         if (!Environment.TryGetValue("DOTNET_CLI_HOME", out var home))
         {

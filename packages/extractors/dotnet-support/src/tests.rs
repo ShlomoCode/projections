@@ -544,6 +544,21 @@ fn each_project_a_dotnet_restores_chooses_its_own_packages_and_locks() {
 }
 
 #[test]
+fn a_repository_packages_folder_at_a_root_keeps_its_locks_inside_it() {
+    // NuGet reports `/`: its scratch folder is `/.projections-scratch`, not a relative `.projections-scratch`.
+    let fixture = installed("root-packages");
+    let mut fake = Fake::new(Some(fixture.0.join("collectors")), false);
+    fake.repository_packages = Some(String::new());
+    fixture.collect(&fake).unwrap();
+    let runs = fake.runs();
+    let build = runs.iter().position(|argv| argv[1] == "build").unwrap();
+    assert_eq!(
+        fake.environments()[build].get("NUGET_SCRATCH").cloned(),
+        Some(Path::new("/").join(toolchain::SCRATCH).to_string_lossy().into_owned())
+    );
+}
+
+#[test]
 fn nugets_http_cache_goes_with_the_packages_folder() {
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     let cache = |user: &[(&str, &str)]| {

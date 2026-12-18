@@ -220,7 +220,7 @@ fn repository_packages(cx: &Context, directory: &Path, executable: &str, env: &B
     let folder = output
         .lines()
         .find_map(|line| line.trim().strip_prefix("global-packages:"))
-        .map(|folder| PathBuf::from(folder.trim().trim_end_matches(['/', '\\'])))
+        .map(|folder| PathBuf::from(folder.trim()))
         .context("`dotnet nuget locals global-packages --list` did not report a folder")?;
     let home = env
         .get("DOTNET_CLI_HOME")

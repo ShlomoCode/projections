@@ -4,7 +4,10 @@ The source in this folder is for the .NET built-ins' libraries to compile in,
 each with
 `<Compile Include="../GitHubNext.Projections.Extractors.Dotnet/**/*.cs" LinkBase="Dotnet" />`.
 It isn't a project of its own, and its types are `internal` (namespace
-`GitHubNext.Projections.Extractors.Dotnet`).
+`GitHubNext.Projections.Extractors.Dotnet`). It opens the build's results
+through the SDK's internal no-follow file access, so each library is also one of
+the SDK's friends: an `<InternalsVisibleTo Include="…" />` entry for it in
+`GitHubNext.Projections.Extractor.csproj`, as its tests have.
 
 It is what each built-in runs around the prebuilt .NET helper
 (`Projections.Dotnet.dll`, `packages/extractors/dotnet-support/helper`): it

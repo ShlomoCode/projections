@@ -43,9 +43,6 @@ internal static class DotnetOutput
     /// </summary>
     internal const string FailureMarker = "Projections.Dotnet failure:";
 
-    /// <summary>What the tool runner puts before the end of a tool's stderr when it kept only the end.</summary>
-    private const string OmittedMarker = "[earlier output omitted]\n";
-
     /// <summary>
     /// Leads the output of the failed helper in <paramref name="error" />'s chain with the summary it wrote of its
     /// exception (<see cref="SummaryFirst" />), when it wrote one.
@@ -248,13 +245,14 @@ internal static class DotnetOutput
             }
 
             from = at + word.Length;
-            var before = line[..at].TrimEnd();
-            if (!(before.Length == 0 || before.EndsWith(':')))
+            // Spans, so a line with many words that aren't markers isn't copied for each.
+            var before = line.AsSpan(0, at).TrimEnd();
+            if (!(before.IsEmpty || before[^1] == ':'))
             {
                 continue;
             }
 
-            var rest = line[from..].TrimStart();
+            var rest = line.AsSpan(from).TrimStart();
             var length = 0;
             while (length < rest.Length && char.IsAsciiLetterOrDigit(rest[length]))
             {
@@ -262,8 +260,8 @@ internal static class DotnetOutput
             }
 
             var code = rest[..length];
-            var coded = code.Length == 0 || (char.IsAsciiLetterUpper(code[0]) && char.IsAsciiDigit(code[^1]));
-            if (coded && rest[length..].TrimStart().StartsWith(':'))
+            var coded = code.IsEmpty || (char.IsAsciiLetterUpper(code[0]) && char.IsAsciiDigit(code[^1]));
+            if (coded && rest[length..].TrimStart() is [':', ..])
             {
                 return at;
             }
@@ -316,25 +314,8 @@ internal static class DotnetOutput
         return Chains.Saying(failure, Encoding.UTF8.GetBytes(shownStdout), shownStderr);
     }
 
-    /// <summary>
-    /// <paramref name="stderr" />, which the tool runner keeps the end of, without the line it cut into: that line's
-    /// start is gone, a URL's <c>://</c> with it, so <see cref="WithoutCredentials(string)" /> couldn't tell the
-    /// credentials it may still hold from its other text.
-    /// </summary>
-    internal static string WholeLines(string stderr)
-    {
-        if (!stderr.StartsWith(OmittedMarker, StringComparison.Ordinal))
-        {
-            return stderr;
-        }
-
-        var kept = stderr.AsSpan(OmittedMarker.Length);
-        var newline = kept.IndexOf('\n');
-        return newline < 0 ? OmittedMarker : string.Concat(OmittedMarker, kept[(newline + 1)..]);
-    }
-
-    /// <summary>What the failed tool wrote to stderr, as <see cref="WholeLines" /> keeps it.</summary>
-    internal static string StderrOf(ToolFailedException failure) => WholeLines(Text.Decoded(failure.Stderr));
+    /// <summary>What the failed tool wrote to stderr, as the tool runner keeps its end: from the start of a line.</summary>
+    internal static string StderrOf(ToolFailedException failure) => Text.Decoded(failure.Stderr);
 
     /// <summary>The lines of <paramref name="text" /> that aren't blank.</summary>
     private static IEnumerable<string> Written(string text) => Text.Lines(text).Where(line => line.Trim().Length > 0);

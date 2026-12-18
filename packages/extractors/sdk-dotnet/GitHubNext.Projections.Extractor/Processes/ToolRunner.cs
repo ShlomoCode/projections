@@ -219,14 +219,16 @@ internal static class ToolRunner
     }
 
     /// <summary>
-    /// Everything <paramref name="pipe" /> writes until it closes, keeping only the last <paramref name="maximum" />
-    /// bytes, after <see cref="Omitted" /> when it wrote more.
+    /// Everything <paramref name="pipe" /> writes until it closes, keeping only its last <paramref name="maximum" />
+    /// bytes, after <see cref="Omitted" /> when it wrote more, from the start of a line: a line the cut falls inside is
+    /// left out whole, since its end alone can hold what its start would have marked, such as a URL's password without
+    /// its <c>://</c>. A line that starts right at the cut is kept.
     /// </summary>
-    private static byte[] Tail(Stream pipe, int maximum)
+    internal static byte[] Tail(Stream pipe, int maximum)
     {
-        var kept = new byte[maximum + ChunkBytes];
+        // One byte more than it keeps, to tell whether the cut falls between lines.
+        var kept = new byte[maximum + 1 + ChunkBytes];
         var length = 0;
-        var cut = false;
         var buffer = new byte[ChunkBytes];
         while (true)
         {
@@ -238,9 +240,8 @@ internal static class ToolRunner
 
             if (length + count > kept.Length)
             {
-                var keep = Math.Min(length, maximum);
+                var keep = Math.Min(length, maximum + 1);
                 Array.Copy(kept, length - keep, kept, 0, keep);
-                cut |= keep < length;
                 length = keep;
             }
 
@@ -248,14 +249,19 @@ internal static class ToolRunner
             length += count;
         }
 
-        if (length > maximum)
+        if (length <= maximum)
         {
-            Array.Copy(kept, length - maximum, kept, 0, maximum);
-            length = maximum;
-            cut = true;
+            return kept[..length];
         }
 
-        return cut ? [.. Encoding.UTF8.GetBytes(Omitted), .. kept.AsSpan(0, length)] : kept[..length];
+        var end = kept.AsSpan(length - maximum, maximum);
+        if (kept[length - maximum - 1] != (byte)'\n')
+        {
+            var newline = end.IndexOf((byte)'\n');
+            end = newline < 0 ? [] : end[(newline + 1)..];
+        }
+
+        return [.. Encoding.UTF8.GetBytes(Omitted), .. end];
     }
 
     /// <summary>One read of <paramref name="pipe" />; 0 when it closed or broke.</summary>

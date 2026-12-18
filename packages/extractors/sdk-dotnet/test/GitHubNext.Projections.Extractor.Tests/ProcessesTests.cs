@@ -92,6 +92,16 @@ public sealed class ProcessesTests
         Assert.Equal(limit, Request(trusted: true, execution).MaxToolOutput);
 
     [Theory]
+    // A line that starts right at the cut is kept whole.
+    [InlineData("aaaa\nbbbb\n", 5, "[earlier output omitted]\nbbbb\n")]
+    // A line the cut falls inside is left out: its end alone could be a URL's password without its `://`.
+    [InlineData("user:secret\nnext\n", 8, "[earlier output omitted]\nnext\n")]
+    [InlineData("aaaa\nbbbb\n", 4, "[earlier output omitted]\n")]
+    [InlineData("short", 8, "short")]
+    public void StderrKeepsItsEndFromTheStartOfALine(string written, int maximum, string kept) =>
+        Assert.Equal(kept, System.Text.Encoding.UTF8.GetString(ToolRunner.Tail(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(written)), maximum)));
+
+    [Theory]
     [InlineData("short", 10, "short")]
     [InlineData("one\ntwo\nthree\n", 8, "[earlier output omitted]\nthree\n")]
     [InlineData("one\ntwo\n", 4, "[earlier output omitted]\ntwo\n")]

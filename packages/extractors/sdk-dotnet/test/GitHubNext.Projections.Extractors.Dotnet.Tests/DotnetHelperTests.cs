@@ -411,6 +411,18 @@ public sealed class DotnetHelperTests
     }
 
     [Fact]
+    public void ARepositoryPackagesFolderAtARootKeepsItsLocksInsideIt()
+    {
+        // NuGet reports `/`: its scratch folder is `/.projections-scratch`, not a relative `.projections-scratch`.
+        using var fake = new FakeDotnet("root-packages") { RepositoryPackages = "" };
+
+        fake.Collect(Api);
+
+        var build = fake.Runs().FindIndex(argv => argv[1] == "build");
+        Assert.Equal(Path.Join("/", ".projections-scratch"), fake.Environments()[build].GetValueOrDefault("NUGET_SCRATCH"));
+    }
+
+    [Fact]
     public void NugetsHttpCacheGoesWithThePackagesFolder()
     {
         static string? Cache((string Name, string Value)[] user)

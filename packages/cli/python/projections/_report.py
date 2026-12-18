@@ -102,6 +102,15 @@ _MAX_SUMMARY_CHARS = 1000
 _extracted = []
 
 
+def _message_of(error):
+    """What an exception says, or nothing when its `__str__` itself fails: the report is still written. A lone surrogate
+    (a POSIX file name's undecodable byte) is escape text, since the report must encode as UTF-8."""
+    try:
+        return str(error).encode("utf-8", "backslashreplace").decode("utf-8").strip()
+    except Exception:  # noqa: BLE001 - any failure to say it leaves the shared words
+        return ""
+
+
 def _failure_summary(error):
     """A failure's summary: the exception's message, then each of its causes' (`raise … from …`), outermost first and
     joined with `: `, as the Rust SDK joins an error's chain, cut to `_MAX_SUMMARY_CHARS` characters; the shared words
@@ -111,8 +120,7 @@ def _failure_summary(error):
     for _ in range(_MAX_CAUSES):
         if at is None:
             break
-        # A lone surrogate (a POSIX file name's undecodable byte) as escape text: the report must encode as UTF-8.
-        message = str(at).encode("utf-8", "backslashreplace").decode("utf-8").strip()
+        message = _message_of(at)
         if message and message not in parts:
             parts.append(message)
         at = at.__cause__

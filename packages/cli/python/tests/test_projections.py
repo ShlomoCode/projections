@@ -232,6 +232,13 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(summary, "schema \\udcff missing")
         summary.encode("utf-8")
 
+    def test_an_exception_that_cannot_say_itself_has_the_shared_summary(self):
+        class Unsayable(Exception):
+            def __str__(self):
+                raise ValueError("no words")
+
+        self.assertEqual(projections._report._failure_summary(Unsayable()), "The extractor failed")
+
     def test_result_writes_nothing_once_a_failure_report_holds_stdout(self):
         with fresh_result() as stdout:
             projections._extracted.append(True)

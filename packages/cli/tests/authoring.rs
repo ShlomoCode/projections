@@ -2889,7 +2889,10 @@ fn a_spring_di_failure_is_summarized_by_its_diagnosis_not_the_builds_warnings() 
         .unwrap();
     assert!(!output.status.success());
     let swept: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let reported = format!("Extractor spring-di: {diagnosis}");
+    // spring-di reports the diagnosis as its first error, and a sweep, read where it runs, says it whole.
+    let reported = format!(
+        "spring-di couldn't start the application's context; its diagnosis, with what to do, is in the run's log. First: {diagnosis}"
+    );
     assert_eq!(swept["cells"][0]["error"], reported, "{swept}");
     assert_eq!(swept["cells"][0]["reason"], reported, "{swept}");
     let stderr = String::from_utf8_lossy(&output.stderr);

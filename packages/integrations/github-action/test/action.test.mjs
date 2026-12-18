@@ -322,7 +322,7 @@ test('a batch splits into one verified document per projection, error items keep
         id: 'flags',
         status: 'error',
         definition: {title: 'Feature flags'},
-        diagnostics: [{severity: 'error', code: 'TRUST_REQUIRED', path: '', message: 'x'.repeat(5000)}],
+        diagnostics: [{severity: 'error', code: 'TRUST_REQUIRED', path: '', message: `${'x'.repeat(5000)} See the run's log.`}],
       },
       // Its build outputs aren't on disk: nothing in this job produced them.
       {
@@ -355,6 +355,8 @@ test('a batch splits into one verified document per projection, error items keep
   assert.equal(manifest.projections[1].status, 'error')
   assert.equal(manifest.projections[1].title, 'Feature flags')
   assert.equal(manifest.projections[1].diagnostics[0].message.length, 4096)
+  // Cut, a diagnostic keeps its end, where an extraction's failure names its first error and the run's log.
+  assert.ok(manifest.projections[1].diagnostics[0].message.endsWith("x See the run's log."))
   assert.equal(manifest.projections[2].status, 'not-produced')
   assert.equal(manifest.projections[0].notices, undefined)
   // A comparison is never what the Action produces.

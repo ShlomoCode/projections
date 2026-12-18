@@ -51,8 +51,12 @@ def _protocol(case):
     expected = 1 if "fail" in case else 0
     if run.returncode == expected and stdout:
         return {"value": json.loads(stdout)}
-    error = re.search(r"^error: (.*)$", stderr, re.MULTILINE)
-    return {"error": error[1] if error else f"the extractor exited with {run.returncode}: {stderr}"}
+    # An error is its message only from an extractor that failed and wrote nothing: one that also wrote, or exited 0,
+    # broke the protocol, and the case says so.
+    error = re.search(r"^error: (.*)$", stderr, re.MULTILINE) if run.returncode != 0 and not stdout else None
+    if error:
+        return {"error": error[1]}
+    return {"error": f"the extractor exited with {run.returncode}, stdout {json.dumps(stdout)}: {stderr}"}
 
 
 def _round_trip(case):

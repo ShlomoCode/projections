@@ -70,6 +70,11 @@ fn protocol(case: &Value) -> Result<Value> {
         return Ok(serde_json::from_str(&stdout)?);
     }
     let stderr = String::from_utf8_lossy(&output.stderr);
+    // An error is its message only from an extractor that failed and wrote nothing: one that also wrote, or exited 0,
+    // broke the protocol, and the case says so.
+    if output.status.success() || !stdout.is_empty() {
+        bail!("the extractor exited with {}, stdout {stdout:?}: {stderr}", output.status);
+    }
     bail!("{}", stderr.lines().next().unwrap_or("the extractor failed without a message"))
 }
 

@@ -122,12 +122,16 @@ public sealed class ToolFailedException : ToolException
 
     private static string SaidBy(ReadOnlyMemory<byte> stdout, ReadOnlyMemory<byte> stderr)
     {
-        // Stderr says nothing when it is blank, or is only the note that its end was kept and no whole line of it was.
+        // Stderr says nothing when it is blank, or is only the note that its end was kept and no whole line of it was;
+        // only then is stdout, which can be far longer, read.
         var said = Encoding.UTF8.GetString(stderr.Span);
-        var written = Encoding.UTF8.GetString(stdout.Span);
-        if ((string.IsNullOrWhiteSpace(said) || said == ToolRunner.Omitted) && !string.IsNullOrWhiteSpace(written))
+        if (string.IsNullOrWhiteSpace(said) || said == ToolRunner.Omitted)
         {
-            said = written;
+            var written = Encoding.UTF8.GetString(stdout.Span);
+            if (!string.IsNullOrWhiteSpace(written))
+            {
+                said = written;
+            }
         }
 
         return ToolRunner.End(said.TrimStart('\n', '\r'), ToolRunner.ShownBytes);

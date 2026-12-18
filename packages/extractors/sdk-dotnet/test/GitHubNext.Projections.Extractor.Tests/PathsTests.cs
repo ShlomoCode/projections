@@ -99,6 +99,21 @@ public sealed class PathsTests : IDisposable
     }
 
     [Fact]
+    public void AFileIsOpenedBeneathTheRootWithoutFollowingASymlinkedDirectory()
+    {
+        Write("real/nested/a.txt", "a");
+        Symlink("swapped", "real");
+
+        using (NoFollow.OpenBeneath(root, "real/nested/a.txt"))
+        {
+        }
+
+        // As if `swapped` had become a symlink after the path was checked: it is never followed.
+        Assert.Throws<IOException>(() => NoFollow.OpenBeneath(root, "swapped/nested/a.txt"));
+        Assert.Throws<IOException>(() => NoFollow.OpenBeneath(root, "real/nested"));
+    }
+
+    [Fact]
     public void ACommitsTreeListsItsFilesNotItsSubmodules()
     {
         Write("a.txt", "a");

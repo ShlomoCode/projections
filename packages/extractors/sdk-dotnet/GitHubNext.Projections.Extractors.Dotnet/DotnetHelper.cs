@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using GitHubNext.Projections.Extractor;
 
@@ -100,7 +99,9 @@ internal static class DotnetHelper
     /// project or assembly, one that skips a Windows-only project the SDK can't build here), else the helper's output: its
     /// facts, unchecked, when <paramref name="facts" />, else its extraction, checked.
     /// </summary>
-    /// <param name="request">The extractor request.</param>
+    /// <param name="request">
+    /// The extractor request, read keeping its JSON as received (<c>keepReceivedJson: true</c>), which the helper reads.
+    /// </param>
     /// <param name="contract">What the built-in produces.</param>
     /// <param name="helperPath">The prebuilt helper's entry assembly (<see cref="HelperAssembly" />).</param>
     /// <param name="facts">Whether the helper writes facts, which the built-in's passes draw its extraction from.</param>
@@ -127,7 +128,7 @@ internal static class DotnetHelper
         if (DotnetValues.Has(request, "snapshot"))
         {
             var snapshot = DotnetValues.Input(request, "snapshot");
-            return request.SubjectExists(DotnetValues.Anchor(snapshot)) ? Parse(DotnetValues.ReadJson(request, snapshot)) : Absent();
+            return request.SubjectExists(DotnetValues.Anchor(request, snapshot)) ? Parse(DotnetValues.ReadJson(request, snapshot)) : Absent();
         }
 
         request.RequireTrust();
@@ -135,7 +136,7 @@ internal static class DotnetHelper
         Dotnet.ExecutableOf(request);
         var configuration = DotnetValues.Input(request, "configuration", "Release");
         var root = request.Root;
-        if (DotnetValues.Has(request, "project") && !request.SubjectExists(DotnetValues.Anchor(DotnetValues.Input(request, "project"))))
+        if (DotnetValues.Has(request, "project") && !request.SubjectExists(DotnetValues.Anchor(request, DotnetValues.Input(request, "project"))))
         {
             return Absent();
         }
@@ -156,10 +157,13 @@ internal static class DotnetHelper
             throw new InvalidOperationException(MissingHelper(helperPath, installed));
         }
 
+        // The helper reads the request as the runner sent it, every field included: an application's own factory may
+        // read it. Without it, nothing is built.
+        var received = request.ReceivedJson;
         var scratch = Directory.CreateTempSubdirectory(".projections-dotnet-").FullName;
         try
         {
-            return Run(request, contract, helperPath, facts, diagnostics ?? Console.Error, scratch, configuration, project, Parse);
+            return Run(request, received, contract, helperPath, facts, diagnostics ?? Console.Error, scratch, configuration, project, Parse);
         }
         finally
         {
@@ -275,7 +279,7 @@ internal static class DotnetHelper
             }
             else
             {
-                if (!request.SubjectExists(DotnetValues.Anchor(assembly)))
+                if (!request.SubjectExists(DotnetValues.Anchor(request, assembly)))
                 {
                     return true;
                 }
@@ -312,10 +316,11 @@ internal static class DotnetHelper
 
     /// <summary>
     /// Builds <paramref name="project" />, when there is one, in <paramref name="scratch" />, then runs the helper with the
-    /// request on stdin.
+    /// request (<paramref name="received" />) on stdin.
     /// </summary>
     private static HelperRead Run(
         Request request,
+        ReadOnlyMemory<byte> received,
         HelperContract contract,
         string helperPath,
         bool facts,
@@ -425,14 +430,12 @@ internal static class DotnetHelper
 
         dotnet.Environment["PROJECTIONS_DOTNET_ARTIFACTS"] = artifacts;
         dotnet.Environment[ExtractorVariable] = contract.Id;
-        // The request as the runner sent it, every field included: an application's own factory may read it.
-        var stdin = request.ReceivedJson ?? JsonSerializer.Serialize(request);
         // The prebuilt framework-dependent helper runs directly on the repository's own .NET installation; it is never
         // restored or built here.
         string written;
         try
         {
-            written = dotnet.Run(request, root, [helperPath], stdin);
+            written = dotnet.Run(request, root, [helperPath], received);
         }
         catch (Exception error)
         {

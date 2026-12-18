@@ -46,8 +46,16 @@ public class RequestTests
     {
         var json = RequestJson(", \"future\": [1]").Replace("\"protocolVersion\": 0", "\"protocolVersion\": 0.0", StringComparison.Ordinal);
 
-        Assert.Equal(json, Request.Read(json).ReceivedJson);
-        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<Request>(RequestJson())!.ReceivedJson);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(json), Request.Read(json, keepReceivedJson: true).ReceivedJson.ToArray());
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(json), Request.Read(stream, keepReceivedJson: true).ReceivedJson.ToArray());
+
+        // Only a request read keeping it has it, which a request may be hundreds of mebibytes for.
+        foreach (var request in new[] { Request.Read(json), System.Text.Json.JsonSerializer.Deserialize<Request>(RequestJson())! })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => request.ReceivedJson);
+            Assert.Contains("Extractor.Main(extract, keepReceivedJson: true)", error.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

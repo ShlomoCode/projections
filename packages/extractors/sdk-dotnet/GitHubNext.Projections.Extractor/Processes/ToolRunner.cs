@@ -34,7 +34,7 @@ internal static class ToolRunner
 
     /// <summary>
     /// Runs <paramref name="tool" /> with <paramref name="arguments" /> in <paramref name="workingDirectory" /> with
-    /// exactly <paramref name="environment" />, writing <paramref name="stdin" /> to it. Stdout is bounded to
+    /// exactly <paramref name="environment" />, writing <paramref name="stdin" /> (UTF-8) to it. Stdout is bounded to
     /// <paramref name="limit" /> bytes (at most <see cref="Contract.MaxStdout" />): a tool that writes more fails, saying
     /// how much it wrote, counted up to <see cref="Contract.MaxStdout" />. Only the last <see cref="Contract.MaxStderr" />
     /// bytes of stderr are kept.
@@ -43,7 +43,7 @@ internal static class ToolRunner
         string tool,
         IReadOnlyList<string> arguments,
         string workingDirectory,
-        string? stdin,
+        ReadOnlyMemory<byte> stdin,
         IReadOnlyDictionary<string, string> environment,
         int limit)
     {
@@ -73,8 +73,7 @@ internal static class ToolRunner
         }
 
         using var process = Started(start, tool);
-        var input = Encoding.UTF8.GetBytes(stdin ?? "");
-        var writer = Task.Run(() => Write(process.StandardInput.BaseStream, input));
+        var writer = Task.Run(() => Write(process.StandardInput.BaseStream, stdin));
         var stdout = Task.Run(() => Bounded(process.StandardOutput.BaseStream, limit));
         var stderr = Task.Run(() => Tail(process.StandardError.BaseStream, Contract.MaxStderr));
         var (output, written) = stdout.GetAwaiter().GetResult();
@@ -174,13 +173,13 @@ internal static class ToolRunner
     }
 
     /// <summary>Writes <paramref name="input" /> to the tool and closes its stdin; a tool that stopped reading is fine.</summary>
-    private static void Write(Stream pipe, byte[] input)
+    private static void Write(Stream pipe, ReadOnlyMemory<byte> input)
     {
         try
         {
             using (pipe)
             {
-                pipe.Write(input);
+                pipe.Write(input.Span);
             }
         }
         catch (IOException)

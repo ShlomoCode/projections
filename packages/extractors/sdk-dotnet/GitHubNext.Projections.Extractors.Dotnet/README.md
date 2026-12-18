@@ -15,7 +15,9 @@ needs), retries a Windows-only project with `EnableWindowsTargeting`, runs the
 helper on that `dotnet` with the extractor request on stdin, and reports a
 failed build by its errors first and a failed helper by its summary first.
 `DotnetHelper.Read` is the entry: it returns an extraction to emit as it is, or
-what the helper wrote.
+what the helper wrote. The helper reads the request as the runner sent it, so
+the extractor reads it keeping its JSON
+(`Extractor.Main(extract, keepReceivedJson: true)`).
 
 Its tests are in
 [`test/GitHubNext.Projections.Extractors.Dotnet.Tests`](../test/GitHubNext.Projections.Extractors.Dotnet.Tests),

@@ -7,22 +7,27 @@ namespace GitHubNext.Projections.Extractor;
 
 public sealed partial class Request
 {
-    /// <summary>The request as <see cref="Read(Stream)"/> received it, when it read one.</summary>
+    /// <summary>The request's bytes as they were received, when it was read keeping them.</summary>
     private byte[]? received;
 
     /// <summary>
-    /// The request's JSON as it was received: every field the runner sent, the ones this SDK doesn't model included, for
-    /// a tool the extractor runs that reads the request itself, such as the .NET built-ins' helper;
-    /// <see langword="null" /> for a request that wasn't read with <see cref="Read(Stream)"/> or <see cref="Read(string)"/>.
+    /// The request's JSON as it was received, in UTF-8: every field the runner sent, the ones this SDK doesn't model
+    /// included, for a tool the extractor runs that reads the request itself, such as the .NET built-ins' helper (give it
+    /// as <see cref="ToolCommand.StdinBytes" />). Only a request read with <c>keepReceivedJson: true</c> keeps it
+    /// (<see cref="Extractor.Main(Func{Request, Extraction}, bool)" />, <see cref="ReadStdin" />, <see cref="Read(Stream, bool)" />):
+    /// a request may be hundreds of mebibytes with its upstream extractions.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The request wasn't read keeping it.</exception>
     [JsonIgnore]
-    public string? ReceivedJson => received is null ? null : System.Text.Encoding.UTF8.GetString(received);
+    public ReadOnlyMemory<byte> ReceivedJson => received ?? throw new InvalidOperationException(
+        "This request wasn't read keeping the JSON it was received as: run the extractor with Extractor.Main(extract, keepReceivedJson: true), or read the request with Request.Read(…, keepReceivedJson: true)");
 
     /// <summary>
     /// The extractor request on stdin, checked: one this SDK speaks. Fails with the shared message when there is none
     /// (stdin is a terminal), it isn't JSON or a JSON object, or it speaks another protocol version.
     /// </summary>
-    public static Request ReadStdin()
+    /// <param name="keepReceivedJson">Whether to keep the request's JSON as it was received (<see cref="ReceivedJson" />).</param>
+    public static Request ReadStdin(bool keepReceivedJson = false)
     {
         if (!Console.IsInputRedirected)
         {
@@ -30,20 +35,24 @@ public sealed partial class Request
         }
 
         using var stdin = Console.OpenStandardInput();
-        return Read(stdin);
+        return Read(stdin, keepReceivedJson);
     }
 
     /// <summary>The extractor request in <paramref name="input"/>, checked as <see cref="ReadStdin"/> checks it.</summary>
-    public static Request Read(Stream input)
+    /// <param name="input">The request's JSON.</param>
+    /// <param name="keepReceivedJson">Whether to keep the request's JSON as it was received (<see cref="ReceivedJson" />).</param>
+    public static Request Read(Stream input, bool keepReceivedJson = false)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return Read(Bounded(input));
+        return Read(Bounded(input), keepReceivedJson);
     }
 
     /// <summary>The extractor request <paramref name="json"/>, checked as <see cref="ReadStdin"/> checks it.</summary>
-    public static Request Read(string json) => Read(System.Text.Encoding.UTF8.GetBytes(json));
+    /// <param name="json">The request's JSON.</param>
+    /// <param name="keepReceivedJson">Whether to keep the request's JSON as it was received (<see cref="ReceivedJson" />).</param>
+    public static Request Read(string json, bool keepReceivedJson = false) => Read(System.Text.Encoding.UTF8.GetBytes(json), keepReceivedJson);
 
-    private static Request Read(byte[] bytes)
+    private static Request Read(byte[] bytes, bool keepReceivedJson)
     {
         JsonNode? value;
         try
@@ -77,7 +86,11 @@ public sealed partial class Request
         // 0.0 and 0e0 are this protocol's too, which reading the version as an integer wouldn't accept.
         request["protocolVersion"] = Contract.ProtocolVersion;
         var read = request.Deserialize<Request>() ?? throw new FormatException(Messages.RequestNotObject);
-        read.received = bytes;
+        if (keepReceivedJson)
+        {
+            read.received = bytes;
+        }
+
         return read;
     }
 

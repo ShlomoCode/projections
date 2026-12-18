@@ -77,6 +77,9 @@ internal sealed class FakeDotnet : IDisposable
     /// <summary>What each kind of run (<c>nuget</c>, <c>msbuild</c>, <c>build</c>, <c>helper</c>) writes to stderr when it succeeds.</summary>
     internal Dictionary<string, string> Warnings { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The JSON of the request <see cref="Request" /> made last.</summary>
+    internal string? LastRequest { get; private set; }
+
     /// <summary>Top-level fields the request has besides those the protocol defines.</summary>
     internal JsonObject Envelope { get; } = [];
 
@@ -87,15 +90,15 @@ internal sealed class FakeDotnet : IDisposable
     internal string Project => Path.Join(Repository, "App.csproj");
 
     /// <summary>What <paramref name="contract" />'s built-in reads with <paramref name="inputs" /> (by default, App.csproj with this <c>dotnet</c>).</summary>
-    internal HelperRead Collect(HelperContract contract, JsonObject? inputs = null, bool installed = true)
+    internal HelperRead Collect(HelperContract contract, JsonObject? inputs = null, bool installed = true, bool keepReceivedJson = true)
     {
         Configure();
         inputs ??= new JsonObject { ["project"] = "App.csproj", ["dotnet"] = Executable };
-        return DotnetHelper.Read(Request(inputs, contract.Id), contract, Helper, facts: false, installed, Diagnostics);
+        return DotnetHelper.Read(Request(inputs, contract.Id, keepReceivedJson: keepReceivedJson), contract, Helper, facts: false, installed, Diagnostics);
     }
 
     /// <summary>A request in the repository for a definition of <paramref name="extractor" /> with <paramref name="inputs" />, granting <see cref="User" />.</summary>
-    internal Extractor.Request Request(JsonObject inputs, string extractor, bool trusted = true)
+    internal Extractor.Request Request(JsonObject inputs, string extractor, bool trusted = true, bool keepReceivedJson = true)
     {
         var definition = new JsonObject
         {
@@ -134,7 +137,8 @@ internal sealed class FakeDotnet : IDisposable
             }
         }
 
-        return Extractor.Request.Read(request.ToJsonString()).WithProcessEnvironment(environment);
+        LastRequest = request.ToJsonString();
+        return Extractor.Request.Read(LastRequest, keepReceivedJson).WithProcessEnvironment(environment);
     }
 
     /// <summary>Each run's argv, the fake <c>dotnet</c> first.</summary>

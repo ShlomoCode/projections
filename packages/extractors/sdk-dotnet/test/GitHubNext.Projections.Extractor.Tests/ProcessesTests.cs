@@ -24,6 +24,19 @@ public sealed class ProcessesTests
     }
 
     [Fact]
+    public void AToolReadsStdinGivenAsBytesAsTheyAre()
+    {
+        var command = Shell(OperatingSystem.IsWindows() ? "findstr x" : "cat");
+        var bytes = "x marks the spot\n"u8.ToArray();
+
+        var output = new ToolCommand(command.Tool, command.Arguments) { StdinBytes = bytes }.Run();
+
+        Assert.Equal("x marks the spot", output.Stdout.TrimEnd());
+        var both = new ToolCommand(command.Tool, command.Arguments) { StdinBytes = bytes, Stdin = "x" };
+        Assert.Throws<InvalidOperationException>(both.Run);
+    }
+
+    [Fact]
     public void AToolOverItsLimitSaysHowMuchItWrote()
     {
         var command = Shell("echo " + new string('x', 3000));

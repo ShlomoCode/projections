@@ -10,6 +10,9 @@ namespace GitHubNext.Projections.Extractors.Dotnet;
 /// </summary>
 internal static class DotnetValues
 {
+    /// <summary>The characters that separate a path's segments: <c>/</c>, and on Windows also <c>\</c>.</summary>
+    private static readonly char[] Separators = OperatingSystem.IsWindows() ? ['/', '\\'] : ['/'];
+
     /// <summary>How deep the JSON the .NET helper writes, or a snapshot holds, may nest.</summary>
     private const int MaxDepth = 128;
 
@@ -35,17 +38,26 @@ internal static class DotnetValues
     }
 
     /// <summary>
-    /// <paramref name="path" />, a path in the project an input names, joined lexically as the revision's files are named:
-    /// <c>/</c>-separated (and <c>\</c> too on Windows), without <c>.</c> and empty segments, so <c>src/./App.csproj</c>
-    /// is the file <c>src/App.csproj</c>. A path that is rooted, climbs (<c>..</c>) or names the project itself is left
-    /// as written, for the subject checks to accept or refuse, quoting it.
+    /// <paramref name="path" />, a path in the project an input names, as the subject checks
+    /// (<see cref="Request.SubjectExists" />) name the revision's files: <c>/</c>-separated (<c>\</c> separates too on
+    /// Windows), without <c>.</c> and empty segments, so <c>src/./App.csproj</c> is the file <c>src/App.csproj</c>. One
+    /// rooted at <c>/</c> or climbing through <c>/..</c> is left as written, and one naming the project itself too, for
+    /// the subject check to refuse or accept, quoting it.
     /// </summary>
-    internal static string Anchor(string path)
+    /// <exception cref="ExtractorInputException">
+    /// The path rules refuse it, quoting it as written: a drive (<c>C:\src\App.csproj</c>) or <c>\..</c> leaving the
+    /// repository, on Windows.
+    /// </exception>
+    internal static string Anchor(Request request, string path)
     {
-        char[] separators = OperatingSystem.IsWindows() ? ['/', '\\'] : ['/'];
-        var rooted = (path.Length > 0 && separators.Contains(path[0])) || (OperatingSystem.IsWindows() && path.Length > 1 && path[1] == ':');
-        var segments = path.Split(separators).Where(segment => segment is not ("" or ".")).ToList();
-        return rooted || segments.Count == 0 || segments.Contains("..") ? path : string.Join('/', segments);
+        if (path.StartsWith('/') || path.Split('/').Contains(".."))
+        {
+            return path;
+        }
+
+        request.RepositoryPath(path);
+        var segments = path.Split(Separators).Where(segment => segment is not ("" or ".")).ToList();
+        return segments.Count == 0 ? path : string.Join('/', segments);
     }
 
     /// <summary><paramref name="value" />, which <paramref name="label" /> names, as a nonempty string without NULs.</summary>

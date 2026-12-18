@@ -20,7 +20,9 @@ internal static class Program
         {
             using var document = await JsonDocument.ParseAsync(Console.OpenStandardInput());
             var input = document.RootElement;
-            if (input.GetProperty("protocolVersion").GetInt32() != 0)
+            // The number 0 however JSON writes it (0.0, 0e0), as the extractor SDKs read it.
+            var version = input.GetProperty("protocolVersion");
+            if (version.ValueKind != JsonValueKind.Number || !version.TryGetDouble(out var number) || number != 0)
                 throw new InvalidOperationException("ExtractorRequest.protocolVersion must be 0");
             if (!input.GetProperty("capabilities").GetProperty("trusted").GetBoolean())
                 throw new InvalidOperationException("Native extractors execute MSBuild/application code; pass --trust.");

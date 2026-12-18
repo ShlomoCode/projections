@@ -122,25 +122,25 @@ internal sealed class Dotnet
 
     /// <summary>
     /// Restores of the project in <paramref name="directory" /> use the granted <c>NUGET_PACKAGES</c>, else the folder
-    /// <see cref="Packages" /> chooses, and share NuGet's locks with every other extraction using it
-    /// (<see cref="NugetScratch" />).
+    /// <see cref="Packages" /> chooses (or the repository's configuration does), and share NuGet's locks with every other
+    /// extraction using it (<see cref="NugetScratch" />).
     /// </summary>
     internal void UsePackages(Request request, string directory, string scratch)
     {
-        var packages = granted.TryGetValue("NUGET_PACKAGES", out var named) ? named : Packages(request, directory, scratch);
-        if (packages is null)
-        {
-            return;
-        }
+        var (packages, set) = granted.TryGetValue("NUGET_PACKAGES", out var named) ? (named, true) : Packages(request, directory, scratch);
 
-        // Without a home for the shared scratch folder, an explicit packages folder, which other extractions may share,
-        // keeps it, so they still see each other's locks. A private one has nothing to share.
+        // Without a home for the shared scratch folder, an explicit packages folder, which other extractions may share
+        // (the repository's configured one too), keeps it, so they still see each other's locks. A private one has
+        // nothing to share.
         if (!Environment.ContainsKey("NUGET_SCRATCH") && !ScratchGranted(request) && !NativePaths.StartsWith(packages, scratch))
         {
             Environment["NUGET_SCRATCH"] = Path.Join(packages, ".projections-scratch");
         }
 
-        Environment["NUGET_PACKAGES"] = packages;
+        if (set)
+        {
+            Environment["NUGET_PACKAGES"] = packages;
+        }
     }
 
     /// <summary>
@@ -148,7 +148,7 @@ internal sealed class Dotnet
     /// reporting a missing <c>dotnet</c> or SDK as the requirement it is, and a failed build or restore by its errors
     /// first.
     /// </summary>
-    internal string Run(Request request, string directory, IReadOnlyList<string> arguments, string? stdin)
+    internal string Run(Request request, string directory, IReadOnlyList<string> arguments, ReadOnlyMemory<byte>? stdin)
     {
         // A failed build or restore says first which errors it had, however many warnings followed them.
         var builds = arguments.Count > 0 && Builds.Contains(arguments[0]);
@@ -166,12 +166,12 @@ internal sealed class Dotnet
     /// <see cref="Run" /> keeping all a failed command said (<see cref="DotnetOutput.SaidInFull" />), for a caller that
     /// tells why it failed before <see cref="DotnetOutput.Abridged" /> reports it.
     /// </summary>
-    internal string RunUnabridged(Request request, string directory, IReadOnlyList<string> arguments, string? stdin)
+    internal string RunUnabridged(Request request, string directory, IReadOnlyList<string> arguments, ReadOnlyMemory<byte>? stdin)
     {
         var command = new ToolCommand(Executable, arguments)
         {
             WorkingDirectory = directory,
-            Stdin = stdin,
+            StdinBytes = stdin,
             Environment = new Dictionary<string, string>(Environment, StringComparer.Ordinal),
         };
         ToolOutput output;
@@ -222,27 +222,27 @@ internal sealed class Dotnet
             : error;
 
     /// <summary>
-    /// The NuGet global packages folder for application restores, unless NuGet should choose it itself
-    /// (<see langword="null" />). The repository's own NuGet configuration wins: when a <c>nuget.config</c> above the
-    /// project sets <c>globalPackagesFolder</c>, nothing is set, so NuGet uses it. Otherwise restores reuse the user's
+    /// The NuGet global packages folder for application restores, and whether to set it (<c>NUGET_PACKAGES</c>) rather
+    /// than leave it to NuGet. The repository's own NuGet configuration wins: when a <c>nuget.config</c> above the
+    /// project sets <c>globalPackagesFolder</c>, it is that folder, unset, so NuGet uses it. Otherwise restores reuse the user's
     /// folder, as the user's own builds do: <c>NUGET_PACKAGES</c>, else <c>.nuget/packages</c> under the NuGet home
     /// (<c>DOTNET_CLI_HOME</c>, else <c>HOME</c>/<c>USERPROFILE</c>). A project's <c>RestorePackagesPath</c> still
     /// overrides any of these. Without any home, restores use a private folder.
     /// </summary>
-    private string? Packages(Request request, string directory, string scratch)
+    private (string Folder, bool Set) Packages(Request request, string directory, string scratch)
     {
         // NuGet itself lets NUGET_PACKAGES override configuration.
         if (request.ToolEnvironment(["NUGET_PACKAGES"]).TryGetValue("NUGET_PACKAGES", out var packages) && packages.Length > 0)
         {
-            return packages;
+            return (packages, true);
         }
 
-        if (RepositoryPackages(request, directory))
+        if (RepositoryPackages(request, directory) is { } configured)
         {
-            return null;
+            return (configured, false);
         }
 
-        return NugetHome(request) is { } home ? Path.Join(home, "packages") : Path.Join(scratch, "packages");
+        return (NugetHome(request) is { } home ? Path.Join(home, "packages") : Path.Join(scratch, "packages"), true);
     }
 
     /// <summary>
@@ -280,11 +280,11 @@ internal sealed class Dotnet
         request.ToolEnvironment(["NUGET_SCRATCH"]).TryGetValue("NUGET_SCRATCH", out var value) && value.Length > 0;
 
     /// <summary>
-    /// Asks NuGet, from the project directory and without user-level configuration, whether the repository's
-    /// configuration sets <c>globalPackagesFolder</c>; NuGet applies its own rules for <c>nuget.config</c> discovery,
+    /// Asks NuGet, from the project directory and without user-level configuration, which <c>globalPackagesFolder</c> the
+    /// repository's configuration sets, if any; NuGet applies its own rules for <c>nuget.config</c> discovery,
     /// <c>&lt;clear /&gt;</c> and relative paths.
     /// </summary>
-    private bool RepositoryPackages(Request request, string directory)
+    private string? RepositoryPackages(Request request, string directory)
     {
         var output = RunUnabridged(request, directory, ["nuget", "locals", "global-packages", "--list"], null);
 
@@ -300,6 +300,6 @@ internal sealed class Dotnet
             throw new InvalidOperationException("DOTNET_CLI_HOME is always set for .NET extraction");
         }
 
-        return !NativePaths.Same(folder, Path.Join(home, ".nuget", "packages"));
+        return NativePaths.Same(folder, Path.Join(home, ".nuget", "packages")) ? null : folder;
     }
 }

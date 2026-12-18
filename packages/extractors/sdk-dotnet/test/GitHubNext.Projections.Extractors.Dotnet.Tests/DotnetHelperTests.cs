@@ -419,9 +419,73 @@ public sealed class DotnetHelperTests
 
         fake.Collect(Api);
 
+        // Byte for byte: the protocol version as 0.0, which the helper reads as 0, and the field this SDK doesn't model.
         var stdin = fake.Stdin(4);
+        Assert.Equal(fake.LastRequest, stdin);
         Assert.Contains("\"futureField\":{\"kept\":true}", stdin, StringComparison.Ordinal);
         Assert.Contains("\"protocolVersion\":0.0", stdin, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARequestReadWithoutKeepingItsJsonIsRefusedBeforeAnythingRuns()
+    {
+        using var fake = new FakeDotnet("not-kept");
+
+        var error = Assert.Throws<InvalidOperationException>(() => fake.Collect(Api, keepReceivedJson: false));
+
+        Assert.Contains("keepReceivedJson: true", error.Message, StringComparison.Ordinal);
+        Assert.Empty(fake.Runs());
+    }
+
+    [Fact]
+    public void ARepositorysConfiguredPackagesFolderSharesNugetsLocksWithoutAHome()
+    {
+        // nuget.config sets a globalPackagesFolder that parallel extractions share: they share its scratch folder too,
+        // and NuGet still chooses the packages folder.
+        using var fake = new FakeDotnet("configured-scratch") { RepositoryPackages = "/repository/packages" };
+
+        fake.Collect(Api);
+
+        var runs = fake.Runs();
+        var environments = fake.Environments();
+        Assert.Equal("nuget", runs[0][1]);
+        Assert.All(environments.Skip(1), environment =>
+        {
+            Assert.Equal(Path.Join("/repository/packages", ".projections-scratch"), environment.GetValueOrDefault("NUGET_SCRATCH"));
+            Assert.Null(environment.GetValueOrDefault("NUGET_PACKAGES"));
+        });
+    }
+
+    [Theory]
+    [InlineData("/x")]
+    [InlineData("../x")]
+    [InlineData("src/../../x")]
+    [InlineData(@"C:\src\App.csproj", true)]
+    [InlineData(@"..\App.csproj", true)]
+    [InlineData(@"src\..\..\App.csproj", true)]
+    public void AnInputPathOutsideTheRepositoryIsRefusedRatherThanAbsent(string path, bool windows = false)
+    {
+        if (windows && !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fake = new FakeDotnet("outside");
+
+        var errors = new[]
+        {
+            Assert.ThrowsAny<Exception>(() => fake.Collect(Api, new JsonObject { ["project"] = path, ["dotnet"] = fake.Executable })),
+            Assert.ThrowsAny<Exception>(() => fake.Collect(Services, new JsonObject { ["assembly"] = path, ["dotnet"] = fake.Executable })),
+            Assert.ThrowsAny<Exception>(() => DotnetHelper.Read(fake.Request(new JsonObject { ["snapshot"] = path }, Api.Id, trusted: false), Api, fake.Helper, facts: true)),
+        };
+
+        Assert.All(errors, error =>
+        {
+            // The subject check's error, or the path rules' on Windows, quoting the path as written.
+            Assert.True(error is ArgumentException or ExtractorInputException, error.ToString());
+            Assert.Contains(path, error.Message, StringComparison.Ordinal);
+        });
+        Assert.Empty(fake.Runs());
     }
 
     [Fact]

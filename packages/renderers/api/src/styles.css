@@ -417,7 +417,7 @@ del.api-attribute-change .api-attribute-value,
   color: var(--pk-change-ink);
 }
 [data-highlighting='on'] .api-signature[data-change-hue] mark,
-[data-highlighting='on'] .api-signature :is(ins, del) {
+[data-highlighting='on'] .api-signature :is(ins, del, mark[data-change-hue]) {
   background: var(--pk-change-highlight);
 }
 /* Changed runs never rest on color alone: removed text is struck, added and marked text underlined. */
@@ -425,6 +425,13 @@ del.api-attribute-change .api-attribute-value,
   --pk-text-decoration: underline;
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+/*
+ * A parameter that moved, in the merged line (in the moved hue) or a pane (in the line's own, since hues never stack):
+ * underlined dotted, not solid, so it reads as the same parameter in another place rather than added or changed.
+ */
+.api-signature mark.api-moved {
+  text-decoration-style: dotted;
 }
 
 @container (max-width: 640px) {

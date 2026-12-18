@@ -219,3 +219,35 @@ func TestPreserveRejectsAConfidenceTheSchemaLacks(t *testing.T) {
 		t.Fatalf("Preserve = %v, want the unknown confidence", err)
 	}
 }
+
+func TestPreserveRejectsEvidenceAtLineZero(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) { return extractor.Extraction{}, nil }
+	extend := func() (extractor.Extraction, error) {
+		entity := service("api", nil)
+		entity.Evidence = []extractor.Evidence{{Kind: "file", Source: "api.go", Location: &extractor.Location{Line: 0}}}
+		return extractor.Extraction{Entities: []extractor.Entity{entity}}, nil
+	}
+	if _, err := Preserve(builtIn, extend, nil); err == nil || !strings.Contains(err.Error(), "line 0") {
+		t.Fatalf("Preserve = %v, want the evidence at line 0", err)
+	}
+}
+
+// counter marshals what a function reads, state no copy can detach.
+type counter struct{ Read func() int }
+
+func (c counter) MarshalJSON() ([]byte, error) { return json.Marshal(c.Read()) }
+
+func TestPreserveRefusesAnEquivalentAValueReadThroughAFunction(t *testing.T) {
+	calls := 1
+	builtIn := func() (extractor.Extraction, error) {
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"calls": counter{func() int { return calls }}})}}, nil
+	}
+	extend := func() (extractor.Extraction, error) {
+		calls = 2
+		return builtIn()
+	}
+	accepting := func(before, after any) bool { return true }
+	if _, err := Preserve(builtIn, extend, accepting); err == nil || !strings.Contains(err.Error(), "can't compare") {
+		t.Fatalf("Preserve = %v, want it to refuse the comparison", err)
+	}
+}

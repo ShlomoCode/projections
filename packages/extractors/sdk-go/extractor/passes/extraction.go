@@ -28,25 +28,43 @@ func drawn(e extractor.Extraction) (extractor.Extraction, error) {
 	return e, identities(e)
 }
 
-// confident fails for an item whose confidence isn't one the schema has: Confidence is a string, so a Go extraction can
-// hold another.
+// confident fails for an item the schema rejects though its Go types allow it: a confidence it lacks, or evidence
+// without a kind or a source, or located at a line before 1 or a negative column.
 func confident(e extractor.Extraction) error {
-	check := func(id string, confidence extractor.Confidence) error {
+	check := func(id string, confidence extractor.Confidence, evidence []extractor.Evidence) error {
 		switch confidence {
 		case "", extractor.Authoritative, extractor.Derived, extractor.Inferred:
-			return nil
+		default:
+			return fmt.Errorf("Item %s has confidence %q, not authoritative, derived or inferred", id, confidence)
 		}
-		return fmt.Errorf("Item %s has confidence %q, not authoritative, derived or inferred", id, confidence)
+		for _, found := range evidence {
+			if err := evident(id, found); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	for _, entity := range e.Entities {
-		if err := check(entity.ID, entity.Confidence); err != nil {
+		if err := check(entity.ID, entity.Confidence, entity.Evidence); err != nil {
 			return err
 		}
 	}
 	for _, relationship := range e.Relationships {
-		if err := check(relationship.ID, relationship.Confidence); err != nil {
+		if err := check(relationship.ID, relationship.Confidence, relationship.Evidence); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// evident fails for evidence the schema rejects: without a kind or a source, or at a line before 1 or a negative
+// column.
+func evident(id string, found extractor.Evidence) error {
+	if found.Kind == "" || found.Source == "" {
+		return fmt.Errorf("Item %s has evidence without a kind or a source", id)
+	}
+	if found.Location != nil && (found.Location.Line < 1 || found.Location.Column < 0) {
+		return fmt.Errorf("Item %s has evidence at line %d, column %d: lines and columns count from 1", id, found.Location.Line, found.Location.Column)
 	}
 	return nil
 }

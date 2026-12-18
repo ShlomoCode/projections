@@ -69,6 +69,12 @@ func (c *copier) copy(v reflect.Value) (reflect.Value, error) {
 		return out, c.elements(v, out)
 	case reflect.Struct:
 		return c.structure(v)
+	case reflect.Func, reflect.Chan, reflect.UnsafePointer:
+		// Code or state no copy can detach: a marshaler that reads through it sees the same either side.
+		if !v.IsNil() && c.shared == nil {
+			c.shared = v.Type()
+		}
+		return v, nil
 	default:
 		return v, nil
 	}

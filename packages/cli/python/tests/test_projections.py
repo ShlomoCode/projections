@@ -266,6 +266,15 @@ class FailureTest(unittest.TestCase):
         report = json.loads(stdout.buffer.getvalue().decode("utf-8"))
         self.assertEqual(report["failure"]["summary"], "The schema has no tables")
 
+    def test_an_exception_whose_cause_cannot_be_read_still_has_its_summary(self):
+        class Guarded(Exception):
+            def __getattribute__(self, name):
+                if name == "__cause__":
+                    raise RuntimeError("no cause")
+                return super().__getattribute__(name)
+
+        self.assertEqual(projections._report._failure_summary(Guarded("The schema has no tables")), "The schema has no tables")
+
     def test_result_writes_nothing_once_a_failure_report_holds_stdout(self):
         with fresh_result() as stdout:
             projections._extracted.append(True)

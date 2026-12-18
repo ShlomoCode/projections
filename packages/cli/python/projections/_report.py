@@ -125,7 +125,10 @@ def _failure_summary(error):
         message = _message_of(at)
         if message and message not in parts:
             parts.append(message)
-        at = at.__cause__
+        try:
+            at = at.__cause__
+        except Exception:  # noqa: BLE001 - a chain that can't be read ends here
+            break
     if not parts:
         return _say("extractor_failed")
     return _bounded(": ".join(parts))

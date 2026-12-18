@@ -130,7 +130,9 @@ internal sealed class Dotnet
             Environment.Remove(derived);
         }
 
-        var (packages, set) = granted.TryGetValue("NUGET_PACKAGES", out var named) ? (named, true) : Packages(request, directory, scratch);
+        var (packages, set) = granted.TryGetValue("NUGET_PACKAGES", out var named) && named.Length > 0
+            ? (named, true)
+            : Packages(request, directory, scratch);
 
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the Rust
         // extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.

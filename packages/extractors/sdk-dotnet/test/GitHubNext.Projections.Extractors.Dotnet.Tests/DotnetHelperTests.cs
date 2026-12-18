@@ -167,6 +167,8 @@ public sealed class DotnetHelperTests
         // NuGet's default scratch (and so its lock folder) is under each extraction's private temporary directory or CLI
         // home; this one is inside the packages folder, so it is the same for every extraction using that folder.
         Assert.Equal(Path.Join("/users/me", ".nuget", "packages", ".projections-scratch"), Scratch([(Home, "/users/me")]));
+        // An empty NUGET_PACKAGES names no folder.
+        Assert.Equal(Path.Join("/users/me", ".nuget", "packages", ".projections-scratch"), Scratch([(Home, "/users/me"), ("NUGET_PACKAGES", "")]));
         // A granted scratch folder wins.
         Assert.Equal("/ci/scratch", Scratch([(Home, "/users/me"), ("NUGET_SCRATCH", "/ci/scratch")]));
         // One packages folder has one lock folder, with a home or without.

@@ -380,13 +380,18 @@ fn application_restores_reuse_the_users_nuget_packages_folder() {
         .join("packages")
         .to_string_lossy()
         .into_owned();
-    assert_eq!(restore_packages(&[(home, "/users/me")], None), (Some(users), true));
+    assert_eq!(restore_packages(&[(home, "/users/me")], None), (Some(users.clone()), true));
     assert_eq!(
         restore_packages(&[(home, "/users/me"), ("DOTNET_CLI_HOME", "/cli")], None),
         (
             Some(Path::new("/cli").join(".nuget").join("packages").to_string_lossy().into_owned()),
             true
         )
+    );
+    // An empty NUGET_PACKAGES, granted or not, names no folder.
+    assert_eq!(
+        restore_packages(&[(home, "/users/me"), ("NUGET_PACKAGES", "")], None),
+        (Some(users.clone()), true)
     );
     let (isolated, _) = restore_packages(&[], None);
     assert!(isolated.unwrap().contains(".projections-dotnet-"));

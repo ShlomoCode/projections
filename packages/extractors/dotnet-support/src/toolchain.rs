@@ -98,7 +98,7 @@ impl Dotnet {
         for derived in ["NUGET_PACKAGES", "NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH"] {
             self.env.remove(derived);
         }
-        let (packages, set) = match self.granted.get("NUGET_PACKAGES") {
+        let (packages, set) = match self.granted.get("NUGET_PACKAGES").filter(|packages| !packages.is_empty()) {
             Some(packages) => (PathBuf::from(packages), true),
             None => packages(cx, directory, &self.executable, &self.env, scratch)?,
         };

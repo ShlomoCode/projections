@@ -4,7 +4,7 @@ import type {Entity} from '@githubnext/projections-schemas'
 import {cardLabelWidth, cardLabelWrapRoom, cardTextWidth, cardWidthRange, contextLength, labelMethod, methodLabel} from '../card-text.js'
 import {cardIconRoom} from '../card-icons.js'
 import {metricLayout} from '../card-metrics.js'
-import {svgStatusWidth} from '../svg-status.js'
+import {statusFitLines, statusFitWidth, svgStatusWidth} from '../svg-status.js'
 import {cardFooterHeight, cardHeight} from '../layout.js'
 import {nextLine, nextPillLine, wrapIn, writeDetail, writeFields, writeKindLine, type CardLines, type KindLine} from './lines.js'
 import {fieldValueLength, phrasedLeadWidth} from './field-presence.js'
@@ -13,7 +13,7 @@ import {lineMethod, pillLeast, pillRoom, routeLabels, type Label} from './method
 import {summaryText, type FieldLine} from '../diff/lines.js'
 import {markOf, shownFields} from './of.js'
 import {transitionText} from './transition.js'
-import {cardTextMetrics, cardWidthStep, svgMethodMetrics} from '../constants.js'
+import {cardTextMetrics, cardWidthStep, statusFitMetrics, svgMethodMetrics} from '../constants.js'
 
 /** The kind line of a card that isn't a file's: the kind, its note and its detail per revision. */
 function kindLine(input: DiffCardInput): KindLine {
@@ -128,7 +128,11 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
       ? {text: label.plain ?? label.text, ...(label.tone ? {tone: label.tone} : {})}
       : label,
   )
-  const natural = naturalWidth(input, kind, labels, left, labelRoom, reserve)
+  // A fitting footer widens the card for its explanation on one line, up to the widest it widens one.
+  const natural = Math.max(
+    naturalWidth(input, kind, labels, left, labelRoom, reserve),
+    input.statusFit === 'fit' ? statusFitWidth(input.status, cardWidthStep, scale, input.change) : 0,
+  )
   const cardWidth = input.width ?? Math.min(widest, Math.max(cardWidthRange.min, Math.ceil(natural / cardWidthStep) * cardWidthStep))
   const width = cardWidth - m.textInset - left
   const mono = m.charWidth * scale
@@ -188,10 +192,13 @@ export function diffCardText(input: DiffCardInput): DiffCardText {
   const fileDetail = file ? kindLine(input) : undefined
   if (fileDetail?.detail !== undefined) writeDetail(card, fileDetail, false)
   writeFields(card, fields)
+  const statusLines = input.statusFit === 'fit' ? statusFitLines(input.status, cardWidth, scale, input.change) : 1
+  const footer = cardFooterHeight + (statusLines - 1) * statusFitMetrics.line
   return {
     lines: card.lines,
     width: cardWidth,
-    height: Math.max(cardHeight(entity.kind), card.y + m.bottom + cardFooterHeight),
+    height: Math.max(cardHeight(entity.kind), card.y + m.bottom + footer),
     cut: card.cut,
+    ...(input.statusFit === 'fit' ? {statusLines} : {}),
   }
 }

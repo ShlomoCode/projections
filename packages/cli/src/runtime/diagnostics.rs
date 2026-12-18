@@ -260,12 +260,12 @@ mod tests {
             json!({"id": "typescript-public-api-sdk", "title": "SDK", "extractor": "typescript-public-api", "renderer": "api"});
         let timed_out = || {
             anyhow::Error::from(super::super::ProcessFailure {
-                program: "projections".into(),
                 message: "projections timed out after 30000 ms".into(),
                 stdout: Vec::new(),
                 stderr: Vec::new(),
                 timed_out: true,
                 overflow: None,
+                runner_git: false,
             })
         };
         let authored = Runner::new(root.path().into(), false);
@@ -330,7 +330,6 @@ mod tests {
         let failure = super::super::ProcessFailure {
             stdout: br#"{"protocolVersion":0,"failure":{"summary":"The import failed"}}"#.to_vec(),
             ..super::super::ProcessFailure::exited(
-                "projections",
                 "projections exited with 1",
                 &format!(
                     "\nOrdersImport: table orders has no column {marker}\nfrom https://user:secret-{marker}@db.example.test/x\n::error::forged\n"
@@ -370,16 +369,42 @@ mod tests {
         let start = line.find(password).unwrap();
         assert!((start..start + password.len()).contains(&2048), "the cut is inside the password");
         let stderr = format!("{line}\n{}\n", "y".repeat(3000));
-        let error = anyhow::Error::from(super::super::ProcessFailure::exited(
-            "git",
-            "git exited with exit status: 128",
-            &stderr,
-            false,
-        ));
+        let error =
+            anyhow::Error::from(super::super::ProcessFailure::exited("git exited with exit status: 128", &stderr, false).of_runner_git());
         let shared = super::diagnostic(&error)["message"].as_str().unwrap().to_owned();
         assert!(shared.starts_with("git exited with exit status: 128: fatal"), "{shared}");
         assert!(!shared.contains("pj-canary") && !shared.contains("user:"), "{shared}");
         assert!(!format!("{error:#}").contains("pj-canary"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_extractor_called_git_is_an_extractor_and_only_the_runner_s_own_git_is_git() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        // A definition's extractor whose executable is called `git`: what it writes stays out of what is shared.
+        let extractor = root.path().join("git");
+        std::fs::write(&extractor, "#!/bin/sh\necho 'token: pj-canary-named-git' >&2\nexit 1\n").unwrap();
+        std::fs::set_permissions(&extractor, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let runner = Runner::new(root.path().into(), false);
+        for program in ["./git".to_owned(), extractor.to_string_lossy().into_owned()] {
+            let error = runner
+                .run_argv(std::slice::from_ref(&program), root.path(), None, 30_000, &Default::default())
+                .unwrap_err();
+            let failure = error.downcast_ref::<super::super::ProcessFailure>().unwrap();
+            assert!(!failure.is_git(), "{program}");
+            let shared = super::diagnostic(&error)["message"].as_str().unwrap().to_owned();
+            assert!(
+                shared.contains("It didn't report why: its stderr is in") && !shared.contains("pj-canary"),
+                "{program}: {shared}"
+            );
+            assert!(super::logged(&error).contains("token: pj-canary-named-git"), "{program}");
+        }
+        // The runner's own Git is Git, whose failure a diagnostic says as Git said it.
+        let error = runner
+            .git(root.path(), &["rev-parse", "--verify", "pj-missing"], None, 1024)
+            .unwrap_err();
+        assert!(error.downcast_ref::<super::super::ProcessFailure>().unwrap().is_git());
     }
 
     #[test]
@@ -389,12 +414,7 @@ mod tests {
             "ValueError: {} https://user:pj-canary-password@db.example.test/x\n",
             "x".repeat(964)
         );
-        let error = anyhow::Error::from(super::super::ProcessFailure::exited(
-            "python3",
-            "python3 exited with 1",
-            &stderr,
-            false,
-        ));
+        let error = anyhow::Error::from(super::super::ProcessFailure::exited("python3 exited with 1", &stderr, false));
         let detail = super::detail(&error);
         assert!(!detail.contains("pj-canary") && !detail.contains("user:"), "{detail}");
     }

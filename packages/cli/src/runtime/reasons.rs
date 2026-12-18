@@ -402,13 +402,13 @@ done";
     fn an_extractors_failure_report_is_its_reason_with_what_the_runner_knows() {
         let report = br#"{"protocolVersion":0,"failure":{"summary":"TypeScript reported 2 errors in the sources the public API reads","first":{"message":"Object literal may only specify known properties","path":"src/build.ts","line":924,"code":"TS2353"}}}"#;
         let failure = super::super::ProcessFailure {
-            program: "projections".into(),
             message: "Extractor typescript-public-api exited with exit status: 1".into(),
             stdout: report.to_vec(),
             stderr: b"Extractor typescript-public-api: TypeScript reported 2 errors\nType 'null' is not assignable to type 'string'.\n"
                 .to_vec(),
             timed_out: false,
             overflow: None,
+            runner_git: false,
         };
         let error = super::with_circumstance(
             Some("This commit's lockfiles differ from the working tree's (package-lock.json), and it used the working tree's packages."),

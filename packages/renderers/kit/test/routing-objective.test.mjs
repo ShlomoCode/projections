@@ -34,3 +34,17 @@ test('better compares ranks in order, a weighted sum as one rank, and length wit
   assert.equal(accepts(weighted, {converging: 1, crossings: 0}, {converging: 0, crossings: 999}), true)
   assert.equal(accepts(weighted, {converging: 0, crossings: 3}, {converging: 0, crossings: 3}), false)
 })
+
+test('every pass ranks the terms it compares in one order, the harms most harmful first', async () => {
+  const {acceptance, harmOrder} = await import('../dist/layout/routing/objective.js')
+  for (const [name, rule] of Object.entries(acceptance)) {
+    for (const clause of rule) {
+      if (clause.test !== 'better') continue
+      const ranks = clause.order.map(rank => (typeof rank === 'string' ? harmOrder.indexOf(rank) : -1))
+      assert.ok(
+        ranks.every((rank, index) => rank >= 0 && (index === 0 || rank > ranks[index - 1])),
+        `${name} ranks ${JSON.stringify(clause.order)}`,
+      )
+    }
+  }
+})

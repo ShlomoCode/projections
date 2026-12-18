@@ -11,10 +11,10 @@ import {acceptance, accepts, type CorridorTerm, type Score as Scored} from './ob
 import {positionTolerance, sharedEndRadius} from '../../constants.js'
 
 /**
- * How a corridor route scores, each term outweighing every later one (lowest best; see `acceptance.corridor`): crossings
- * of routes drawn alike in either mode (one line crossing itself), lanes or runs on routes drawn differently (a hidden
- * line), other crossings of routes sharing an end (both lines still in sight), runs it crowds, then its length off the
- * straightest course.
+ * How a corridor route scores, each term outweighing every later one (lowest best; see `acceptance.corridor`): lanes or
+ * runs on routes drawn differently (a hidden line), crossings of routes drawn alike in either mode (one line crossing
+ * itself), other crossings of routes sharing an end (both lines still in sight), runs it crowds, then its length off
+ * the straightest course.
  */
 export type Score = Scored<CorridorTerm>
 

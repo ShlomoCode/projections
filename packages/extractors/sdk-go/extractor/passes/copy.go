@@ -1,8 +1,8 @@
 package passes
 
 import (
+	"bytes"
 	"encoding/json"
-	"fmt"
 	"reflect"
 
 	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
@@ -116,21 +116,17 @@ func (c *copier) elements(v, out reflect.Value) error {
 	return nil
 }
 
-// structure copies a struct field by field, or, when it holds unexported state (a big.Int), through its JSON form,
-// which is what an extraction keeps of it.
+// structure copies a struct field by field or, when it holds unexported state (a big.Int), through its JSON form when
+// that reads back as the same JSON. A value whose JSON doesn't (a marshaler with no matching decoder) is kept as it is:
+// Preserve compares the built-in's items as JSON text it takes before the extension runs, so sharing such a value can't
+// hide a change it makes to one.
 func (c *copier) structure(v reflect.Value) (reflect.Value, error) {
 	out := reflect.New(v.Type()).Elem()
 	if !exported(v.Type()) {
-		// Addressable, so a marshaler with a pointer receiver runs.
-		given := reflect.New(v.Type())
-		given.Elem().Set(v)
-		text, err := json.Marshal(given.Interface())
-		if err == nil {
-			err = json.Unmarshal(text, out.Addr().Interface())
+		if decoded, ok := throughJSON(v); ok {
+			return decoded, nil
 		}
-		if err != nil {
-			return out, fmt.Errorf("A %s can't be copied: %w", v.Type(), err)
-		}
+		out.Set(v)
 		return out, nil
 	}
 	for i := range v.NumField() {
@@ -141,6 +137,26 @@ func (c *copier) structure(v reflect.Value) (reflect.Value, error) {
 		out.Field(i).Set(field)
 	}
 	return out, nil
+}
+
+// throughJSON is v decoded from its JSON, when that reads back as the same JSON text.
+func throughJSON(v reflect.Value) (reflect.Value, bool) {
+	// Addressable, so a marshaler or decoder with a pointer receiver runs.
+	given := reflect.New(v.Type())
+	given.Elem().Set(v)
+	text, err := json.Marshal(given.Interface())
+	if err != nil {
+		return v, false
+	}
+	decoded := reflect.New(v.Type())
+	if json.Unmarshal(text, decoded.Interface()) != nil {
+		return v, false
+	}
+	again, err := json.Marshal(decoded.Interface())
+	if err != nil || !bytes.Equal(again, text) {
+		return v, false
+	}
+	return decoded.Elem(), true
 }
 
 // exported reports whether every field of the struct type t is exported, so a copy can set each.

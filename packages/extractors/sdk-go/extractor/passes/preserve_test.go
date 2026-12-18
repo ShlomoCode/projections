@@ -1,6 +1,7 @@
 package passes
 
 import (
+	"encoding/json"
 	"math"
 	"math/big"
 	"strings"
@@ -129,5 +130,28 @@ func TestPreserveCopiesACycleJSONDoesNotSee(t *testing.T) {
 	copied := found.BuiltIn.Entities[0].Data["node"].(*node)
 	if copied.Parent != copied {
 		t.Errorf("the copy's cycle is %p, not %p", copied.Parent, copied)
+	}
+}
+
+// money has unexported state and a marshaler with no matching decoder.
+type money struct{ cents int }
+
+func (m money) MarshalJSON() ([]byte, error) { return json.Marshal(map[string]int{"cents": m.cents}) }
+
+type label struct{ text string }
+
+func (l label) MarshalJSON() ([]byte, error) { return json.Marshal(l.text) }
+
+func TestPreserveKeepsValuesWhoseJSONDoesNotReadBack(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) {
+		data := map[string]any{"price": money{cents: 100}, "label": label{text: "api"}}
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", data)}}, nil
+	}
+	found, err := Preserve(builtIn, builtIn, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if price := found.BuiltIn.Entities[0].Data["price"].(money); price.cents != 100 {
+		t.Errorf("the price is %d cents", price.cents)
 	}
 }

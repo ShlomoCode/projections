@@ -246,6 +246,9 @@ def result(entities=(), relationships=(), *, schema=None, **fields):
     # The warnings travel beside the extraction; Projections takes them off before reading it.
     text = _json(dict(document, warnings=_warnings) if _warnings else document)
     with _stdout_lock:
+        if _extracted:
+            # A failure report holds stdout: the extractor is ending with it, and stdout takes one document.
+            return document
         sys.stdout.flush()
         buffer = getattr(sys.stdout, "buffer", None)
         if buffer is not None:

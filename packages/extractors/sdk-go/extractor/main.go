@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode"
 )
 
 // Main runs an extractor: it reads the request on stdin, calls extract, adds what the subject checks found and the
@@ -23,6 +24,20 @@ func Main(extract func(*Request) (Extraction, error)) {
 	}
 }
 
+// bounded is text cut to at most maxSummaryChars characters, with an ellipsis. A cut inside a word keeps none of that
+// word: a URL cut before its @host would keep credentials no redaction can recognise.
+func bounded(text string) string {
+	characters := []rune(text)
+	if len(characters) <= maxSummaryChars {
+		return text
+	}
+	end := maxSummaryChars
+	for end > 0 && !unicode.IsSpace(characters[end]) {
+		end--
+	}
+	return strings.TrimRightFunc(string(characters[:end]), unicode.IsSpace) + "…"
+}
+
 // failedOf is the failure err reports: the [Failed] it wraps, else one whose summary is its message (the messages of
 // the errors it wraps included, as Go writes them) cut to maxSummaryChars characters, or the shared words for an error
 // that says nothing.
@@ -35,10 +50,7 @@ func failedOf(err error) *Failed {
 	if summary == "" {
 		summary = messageExtractorFailed
 	}
-	if characters := []rune(summary); len(characters) > maxSummaryChars {
-		summary = string(characters[:maxSummaryChars]) + "…"
-	}
-	return &Failed{Summary: summary}
+	return &Failed{Summary: bounded(summary)}
 }
 
 func run(extract func(*Request) (Extraction, error)) (*Request, error) {

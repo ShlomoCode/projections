@@ -3,6 +3,7 @@
 // `warnings`; `fail()` ends the extractor with why it failed, as a failure report on stdout, so the runner names that
 // rather than guessing from stderr. The Python module, Rust SDK and Go SDK report the same shapes.
 import {writeSync} from 'node:fs'
+import {inspect} from 'node:util'
 import {MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
 import {failureSummary, isError} from './failure.ts'
@@ -123,7 +124,7 @@ let ending = false
 
 /**
  * Makes every error the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the error's
- * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error and its stack on stderr, the
+ * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error, its stack and causes on stderr, the
  * run's log; then the extractor exits with status 1. Reading the request from stdin calls it, so the runner never has
  * to pick a line of stderr.
  */
@@ -138,8 +139,9 @@ export function reportFailures(): void {
       const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
       writeSync(1, JSON.stringify(report))
     }
-    const stack = isError(error) && error.stack ? `${error.stack}\n` : ''
-    writeSync(2, `error: ${summary}\n${stack}`)
+    // The whole error, its causes included, for the log: the summary keeps only so much of it.
+    const details = isError(error) ? `${inspect(error)}\n` : ''
+    writeSync(2, `error: ${summary}\n${details}`)
     // An extraction `result()` wrote may still be on its way through a pipe: exit once stdout has written it.
     process.exitCode = 1
     process.stdout.write('', () => process.exit(1))

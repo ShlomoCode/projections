@@ -7,10 +7,17 @@ import {say} from './messages.ts'
 /** Whether `thrown` is an error, made in this realm or another, such as a `node:vm` context's. */
 export const isError = (thrown: unknown): thrown is Error => isNativeError(thrown) || thrown instanceof Error
 
-/** `text` cut to `MAX_SUMMARY_CHARS` characters, with an ellipsis, so a failure report stays well inside the runner's bound. */
+/**
+ * `text` cut to at most `MAX_SUMMARY_CHARS` characters, with an ellipsis, so a failure report stays well inside the
+ * runner's bound. A cut inside a word keeps none of that word: a URL cut before its `@host` would keep credentials no
+ * redaction can recognise.
+ */
 function bounded(text: string): string {
   const characters = Array.from(text)
-  return characters.length > MAX_SUMMARY_CHARS ? `${characters.slice(0, MAX_SUMMARY_CHARS).join('')}…` : text
+  if (characters.length <= MAX_SUMMARY_CHARS) return text
+  let end = MAX_SUMMARY_CHARS
+  while (end > 0 && !/\s/u.test(characters[end] ?? ' ')) end--
+  return `${characters.slice(0, end).join('').trimEnd()}…`
 }
 
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */

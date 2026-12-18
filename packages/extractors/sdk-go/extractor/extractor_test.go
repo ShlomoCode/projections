@@ -327,10 +327,14 @@ func TestNumbersKeepTheirPrecision(t *testing.T) {
 	}
 }
 
-func TestAnErrorsSummaryKeepsItsFirstThousandCharacters(t *testing.T) {
-	long := strings.Repeat("é", 300000)
-	summary := failedOf(fmt.Errorf("%s", long)).Summary
-	if want := strings.Repeat("é", maxSummaryChars) + "…"; summary != want {
-		t.Fatalf("the summary has %d characters", len([]rune(summary)))
+func TestAnErrorsSummaryKeepsWholeWordsWithinAThousandCharacters(t *testing.T) {
+	words := strings.Repeat("ééé ", 300000)
+	if summary := failedOf(fmt.Errorf("%s", words)).Summary; summary != strings.Repeat("ééé ", 250)[:len(strings.Repeat("ééé ", 250))-1]+"…" {
+		t.Errorf("the summary has %d characters", len([]rune(summary)))
+	}
+	// A URL the cut lands in keeps none of itself, its credentials included.
+	cut := strings.Repeat("a", maxSummaryChars-20) + " https://user:" + strings.Repeat("t", 100) + "@example.test"
+	if summary := failedOf(fmt.Errorf("%s", cut)).Summary; strings.Contains(summary, "https") || strings.Contains(summary, "user") {
+		t.Errorf("the summary keeps part of the URL: …%s", summary[len(summary)-30:])
 	}
 }

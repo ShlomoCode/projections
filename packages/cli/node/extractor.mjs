@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import {lstatSync, readFileSync, readdirSync, writeSync} from 'node:fs'
+import {inspect} from 'node:util'
 import {isNativeError} from 'node:util/types'
 import {execFileSync} from 'node:child_process'
 import {join, sep} from 'node:path'
@@ -213,10 +214,17 @@ const MAX_SUMMARY_CHARS = 1e3
 // src/extractor/failure.ts
 /** Whether `thrown` is an error, made in this realm or another, such as a `node:vm` context's. */
 const isError = thrown => isNativeError(thrown) || thrown instanceof Error
-/** `text` cut to `MAX_SUMMARY_CHARS` characters, with an ellipsis, so a failure report stays well inside the runner's bound. */
+/**
+ * `text` cut to at most `MAX_SUMMARY_CHARS` characters, with an ellipsis, so a failure report stays well inside the
+ * runner's bound. A cut inside a word keeps none of that word: a URL cut before its `@host` would keep credentials no
+ * redaction can recognise.
+ */
 function bounded(text) {
   const characters = Array.from(text)
-  return characters.length > 1e3 ? `${characters.slice(0, MAX_SUMMARY_CHARS).join('')}…` : text
+  if (characters.length <= 1e3) return text
+  let end = MAX_SUMMARY_CHARS
+  while (end > 0 && !/\s/u.test(characters[end] ?? ' ')) end--
+  return `${characters.slice(0, end).join('').trimEnd()}…`
 }
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
 function messageOf(thrown) {
@@ -360,7 +368,7 @@ let reporting = false
 let ending = false
 /**
  * Makes every error the extractor doesn't catch a failure report, as `fail()` writes one: its summary is the error's
- * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error and its stack on stderr, the
+ * messages (`failureSummary`), with the warnings reported so far, on stdout, and the error, its stack and causes on stderr, the
  * run's log; then the extractor exits with status 1. Reading the request from stdin calls it, so the runner never has
  * to pick a line of stderr.
  */
@@ -379,8 +387,8 @@ function reportFailures() {
       }
       writeSync(1, JSON.stringify(report))
     }
-    const stack = isError(error) && error.stack ? `${error.stack}\n` : ''
-    writeSync(2, `error: ${summary}\n${stack}`)
+    const details = isError(error) ? `${inspect(error)}\n` : ''
+    writeSync(2, `error: ${summary}\n${details}`)
     process.exitCode = 1
     process.stdout.write('', () => process.exit(1))
   }

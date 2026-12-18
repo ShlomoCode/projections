@@ -117,8 +117,18 @@ def _failure_summary(error):
         at = at.__cause__
     if not parts:
         return _say("extractor_failed")
-    summary = ": ".join(parts)
-    return f"{summary[:_MAX_SUMMARY_CHARS]}…" if len(summary) > _MAX_SUMMARY_CHARS else summary
+    return _bounded(": ".join(parts))
+
+
+def _bounded(text):
+    """`text` cut to at most `_MAX_SUMMARY_CHARS` characters, with an ellipsis. A cut inside a word keeps none of that
+    word: a URL cut before its `@host` would keep credentials no redaction can recognise."""
+    if len(text) <= _MAX_SUMMARY_CHARS:
+        return text
+    end = _MAX_SUMMARY_CHARS
+    while end > 0 and not text[end].isspace():
+        end -= 1
+    return f"{text[:end].rstrip()}…"
 
 
 def _write_stdout(text):

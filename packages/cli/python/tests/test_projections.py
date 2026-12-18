@@ -221,8 +221,17 @@ class FailureTest(unittest.TestCase):
             self.assertEqual(run.returncode, 1, run.stderr.decode())
             self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "worker failed")
 
-    def test_a_long_summary_keeps_its_first_thousand_characters(self):
-        self.assertEqual(projections._report._failure_summary(RuntimeError("é" * 300000)), "é" * 1000 + "…")
+    def test_a_long_summary_keeps_whole_words_within_a_thousand_characters(self):
+        summary = projections._report._failure_summary(RuntimeError("ééé " * 300000))
+        self.assertEqual(summary, ("ééé " * 250).rstrip() + "…")
+        cut = "a" * 980 + " https://user:" + "t" * 100 + "@example.test"
+        self.assertEqual(projections._report._failure_summary(RuntimeError(cut)), "a" * 980 + "…")
+
+    def test_result_writes_nothing_once_a_failure_report_holds_stdout(self):
+        with fresh_result() as stdout:
+            projections._extracted.append(True)
+            projections.result()
+        self.assertEqual(stdout.buffer.getvalue(), b"")
 
 
 if __name__ == "__main__":

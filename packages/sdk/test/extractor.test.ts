@@ -181,8 +181,23 @@ test('an uncaught error after result leaves the whole extraction on stdout', () 
   )
 })
 
-test('an error from another realm says its message, and a long summary keeps its first thousand characters', () => {
+test('an error from another realm says its message, and a long summary keeps whole words within a thousand characters', () => {
   const foreign: unknown = runInNewContext("new Error('from a vm', {cause: new Error('its cause')})")
   assert.equal(failureSummary(foreign), 'from a vm: its cause')
-  assert.equal(failureSummary(new Error('é'.repeat(300_000))), `${'é'.repeat(1000)}…`)
+  assert.equal(failureSummary(new Error('ééé '.repeat(300_000))), `${'ééé '.repeat(250).trimEnd()}…`)
+  const cut = `${'a'.repeat(980)} https://user:${'t'.repeat(100)}@example.test`
+  assert.equal(failureSummary(new Error(cut)), `${'a'.repeat(980)}…`)
+})
+
+test('an uncaught error shows its causes in the log', () => {
+  const report = new URL('../src/extractor/report.ts', import.meta.url).href
+  const script = [
+    `import {reportFailures} from ${JSON.stringify(report)}`,
+    `reportFailures()`,
+    `setTimeout(() => { throw new Error('outer', {cause: new Error('the inner detail')}) })`,
+  ].join('\n')
+  assert.throws(
+    () => execFileSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}),
+    (error: {stderr: string}) => error.stderr.includes('[cause]') && error.stderr.includes('the inner detail'),
+  )
 })

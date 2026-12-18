@@ -143,8 +143,9 @@ export function cardLinesLayout(node: TransitionNode, entity: Entity, drawing: D
   const labels = sides.map(side => side.lines)
   const methods = sides.map(side => side.method)
   const labelBottom = labelY + Math.max(...sides.map(side => labelLinesSpan(side.lines.map(runsText), side.method)))
-  // Its font is decided by what it draws: a route's path after its pill, whatever its method's own format.
-  const drawn = shown.flatMap((line, index) => (index === 0 ? afterMethod(line, method) : line))
+  // Its font is decided by what it draws in both revisions, which a rename crossfades between: a route's path after
+  // its pill, whatever its method's own format.
+  const drawn = sides.flatMap(side => side.lines.flatMap((line, index) => (index === 0 ? afterMethod(line, side.method) : line)))
   const mixed = runsFormat(drawn) === 'mixed'
   const labelFont = runsFont(drawn)
   const cutDetails = details.filter((text, index) => text !== undefined && fileDetails[index] !== shownDetails[index])

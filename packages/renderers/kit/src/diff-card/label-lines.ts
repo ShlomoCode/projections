@@ -60,9 +60,11 @@ export function labelLines(card: CardLines, input: DiffCardInput, label: Label, 
     const format = label.format
     const room = labelRoomOn(input, format, widest, left)
     const fits = labelRoomOn(input, format, card.cardWidth, left)
+    // Declared runs (`labelRuns`) mark their format, as a mixed label's spans and a card's label in the other modes do.
+    const declared = input.labelRuns ? {format} : {}
     return wrapIn(card, label.text, cardLabelWrapRoom(label.text, room, fits, input.labelLines)).map(part => ({
       identifier: format === 'code',
-      spans: [{text: part, ...tone}],
+      spans: [{text: part, ...declared, ...tone}],
     }))
   }
   const scale = input.textScale ?? 1

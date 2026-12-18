@@ -234,3 +234,33 @@ test('a card is as wide as its mixed label needs, each run in its font', () => {
   const allCode = graphCardWidth(row)
   assert.ok(mixed <= allCode)
 })
+
+test('a diff card marks the format of a declared label in one format, as the other modes mark it', () => {
+  const entity = {id: 't', kind: 'task', label: 'Clean Log Directory'}
+  const spans = card => card.lines.filter(line => line.className === 'node-label').flatMap(line => line.spans)
+  assert.deepEqual(spans(diffCardText({after: entity, labelRuns: () => [words(entity.label)]})), [
+    {text: 'Clean Log Directory', format: 'text'},
+  ])
+  // Without declared runs a label has no format to mark.
+  assert.deepEqual(spans(diffCardText({after: entity})), [{text: 'Clean Log Directory'}])
+})
+
+test("a renamed card's revisions share run-by-run fonts when either draws code and text mixed", async () => {
+  const {cardLinesLayout} = await import('../dist/react/graph-canvas/card-lines.js')
+  const runs = {
+    'GET /orders': [words('GET '), code('/orders')],
+    'Run user.id cleanup': [words('Run '), code('user.id'), words(' cleanup')],
+  }
+  const drawing = {
+    props: {textScale: 1, labelRuns: entity => runs[entity.label], method: entity => (entity.label.startsWith('GET ') ? 'GET' : undefined)},
+    kindOf: () => undefined,
+  }
+  const before = {id: 'r', kind: 'route', label: 'Run user.id cleanup'}
+  const after = {id: 'r', kind: 'route', label: 'GET /orders'}
+  // After draws only code past its method's pill; Before mixes words and code, so both are drawn run by run.
+  const renamed = cardLinesLayout({id: 'r', before, after, local: 0.5, width: 260, height: 60}, after, drawing, false)
+  assert.equal(renamed.mixed, true)
+  // Alone, the route's path is one identifier.
+  const alone = cardLinesLayout({id: 'r', after, local: 1, width: 260, height: 60}, after, drawing, false)
+  assert.equal(alone.mixed, false)
+})

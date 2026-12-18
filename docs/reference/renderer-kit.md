@@ -473,6 +473,51 @@ boxTravel(a: FaceBox, b: FaceBox): number
 
 How far any edge of a box moves, both axes together, from `a` to `b`: its corner's move and its change of size.
 
+### `briefFitting`
+
+```ts
+briefFitting(shift: number, room: number): BriefShape | undefined
+```
+
+The brief S shifting `shift` that fits in `room` along the route: bends of `routeRadius` where it fits, else the
+largest radius that does; undefined when even bends of half the shift (two quarter turns meeting) don't fit, or the
+shift isn't brief.
+
+### `briefShape`
+
+```ts
+briefShape(shift: number, radius?: number): BriefShape
+```
+
+The brief S shifting `shift` with bends of `radius` (at least half the shift): its slant covers
+`briefSlantShare` of the shift less the shift's share of two full turns, and its bends the rest. As the shift nears
+two full turns the slant shortens to nothing and the bends become quarter turns: the S two quarter turns draw.
+
+### `BriefShape`
+
+```ts
+interface BriefShape
+```
+
+A brief S's shape: its two bends' radius and turn, the slant between them, and how far it reaches along and across.
+
+| Member | Signature | Description |
+|---|---|---|
+| `angle` | `angle: number` | How far each bend turns, in radians: less than a quarter (π/2). |
+| `extent` | `extent: number` | How far it reaches along the route, from its first bend's start to its second's end. |
+| `radius` | `radius: number` | Both bends' radius: `routeRadius`, or less where the room along the route is short (`briefFitting`). |
+| `shift` | `shift: number` | How far it shifts sideways, across the route's direction (unsigned). |
+| `slant` | `slant: number` | The straight slant's length between the bends (0 when they meet). |
+
+### `briefSpline`
+
+```ts
+briefSpline(from: Point, axis: Point, side: Point, shape: BriefShape): Spline
+```
+
+The brief S `shape` as cubics from `from`, leaving and arriving along `axis` (a unit vector) and shifting toward
+`side` (a unit vector square to it): a bend, the slant, and a bend back, each bend a circular arc.
+
 ### `busiestWindow`
 
 ```ts

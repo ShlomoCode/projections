@@ -155,3 +155,23 @@ func TestPreserveKeepsValuesWhoseJSONDoesNotReadBack(t *testing.T) {
 		t.Errorf("the price is %d cents", price.cents)
 	}
 }
+
+// tally has unexported mutable state and a marshaler with no matching decoder.
+type tally struct{ counts map[string]int }
+
+func (t tally) MarshalJSON() ([]byte, error) { return json.Marshal(t.counts) }
+
+func TestPreserveRefusesAnEquivalentAValueItCannotDetach(t *testing.T) {
+	counts := map[string]int{"calls": 1}
+	builtIn := func() (extractor.Extraction, error) {
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"tally": tally{counts}})}}, nil
+	}
+	extend := func() (extractor.Extraction, error) {
+		counts["calls"] = 2
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"tally": tally{counts}})}}, nil
+	}
+	accepting := func(before, after any) bool { return true }
+	if _, err := Preserve(builtIn, extend, accepting); err == nil || !strings.Contains(err.Error(), "can't compare") {
+		t.Fatalf("Preserve = %v, want it to refuse the comparison", err)
+	}
+}

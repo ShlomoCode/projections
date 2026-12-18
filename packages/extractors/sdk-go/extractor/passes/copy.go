@@ -3,6 +3,7 @@ package passes
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"reflect"
 
 	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
@@ -21,11 +22,16 @@ func snapshot(e extractor.Extraction) (extractor.Extraction, error) {
 	return copied.Interface().(extractor.Extraction), nil
 }
 
-// detached is a copy of an item that shares nothing mutable with the extractions Preserve returns, for an Equivalent.
+// detached is a copy of an item that shares nothing mutable with the extractions Preserve returns, for an Equivalent. It
+// fails for an item holding a value it can only share, since an extension could have changed that value in both.
 func detached(item any) (any, error) {
-	copied, err := (&copier{seen: map[copyKey]reflect.Value{}}).copy(reflect.ValueOf(item))
+	c := &copier{seen: map[copyKey]reflect.Value{}}
+	copied, err := c.copy(reflect.ValueOf(item))
 	if err != nil {
 		return nil, err
+	}
+	if c.shared != nil {
+		return nil, fmt.Errorf("An Equivalent can't compare an item holding a %s: its JSON doesn't read back, so it can't be copied", c.shared)
 	}
 	return copied.Interface(), nil
 }
@@ -40,6 +46,8 @@ type copyKey struct {
 // copier deep-copies a value, remembering what it has copied.
 type copier struct {
 	seen map[copyKey]reflect.Value
+	// shared is the type of the first value it kept as it is, unable to copy it.
+	shared reflect.Type
 }
 
 func (c *copier) copy(v reflect.Value) (reflect.Value, error) {
@@ -125,6 +133,9 @@ func (c *copier) structure(v reflect.Value) (reflect.Value, error) {
 	if !exported(v.Type()) {
 		if decoded, ok := throughJSON(v); ok {
 			return decoded, nil
+		}
+		if c.shared == nil {
+			c.shared = v.Type()
 		}
 		out.Set(v)
 		return out, nil

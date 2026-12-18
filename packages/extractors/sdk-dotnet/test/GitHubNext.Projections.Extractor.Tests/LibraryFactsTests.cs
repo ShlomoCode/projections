@@ -78,13 +78,35 @@ public class LibraryFactsTests
         Assert.Equal([1], Assert.Single(facts.OfKind<ApiSymbol>()).Contract["native"]!["x"]!.AsArray().Select(item => item!.GetValue<int>()));
     }
 
-    [Fact]
-    public void AKindsConstraintsAreChecked()
+    [Theory]
+    [InlineData("""{"kind": "efcore.table", "id": "table:x", "name": ""}""",
+        "Fact 0, a efcore.table, isn't one: its name must have at least 1 characters, not 0")]
+    [InlineData("""{"kind": "efcore.key", "id": "k", "table": "t", "name": "PK", "primary": true, "columns": ["Id", ""]}""",
+        "Fact 0, a efcore.key, isn't one: its columns[1] must have at least 1 characters, not 0")]
+    [InlineData("""
+        {"kind": "di.registration", "id": "registration:0", "index": 0, "service": "s", "lifetime": "Scoped", "keyed": false,
+         "binding": "factory", "factory": {"binds": "", "shown": "lambda"}}
+        """, "Fact 0, a di.registration, isn't one: its factory.binds must have at least 1 characters, not 0")]
+    [InlineData("""
+        {"kind": "di.type", "id": "A:A.T", "label": "A.T", "name": "T", "assembly": "A", "openGeneric": false, "baseTypes": [],
+         "interfaces": [], "attributes": [{"type": "A:A.X", "arguments": [], "named": {"Name": {"type": "", "value": 1}}}],
+         "constructors": [[{"position": -1, "optional": false, "type": "A:A.C", "collection": false}]]}
+        """, "Fact 0, a di.type, isn't one: its attributes[0].named[Name].type must have at least 1 characters, not 0")]
+    [InlineData("""
+        {"kind": "di.type", "id": "A:A.T", "label": "A.T", "name": "T", "assembly": "A", "openGeneric": false, "baseTypes": [],
+         "interfaces": [], "attributes": [], "constructors": [[{"position": -1, "optional": false, "type": "A:A.C", "collection": false}]]}
+        """, "Fact 0, a di.type, isn't one: its constructors[0][0].position must be at least 0, not -1")]
+    [InlineData("""
+        {"kind": "api.symbol", "id": "api:A:T:A.T", "symbol": "type", "name": "T", "parent": "api:A", "signature": "public class A.T",
+         "contract": null}
+        """, "Fact 0, a api.symbol, isn't one: contract is null")]
+    public void AKindsConstraintsAreCheckedThroughEveryRecordListAndMapItHolds(string fact, string message)
     {
-        var error = Assert.Throws<FormatException>(() => Facts.Read(
-            Document("""{"kind": "efcore.table", "id": "table:x", "name": ""}"""), EfCoreFacts.Kinds));
+        var kinds = DotnetServicesFacts.Kinds.With(EfCoreFacts.Kinds).With(PublicApiFacts.Kinds);
 
-        Assert.Equal("Fact 0, a efcore.table, isn't one: its name must have at least 1 characters, not 0", error.Message);
+        var error = Assert.Throws<FormatException>(() => Facts.Read(Document(fact), kinds));
+
+        Assert.StartsWith(message, error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -191,6 +191,13 @@ public sealed class EfCoreColumn : Fact
         CheckMinLength("table", Table, 1);
         CheckMinLength("name", Name, 1);
         CheckMinLength("storeType", StoreType, 1);
+        if (ValueGeneration is { } value0)
+        {
+            foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"valueGeneration[{index1}]", item1, 1);
+            }
+        }
     }
 }
 
@@ -245,6 +252,13 @@ public sealed class EfCoreKey : Fact
         base.Check();
         CheckMinLength("table", Table, 1);
         CheckMinLength("name", Name, 1);
+        if (Columns is { } value0)
+        {
+            foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"columns[{index1}]", item1, 1);
+            }
+        }
     }
 }
 
@@ -313,6 +327,13 @@ public sealed class EfCoreIndex : Fact
         base.Check();
         CheckMinLength("table", Table, 1);
         CheckMinLength("name", Name, 1);
+        if (Columns is { } value0)
+        {
+            foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"columns[{index1}]", item1, 1);
+            }
+        }
     }
 }
 
@@ -430,6 +451,20 @@ public sealed class EfCoreForeignKey : Fact
         CheckMinLength("table", Table, 1);
         CheckMinLength("name", Name, 1);
         CheckMinLength("principalTable", PrincipalTable, 1);
+        if (Columns is { } value0)
+        {
+            foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"columns[{index1}]", item1, 1);
+            }
+        }
+        if (PrincipalColumns is { } value2)
+        {
+            foreach (var (item3, index3) in value2.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"principalColumns[{index3}]", item3, 1);
+            }
+        }
         CheckMinLength("onDelete", OnDelete, 1);
     }
 }
@@ -482,6 +517,13 @@ public sealed class EfCoreEntity : Fact
         base.Check();
         CheckMinLength("clrType", ClrType, 1);
         CheckMinLength("name", Name, 1);
+        if (Tables is { } value0)
+        {
+            foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"tables[{index1}]", item1, 1);
+            }
+        }
     }
 }
 
@@ -539,6 +581,13 @@ public sealed class EfCoreProperty : Fact
         CheckMinLength("entity", Entity, 1);
         CheckMinLength("name", Name, 1);
         CheckMinLength("clrType", ClrType, 1);
+        if (Columns is { } value0)
+        {
+            foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
+            {
+                CheckMinLength($"columns[{index1}]", item1, 1);
+            }
+        }
     }
 }
 

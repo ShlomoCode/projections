@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
+import fs from 'node:fs'
 import {mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
+import {syncBuiltinESMExports} from 'node:module'
 import {join} from 'node:path'
-import {test} from 'node:test'
+import {mock, test} from 'node:test'
 import {runInNewContext} from 'node:vm'
 import {basis, basisDigest, canonicalJson, extraction, generations} from '../src/extractor.ts'
 import {failureSummary} from '../src/extractor/report.ts'
+import {writeAll} from '../src/extractor/stdout.ts'
 
 // The same digests the Rust SDK's tests expect (packages/extractors/sdk/tests/generation.rs).
 const cart = basis({input: 'class Cart {}', prompt: 'Summarize.', model: 'fake-summarizer@1'})
@@ -311,4 +314,27 @@ test('an error whose message or cause getter throws still has a summary', () => 
     },
   })
   assert.equal(failureSummary(silent), 'The extractor failed')
+})
+
+test('a write to a full pipe waits for its reader rather than spinning', () => {
+  const full = Object.assign(new Error('EAGAIN: resource temporarily unavailable, write'), {code: 'EAGAIN'})
+  let attempts = 0
+  const written: string[] = []
+  const writeSync = mock.method(fs, 'writeSync', (_fd: number, bytes: Buffer, offset: number) => {
+    attempts++
+    if (attempts <= 2) throw full
+    written.push(bytes.subarray(offset).toString('utf8'))
+    return bytes.length - offset
+  })
+  syncBuiltinESMExports()
+  try {
+    const started = performance.now()
+    writeAll(1, 'the report')
+    // Two full pipes: it waited 1 ms, then 2 ms.
+    assert.ok(performance.now() - started >= 3, 'it waited between attempts')
+    assert.deepEqual(written, ['the report'])
+  } finally {
+    writeSync.mock.restore()
+    syncBuiltinESMExports()
+  }
 })

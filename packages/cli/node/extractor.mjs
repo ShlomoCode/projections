@@ -283,15 +283,24 @@ function failureSummary(error) {
 // src/extractor/stdout.ts
 /** Whether `error` says the pipe is full for now and the write should be tried again. */
 const busy = error => error instanceof Error && 'code' in error && error.code === 'EAGAIN'
-/** Writes all of `text` to the file descriptor `fd` before it returns, waiting out a pipe that is full for now. */
+/** What a write to a full pipe waits on, which nothing wakes: `Atomics.wait` sleeps without spinning. */
+const pause = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+/**
+ * Writes all of `text` to the file descriptor `fd` before it returns, waiting out a pipe that is full for now: a
+ * little longer each time it is still full, up to a bound, rather than spinning while its reader catches up.
+ */
 function writeAll(fd, text) {
   const bytes = Buffer.from(text, 'utf8')
   let offset = 0
+  let wait = 1
   while (offset < bytes.length)
     try {
       offset += writeSync(fd, bytes, offset)
+      wait = 1
     } catch (error) {
       if (!busy(error)) throw error
+      Atomics.wait(pause, 0, 0, wait)
+      wait = Math.min(wait * 2, 64)
     }
 }
 // src/extractor/report.ts

@@ -9,10 +9,13 @@ const AUTHORITY_ENDS: &[char] = &['/', '?', '#', '"', '<', '>', '`', '\\', '{', 
 /// What starts an ANSI control sequence (`ESC [`), as coloured output writes before a URL (`\x1b[31mhttps://…`).
 const CONTROL_SEQUENCE_START: &str = "\x1b[";
 
-/// What separates a colour sequence's numeric parameters (`\x1b[1;31m`, `\x1b[38:5:196m`).
-const CONTROL_SEQUENCE_SEPARATORS: &[char] = &[';', ':'];
+/// A control sequence's parameter bytes: digits and `:;<=>?` (`\x1b[1;31m`, `\x1b[?25l`).
+const CONTROL_SEQUENCE_PARAMETERS: std::ops::RangeInclusive<char> = '\x30'..='\x3f';
 
-/// The characters that end a control sequence (`m` in `\x1b[31m`).
+/// A control sequence's intermediate bytes, between its parameters and its final byte: a space and ``!"#$%&'()*+,-./``.
+const CONTROL_SEQUENCE_INTERMEDIATES: std::ops::RangeInclusive<char> = '\x20'..='\x2f';
+
+/// The bytes that end a control sequence (`m` in `\x1b[31m`, `l` in `\x1b[?25l`).
 const CONTROL_SEQUENCE_FINALS: std::ops::RangeInclusive<char> = '\x40'..='\x7e';
 
 /// `text` with the credentials of every URL in it removed: a password (`https://user:password@host`) always, and a
@@ -47,32 +50,33 @@ pub fn without_credentials(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// Whether the scheme that `before` ends with is HTTP or HTTPS, alone or after a `+` (`git+https`).
+/// Whether the scheme that `before` ends with is HTTP or HTTPS, alone or after a `+` (`git+https`): read from where
+/// its characters begin or, when a control sequence ends inside them, after it (`\x1b[31mhttps` is `https`, not
+/// `31mhttps`). Either reading that is HTTP(S) counts, so a sequence's final byte can't hide a scheme it touches.
 fn web_scheme(before: &str) -> bool {
     let start = before
         .char_indices()
         .rev()
         .find(|(_, c)| !(c.is_ascii_alphanumeric() || "+.-".contains(*c)))
         .map_or(0, |(at, c)| at + c.len_utf8());
-    let start = past_control_sequence(before, start);
-    let scheme = before[start..].rsplit('+').next().unwrap_or_default().to_ascii_lowercase();
-    scheme == "http" || scheme == "https"
+    let web = |start: usize| {
+        let scheme = before[start..].rsplit('+').next().unwrap_or_default().to_ascii_lowercase();
+        scheme == "http" || scheme == "https"
+    };
+    web(start) || past_control_sequence(before, start).is_some_and(web)
 }
 
-/// Where a scheme that seems to begin at `start` in `before` does begin: after the end of the control sequence its
-/// first characters finish, if they do, since a sequence ends with a letter (`\x1b[31mhttps` is `https`, not `31mhttps`).
-fn past_control_sequence(before: &str, start: usize) -> usize {
-    // Digits and separators only, so the look back stops at a URL before (`/`) rather than crossing it.
-    let parameter = |c: char| c.is_ascii_digit() || CONTROL_SEQUENCE_SEPARATORS.contains(&c);
-    if !before[..start].trim_end_matches(parameter).ends_with(CONTROL_SEQUENCE_START) {
-        return start;
+/// Where a control sequence (`ESC [`, parameter and intermediate bytes, a final byte) that ends inside the characters
+/// from `start` in `before` ends, when one does.
+fn past_control_sequence(before: &str, start: usize) -> Option<usize> {
+    let inside = |c: char| CONTROL_SEQUENCE_PARAMETERS.contains(&c) || CONTROL_SEQUENCE_INTERMEDIATES.contains(&c);
+    if !before[..start].trim_end_matches(inside).ends_with(CONTROL_SEQUENCE_START) {
+        return None;
     }
     let rest = &before[start..];
-    let end = rest.find(|c: char| !parameter(c)).unwrap_or(rest.len());
-    match rest[end..].chars().next() {
-        Some(last) if CONTROL_SEQUENCE_FINALS.contains(&last) => start + end + last.len_utf8(),
-        _ => start,
-    }
+    let end = rest.find(|c: char| !inside(c)).unwrap_or(rest.len());
+    let last = rest[end..].chars().next().filter(|last| CONTROL_SEQUENCE_FINALS.contains(last))?;
+    Some(start + end + last.len_utf8())
 }
 
 #[cfg(test)]
@@ -124,7 +128,24 @@ mod tests {
 
     #[test]
     fn a_user_alone_is_removed_from_a_url_that_coloured_output_starts() {
-        for colour in ["\x1b[31m", "\x1b[1;31m", "\x1b[m", "\x1b[38;5;196m", "\x1b[38:5:196m"] {
+        let sequences = [
+            "\x1b[31m",
+            "\x1b[1;31m",
+            "\x1b[m",
+            "\x1b[38;5;196m",
+            "\x1b[38:5:196m",
+            // Private modes (`?`, `<`, `=`, `>`) and an intermediate byte (a space, `!`).
+            "\x1b[?25l",
+            "\x1b[?1049h",
+            "\x1b[>4;2m",
+            "\x1b[<1u",
+            "\x1b[=5h",
+            "\x1b[2 q",
+            "\x1b[!p",
+            // A final byte that is a scheme's own first letter still leaves it HTTPS.
+            "\x1b[",
+        ];
+        for colour in sequences {
             assert_eq!(
                 without_credentials(&format!("{colour}https://ghp_canary@example.test/repo.git\x1b[0m")),
                 format!("{colour}https://example.test/repo.git\x1b[0m"),

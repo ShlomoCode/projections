@@ -87,6 +87,8 @@ func identities(e extractor.Extraction) error {
 	}
 	claims := map[string]string{}
 	claim := func(collection string, previous []string) error {
+		// An item's own previous IDs are distinct: the schema's previousIds has uniqueItems, so the runner rejects a
+		// repeat, and TypeScript's harness, which validates against the schema, does too.
 		own := map[string]bool{}
 		for _, id := range previous {
 			if claimed, ok := claims[id]; current[id] || own[id] || ok && claimed != collection {

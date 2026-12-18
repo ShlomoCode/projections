@@ -305,3 +305,9 @@ func TestPreserveComparesTheExtensionsFirstRunAsItDrewIt(t *testing.T) {
 		t.Fatalf("Preserve = %v, want the changed item", err)
 	}
 }
+
+func TestAnEmptyCompositionNamesNoPasses(t *testing.T) {
+	if names := (Passes[int]{}).Names(); names == nil || len(names) != 0 {
+		t.Fatalf("Names = %#v, want an empty list", names)
+	}
+}

@@ -31,7 +31,7 @@ from ._contract import DEFAULT_SCHEMA, MAX_WARNINGS, PROTOCOL_VERSION
 from ._extraction import extraction
 from ._files import _listed, _listed_before, _walk
 from ._messages import _quoted, _say
-from ._report import _extracted, _report_failures, _warnings, fail, warn
+from ._report import _extracted, _report_failures, _stdout_lock, _warnings, fail, warn
 from ._subject import _anchor, _anchor_name, _glob
 from ._tokens import TOKEN_ESTIMATORS, estimate_tokens
 
@@ -245,16 +245,17 @@ def result(entities=(), relationships=(), *, schema=None, **fields):
     document = extraction(entities, relationships, schema=schema, **fields)
     # The warnings travel beside the extraction; Projections takes them off before reading it.
     text = _json(dict(document, warnings=_warnings) if _warnings else document)
-    sys.stdout.flush()
-    buffer = getattr(sys.stdout, "buffer", None)
-    if buffer is not None:
-        buffer.write(text.encode("utf-8"))
-        buffer.flush()
-    else:
-        sys.stdout.write(text)
+    with _stdout_lock:
         sys.stdout.flush()
-    _written = True
-    _extracted.append(True)
+        buffer = getattr(sys.stdout, "buffer", None)
+        if buffer is not None:
+            buffer.write(text.encode("utf-8"))
+            buffer.flush()
+        else:
+            sys.stdout.write(text)
+            sys.stdout.flush()
+        _written = True
+        _extracted.append(True)
     return document
 
 

@@ -204,6 +204,23 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stderr.decode())
         self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "division by zero")
 
+    def test_two_failing_worker_threads_write_one_report(self):
+        script = (
+            "import sys, threading, time; sys.path.insert(0, sys.argv[1]); import projections\n"
+            "projections.read_request()\n"
+            "go = threading.Barrier(2)\n"
+            "def failing(): go.wait(); raise RuntimeError('worker failed')\n"
+            "workers = [threading.Thread(target=failing) for _ in range(2)]\n"
+            "[worker.start() for worker in workers]; [worker.join() for worker in workers]\n"
+        )
+        module = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        for _ in range(20):
+            run = subprocess.run(
+                [sys.executable, "-c", script, module], input=json.dumps(REQUEST).encode(), capture_output=True, check=False
+            )
+            self.assertEqual(run.returncode, 1, run.stderr.decode())
+            self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "worker failed")
+
     def test_a_long_summary_keeps_its_first_thousand_characters(self):
         self.assertEqual(projections._report._failure_summary(RuntimeError("é" * 300000)), "é" * 1000 + "…")
 

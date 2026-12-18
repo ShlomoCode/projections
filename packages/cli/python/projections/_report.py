@@ -64,6 +64,11 @@ def warn(warning):
         _warnings.append(checked)
 
 
+# Held while a document goes to stdout and is recorded as written: an extraction, a failure report, or an uncaught
+# exception's, from any thread, so two never interleave and only the first is written.
+_stdout_lock = threading.RLock()
+
+
 def fail(summary, first=None):
     """Ends the extractor because it failed for `summary`, the first error it found being `first` (a message, or a dict
     as `warn()` takes): writes the failure report to stdout, with the warnings reported so far, and the failure to
@@ -77,9 +82,10 @@ def fail(summary, first=None):
     report = {"protocolVersion": PROTOCOL_VERSION, "failure": failure}
     if _warnings:
         report["warnings"] = _warnings
-    _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
-    # Stdout holds its one document now: an exception raised while the extractor exits is the log's alone.
-    _extracted.append(True)
+    with _stdout_lock:
+        _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+        # Stdout holds its one document now: an exception raised while the extractor exits is the log's alone.
+        _extracted.append(True)
     stop = "" if summary.endswith((".", "!", "?", ":")) else "."
     said = f"{summary}{stop} First: {_diagnostic_text(located)}" if located is not None else summary
     sys.stderr.write(f"error: {said}\n")
@@ -130,12 +136,13 @@ def _write_stdout(text):
 def _report_uncaught(error):
     """Writes an uncaught exception's failure report, unless stdout already holds its document, and its line on stderr."""
     summary = _failure_summary(error)
-    if not _extracted:
-        report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
-        if _warnings:
-            report["warnings"] = _warnings
-        _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
-        _extracted.append(True)
+    with _stdout_lock:
+        if not _extracted:
+            report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
+            if _warnings:
+                report["warnings"] = _warnings
+            _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+            _extracted.append(True)
     sys.stderr.write(f"error: {summary}\n")
 
 

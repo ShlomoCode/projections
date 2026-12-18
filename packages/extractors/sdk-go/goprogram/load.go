@@ -20,11 +20,8 @@ import (
 	"go/types"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-
-	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
 )
 
 // listed is the subset of `go list -json` output the loader uses.
@@ -72,18 +69,6 @@ func Visitors(visitors ...Visitor) Visitor {
 	}
 }
 
-func goCommand(dir string, args ...string) ([]byte, error) {
-	command := exec.Command("go", args...)
-	command.Dir = dir
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	output, err := command.Output()
-	if err != nil {
-		return nil, fmt.Errorf("go %s: %v\n%s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
-	}
-	return output, nil
-}
-
 func list(dir string, patterns []string) ([]*listed, error) {
 	args := append([]string{"list", "-e", "-json", "-export", "-compiled", "-deps", "--"}, patterns...)
 	output, err := goCommand(dir, args...)
@@ -126,7 +111,11 @@ func Load(dir string, patterns []string, visit Visitor) (*Program, error) {
 		}
 	}
 	if len(problems) > 0 {
-		return nil, &loadError{problems: problems}
+		return nil, &toolError{
+			text:    "Go package loading/type checking failed:\n" + strings.Join(problems, "\n"),
+			summary: "Go package loading/type checking failed",
+			first:   problems[0],
+		}
 	}
 	if matched == 0 {
 		return nil, fmt.Errorf("Go package patterns matched no packages")
@@ -236,19 +225,4 @@ func check(fset *token.FileSet, pkg *listed, sizes types.Sizes, info *types.Info
 		return nil, nil, fmt.Errorf("Go package loading/type checking failed:\n%s", strings.Join(problems, "\n"))
 	}
 	return checked, files, nil
-}
-
-// loadError is packages that don't load or type-check. Its text names every problem, for the run's log; the failure it
-// reports names only the first, so what the compiler quotes of the source isn't the published reason.
-type loadError struct {
-	problems []string
-}
-
-func (e *loadError) Error() string {
-	return "Go package loading/type checking failed:\n" + strings.Join(e.problems, "\n")
-}
-
-// Unwrap is the failure an extractor reports: the extractor's own words, then the first problem as its first error.
-func (e *loadError) Unwrap() error {
-	return &extractor.Failed{Summary: "Go package loading/type checking failed", First: &extractor.Diagnostic{Message: e.problems[0]}}
 }

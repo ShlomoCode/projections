@@ -1,5 +1,4 @@
-import type {Entity} from '@githubnext/projections-schemas'
-import {normalizedRuns, runsFormat, type EntityChange, type LabelRun} from '@githubnext/projections-renderer-sdk/presentation'
+import {normalizedRuns, runsFormat, type LabelRun} from '@githubnext/projections-renderer-sdk/presentation'
 import {wrapCut, wrapText, textSegments} from './wrap.js'
 import {cutKeepingEnd} from './cut.js'
 import {graphemeBoundaries} from './graphemes.js'

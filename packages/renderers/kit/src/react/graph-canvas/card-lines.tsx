@@ -1,6 +1,6 @@
 // A card's own text: its kind line with the detail at its right, then its label, each cut to fit.
 import {Fragment} from 'react'
-import {identifier, keyed, runsFormat, wholeText, wrapAttribute, type LabelRun} from '@githubnext/projections-renderer-sdk/presentation'
+import {identifier, runsFormat, wholeText, type LabelRun} from '@githubnext/projections-renderer-sdk/presentation'
 import type {Entity} from '@githubnext/projections-schemas'
 import type {TransitionNode} from '../../graph-transition.js'
 import {

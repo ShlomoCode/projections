@@ -63,22 +63,25 @@ test("an entity's samples read the heading drawn apart from it, and not its halo
   expect(byId.get('c')?.paint).toBe(byId.get('a')?.paint)
 })
 
-test("an entity's samples read a part painted in its category in another layer, each part once", async ({page}) => {
+test("an entity's samples read a part painted in its category in another layer for its category's colour, once", async ({page}) => {
   // Circles whose names are drawn in one layer above them all, each marked with its circle (`categoryOf`), as file
   // packing draws them: a name's runs are marked too, and read once with it.
+  const name = (id: string, ink: string, text: string) =>
+    `<text fill="${ink}" data-projections-category="ts" data-projections-category-of="${id}">${text}</text>`
   await page.setContent(`
     <svg width="400" height="200">
       <g data-entity-id="a"><circle cx="40" cy="40" r="30" fill="gray"></circle></g>
       <g data-entity-id="b"><circle cx="140" cy="40" r="30" fill="gray"></circle></g>
-      <g>
-        <text x="20" y="100" fill="rgb(40, 90, 200)" data-projections-category-of="a">main.ts</text>
-        <text x="120" y="100" fill="rgb(190, 40, 60)" data-projections-category-of="b"><tspan data-projections-category-of="b">index.ts</tspan></text>
-      </g>
+      <g transform="translate(20 100)">${name('a', 'rgb(40, 90, 200)', 'main.ts')}</g>
+      <g transform="translate(120 100)">${name('b', 'rgb(190, 40, 60)', '<tspan data-projections-category-of="b">index.ts</tspan>')}</g>
     </svg>
   `)
   const byId = new Map((await samplesOf(page)).map(sample => [sample.id, sample]))
-  expect(byId.get('a')?.text).toBe('main.ts')
-  expect(byId.get('b')?.text).toBe('index.ts')
-  // A name in another ink is its circle's paint, so endpoints whose names differ in ink don't read alike.
-  expect(byId.get('b')?.paint).not.toBe(byId.get('a')?.paint)
+  // Names cut to their circle's room are the layout's: their text and paint aren't the circle's.
+  expect(byId.get('a')?.text).toBe('')
+  expect(byId.get('b')?.paint).toBe(byId.get('a')?.paint)
+  // Their ink is their category's, so names of one category in two inks read as two colours.
+  const ink = (id: string) => byId.get(id)?.categories['ts::text']
+  expect(ink('a')).toContain('#285ac8')
+  expect(ink('b')).toContain('#be283c')
 })

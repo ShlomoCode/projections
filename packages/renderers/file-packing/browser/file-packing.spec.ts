@@ -222,17 +222,16 @@ test("a settings map takes the definition's kind colors and nouns, draws flags a
   }
 })
 
-test("a file's name, drawn in the label layer apart from its circle, is read as its own: its text and its name's ink", async ({page}) => {
+test("a file's name, drawn in the label layer apart from its circle, gives its circle its category's ink", async ({page}) => {
   const stage = await openStage(page, harnessInspector(), {scenario: 'file-packing/sample-app', progress: 1})
   await stage.measure('settle')
   const sampled = await stage.measure<EntitySample[]>('samples')
   const named = await stage.frame
-    .locator('.fp-labels [data-projections-category-of]')
-    .evaluateAll(parts => parts.map(part => ({id: part.getAttribute('data-projections-category-of') ?? '', text: part.textContent})))
+    .locator('.fp-labels text[data-projections-category-of]')
+    .evaluateAll(parts => parts.map(part => part.getAttribute('data-projections-category-of') ?? ''))
   expect(named.length).toBeGreaterThan(0)
-  for (const {id, text} of named) {
+  for (const id of named) {
     const sample = sampled.find(candidate => candidate.key === id)
-    expect(sample?.text, id).toContain(text)
     expect(
       Object.keys(sample?.categories ?? {}).some(key => key.endsWith('::text')),
       id,

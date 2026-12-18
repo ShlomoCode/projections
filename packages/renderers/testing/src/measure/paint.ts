@@ -238,7 +238,11 @@ function read(
     appendCanonically(sink, items)
   }
   visit(element, true)
-  for (const apart of drawnApart(element)) visit(apart, false)
+  const {labels, categorical} = drawnApart(element)
+  for (const label of labels) visit(label, false)
+  // A part painted in its category elsewhere gives that category's colour; its paint and text are the layout's.
+  sink = {paint: [], text: [], scaled: []}
+  for (const part of categorical) visit(part, false)
   return {
     paint: sample.paint.join(';'),
     text: sample.text.join(' '),

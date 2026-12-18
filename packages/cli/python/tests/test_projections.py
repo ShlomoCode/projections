@@ -30,11 +30,14 @@ class Stdout(io.StringIO):
 
 @contextlib.contextmanager
 def fresh_result():
+    """A fresh extractor run's output state: nothing written, no extraction reported."""
     projections._written = False
+    projections._extracted.clear()
     stdout = Stdout()
     with contextlib.redirect_stdout(stdout):
         yield stdout
     projections._written = False
+    projections._extracted.clear()
 
 
 class RequestTest(unittest.TestCase):

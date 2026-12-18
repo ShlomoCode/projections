@@ -123,10 +123,21 @@ public static class RepositoryPaths
 
     /// <summary>
     /// The bytes of the regular file at <paramref name="path" />, at most <paramref name="maxBytes" />; never through a
-    /// symlink.
+    /// symlink at <paramref name="path" /> itself, even one swapped in after it was checked. <see cref="Resolve" /> checks
+    /// its parents; <see cref="Request.ReadBytes" /> also opens them without following a symlink.
     /// </summary>
     /// <exception cref="IOException">The file can't be opened, isn't a regular file, or holds more than <paramref name="maxBytes" />.</exception>
-    public static byte[] ReadFile(string path, int maxBytes)
+    public static byte[] ReadFile(string path, int maxBytes) => ReadFile(path, maxBytes, () => OpenRead(path));
+
+    /// <summary>
+    /// The bytes of the regular file <paramref name="relative" /> under <paramref name="root" />, at most
+    /// <paramref name="maxBytes" />, never through a symlink at any component below <paramref name="root" />, even one
+    /// swapped in after the path was checked.
+    /// </summary>
+    internal static byte[] ReadFileBeneath(string root, string relative, int maxBytes) =>
+        ReadFile(Path.Join([root, .. relative.Split('/')]), maxBytes, () => NoFollow.OpenBeneath(root, relative));
+
+    private static byte[] ReadFile(string path, int maxBytes, Func<SafeFileHandle> open)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
@@ -150,7 +161,7 @@ public static class RepositoryPaths
             throw new IOException($"Not a regular file: {path}");
         }
 
-        using var file = OpenRead(path);
+        using var file = open();
         var length = RandomAccess.GetLength(file);
         if (length > maxBytes)
         {

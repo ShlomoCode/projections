@@ -2,6 +2,7 @@ package passes
 
 import (
 	"math"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -78,5 +79,55 @@ func TestPreserveKeepsEachValuesGoType(t *testing.T) {
 		if got, ok := reaches["api"].([]string); !ok || got[0] != "SQL database" {
 			t.Errorf("reaches are %#v", e.Metadata["reaches"])
 		}
+	}
+}
+
+func TestPreserveRejectsAPreviousIDOneItemClaimsTwice(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) { return extractor.Extraction{}, nil }
+	extend := func() (extractor.Extraction, error) {
+		entity := service("api", nil)
+		entity.PreviousIDs = []string{"old", "old"}
+		return extractor.Extraction{Entities: []extractor.Entity{entity}}, nil
+	}
+	if _, err := Preserve(builtIn, extend, nil); err == nil || err.Error() != say(messageExtensionAmbiguousPreviousId, "id", `"old"`) {
+		t.Fatalf("Preserve = %v, want the ambiguous previous ID", err)
+	}
+}
+
+func TestPreserveDetachesValuesWithUnexportedState(t *testing.T) {
+	amount := big.NewInt(123)
+	builtIn := func() (extractor.Extraction, error) {
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"amount": amount})}}, nil
+	}
+	extend := func() (extractor.Extraction, error) {
+		amount.SetInt64(456)
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"amount": amount})}}, nil
+	}
+	sameEntity := func(before, after any) bool {
+		return before.(extractor.Entity).Data["amount"].(*big.Int).Cmp(after.(extractor.Entity).Data["amount"].(*big.Int)) == 0
+	}
+	if _, err := Preserve(builtIn, extend, sameEntity); err == nil || err.Error() != say(messageExtensionChangedItem, "id", "api") {
+		t.Fatalf("Preserve = %v, want the changed item", err)
+	}
+}
+
+type node struct {
+	Name   string
+	Parent *node `json:"-"`
+}
+
+func TestPreserveCopiesACycleJSONDoesNotSee(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) {
+		root := &node{Name: "root"}
+		root.Parent = root
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"node": root})}}, nil
+	}
+	found, err := Preserve(builtIn, builtIn, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := found.BuiltIn.Entities[0].Data["node"].(*node)
+	if copied.Parent != copied {
+		t.Errorf("the copy's cycle is %p, not %p", copied.Parent, copied)
 	}
 }

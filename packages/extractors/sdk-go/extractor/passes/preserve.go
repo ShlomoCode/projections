@@ -126,8 +126,21 @@ func check(id, was string, before, after any, found bool, equivalent Equivalent)
 	if err != nil {
 		return err
 	}
-	if now != was && (equivalent == nil || !equivalent(detached(before), detached(after))) {
-		return errors.New(say(messageExtensionChangedItem, "id", id))
+	if now == was {
+		return nil
 	}
-	return nil
+	if equivalent != nil {
+		before, err := detached(before)
+		if err != nil {
+			return err
+		}
+		after, err := detached(after)
+		if err != nil {
+			return err
+		}
+		if equivalent(before, after) {
+			return nil
+		}
+	}
+	return errors.New(say(messageExtensionChangedItem, "id", id))
 }

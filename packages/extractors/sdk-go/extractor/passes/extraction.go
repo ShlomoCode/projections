@@ -1,10 +1,8 @@
 package passes
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 
 	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
 )
@@ -27,8 +25,8 @@ func drawn(e extractor.Extraction) (extractor.Extraction, error) {
 	return e, identities(e)
 }
 
-// identities fails for a previous ID the extraction can't mean: one of its current IDs, or one that both an entity and a
-// relationship claim. Items of one collection may claim one previous ID, a split.
+// identities fails for a previous ID the extraction can't mean: one of its current IDs, one an item claims twice, or one
+// that both an entity and a relationship claim. Items of one collection may claim one previous ID, a split.
 func identities(e extractor.Extraction) error {
 	current := map[string]bool{}
 	for _, id := range ids(e) {
@@ -36,11 +34,13 @@ func identities(e extractor.Extraction) error {
 	}
 	claims := map[string]string{}
 	claim := func(collection string, previous []string) error {
+		own := map[string]bool{}
 		for _, id := range previous {
-			if claimed, ok := claims[id]; current[id] || ok && claimed != collection {
+			if claimed, ok := claims[id]; current[id] || own[id] || ok && claimed != collection {
 				text, _ := extractor.CanonicalJSON(id)
 				return errors.New(say(messageExtensionAmbiguousPreviousId, "id", string(text)))
 			}
+			own[id] = true
 			claims[id] = collection
 		}
 		return nil
@@ -56,58 +56,6 @@ func identities(e extractor.Extraction) error {
 		}
 	}
 	return nil
-}
-
-// snapshot is a copy of e that shares no slice, map or pointer with it, each value keeping its Go type (a []string in
-// Data stays one), so neither run can change what Preserve compares. It fails for what JSON can't hold, such as a cycle.
-func snapshot(e extractor.Extraction) (extractor.Extraction, error) {
-	if _, err := json.Marshal(e); err != nil {
-		return e, err
-	}
-	return deepCopy(reflect.ValueOf(e)).Interface().(extractor.Extraction), nil
-}
-
-// deepCopy is v with every map, slice, array, pointer and interface it holds copied, and its exported struct fields too.
-func deepCopy(v reflect.Value) reflect.Value {
-	switch v.Kind() {
-	case reflect.Interface, reflect.Pointer, reflect.Map, reflect.Slice:
-		if v.IsNil() {
-			return v
-		}
-	}
-	out := reflect.New(v.Type()).Elem()
-	switch v.Kind() {
-	case reflect.Interface:
-		out.Set(deepCopy(v.Elem()))
-	case reflect.Pointer:
-		copied := reflect.New(v.Type().Elem())
-		copied.Elem().Set(deepCopy(v.Elem()))
-		out.Set(copied)
-	case reflect.Map:
-		out.Set(reflect.MakeMap(v.Type()))
-		for entry := v.MapRange(); entry.Next(); {
-			out.SetMapIndex(entry.Key(), deepCopy(entry.Value()))
-		}
-	case reflect.Slice:
-		out.Set(reflect.MakeSlice(v.Type(), v.Len(), v.Len()))
-		for i := range v.Len() {
-			out.Index(i).Set(deepCopy(v.Index(i)))
-		}
-	case reflect.Array:
-		for i := range v.Len() {
-			out.Index(i).Set(deepCopy(v.Index(i)))
-		}
-	case reflect.Struct:
-		out.Set(v)
-		for i := range v.NumField() {
-			if out.Field(i).CanSet() {
-				out.Field(i).Set(deepCopy(v.Field(i)))
-			}
-		}
-	default:
-		out.Set(v)
-	}
-	return out
 }
 
 // canonical is v's canonical JSON text, failing for a value that has none, such as one holding NaN.
@@ -136,9 +84,4 @@ func ids(e extractor.Extraction) []string {
 		out = append(out, relationship.ID)
 	}
 	return out
-}
-
-// detached is a copy of an item that shares nothing with the extractions Preserve returns, for an Equivalent to read.
-func detached(item any) any {
-	return deepCopy(reflect.ValueOf(item)).Interface()
 }

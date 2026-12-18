@@ -1,0 +1,154 @@
+package passes
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+
+	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
+)
+
+// snapshot is a copy of e that shares nothing mutable with it, each value keeping its Go type (a []string in Data stays
+// one), so neither run can change what Preserve compares. It fails for what JSON can't hold, such as a cycle.
+func snapshot(e extractor.Extraction) (extractor.Extraction, error) {
+	if _, err := json.Marshal(e); err != nil {
+		return e, err
+	}
+	copied, err := (&copier{seen: map[copyKey]reflect.Value{}}).copy(reflect.ValueOf(e))
+	if err != nil {
+		return e, err
+	}
+	return copied.Interface().(extractor.Extraction), nil
+}
+
+// detached is a copy of an item that shares nothing mutable with the extractions Preserve returns, for an Equivalent.
+func detached(item any) (any, error) {
+	copied, err := (&copier{seen: map[copyKey]reflect.Value{}}).copy(reflect.ValueOf(item))
+	if err != nil {
+		return nil, err
+	}
+	return copied.Interface(), nil
+}
+
+// copyKey names a pointer, map or slice already copied, so a value reached twice, or through a cycle, is copied once.
+type copyKey struct {
+	kind    reflect.Type
+	address uintptr
+	length  int
+}
+
+// copier deep-copies a value, remembering what it has copied.
+type copier struct {
+	seen map[copyKey]reflect.Value
+}
+
+func (c *copier) copy(v reflect.Value) (reflect.Value, error) {
+	switch v.Kind() {
+	case reflect.Interface:
+		if v.IsNil() {
+			return v, nil
+		}
+		inner, err := c.copy(v.Elem())
+		out := reflect.New(v.Type()).Elem()
+		if err == nil {
+			out.Set(inner)
+		}
+		return out, err
+	case reflect.Pointer, reflect.Map, reflect.Slice:
+		return c.reference(v)
+	case reflect.Array:
+		out := reflect.New(v.Type()).Elem()
+		return out, c.elements(v, out)
+	case reflect.Struct:
+		return c.structure(v)
+	default:
+		return v, nil
+	}
+}
+
+// reference copies a pointer, map or slice, or returns the copy already made of it.
+func (c *copier) reference(v reflect.Value) (reflect.Value, error) {
+	if v.IsNil() {
+		return v, nil
+	}
+	key := copyKey{kind: v.Type(), address: v.Pointer()}
+	if v.Kind() == reflect.Slice {
+		key.length = v.Len()
+	}
+	if copied, ok := c.seen[key]; ok {
+		return copied, nil
+	}
+	switch v.Kind() {
+	case reflect.Pointer:
+		out := reflect.New(v.Type().Elem())
+		c.seen[key] = out
+		inner, err := c.copy(v.Elem())
+		if err == nil {
+			out.Elem().Set(inner)
+		}
+		return out, err
+	case reflect.Map:
+		out := reflect.MakeMap(v.Type())
+		c.seen[key] = out
+		for entry := v.MapRange(); entry.Next(); {
+			value, err := c.copy(entry.Value())
+			if err != nil {
+				return out, err
+			}
+			out.SetMapIndex(entry.Key(), value)
+		}
+		return out, nil
+	default:
+		out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		c.seen[key] = out
+		return out, c.elements(v, out)
+	}
+}
+
+func (c *copier) elements(v, out reflect.Value) error {
+	for i := range v.Len() {
+		item, err := c.copy(v.Index(i))
+		if err != nil {
+			return err
+		}
+		out.Index(i).Set(item)
+	}
+	return nil
+}
+
+// structure copies a struct field by field, or, when it holds unexported state (a big.Int), through its JSON form,
+// which is what an extraction keeps of it.
+func (c *copier) structure(v reflect.Value) (reflect.Value, error) {
+	out := reflect.New(v.Type()).Elem()
+	if !exported(v.Type()) {
+		// Addressable, so a marshaler with a pointer receiver runs.
+		given := reflect.New(v.Type())
+		given.Elem().Set(v)
+		text, err := json.Marshal(given.Interface())
+		if err == nil {
+			err = json.Unmarshal(text, out.Addr().Interface())
+		}
+		if err != nil {
+			return out, fmt.Errorf("A %s can't be copied: %w", v.Type(), err)
+		}
+		return out, nil
+	}
+	for i := range v.NumField() {
+		field, err := c.copy(v.Field(i))
+		if err != nil {
+			return out, err
+		}
+		out.Field(i).Set(field)
+	}
+	return out, nil
+}
+
+// exported reports whether every field of the struct type t is exported, so a copy can set each.
+func exported(t reflect.Type) bool {
+	for i := range t.NumField() {
+		if !t.Field(i).IsExported() {
+			return false
+		}
+	}
+	return true
+}

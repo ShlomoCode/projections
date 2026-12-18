@@ -269,6 +269,10 @@ into, `.projections-scratch`, which no package ID can name, unless
 so has one lock folder, whichever extraction uses it, with a home or without,
 from this library or the .NET SDK's extractors. Without a home or a granted
 `NUGET_PACKAGES`, packages go to a private folder and there is nothing to share.
+A project's `RestorePackagesPath` moves its restore without moving the lock
+folder: extractions that restore it into the same folder share locks when they
+share an environment, as one definition's do, but not when their definitions grant
+different `NUGET_PACKAGES`. Grant them one `NUGET_SCRATCH` to share them then.
 
 ### Helper location
 

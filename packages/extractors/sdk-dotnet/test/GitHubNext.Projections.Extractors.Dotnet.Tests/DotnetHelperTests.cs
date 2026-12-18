@@ -321,6 +321,12 @@ public sealed class DotnetHelperTests
         Assert.Equal(
             "Skipped App.csproj (NU1101: Unable to find package Microsoft.WindowsDesktop.App.Ref. No packages exist with this id in source(s): offline): it targets Windows, and building it on this operating system with EnableWindowsTargeting failed.",
             read.Value!["metadata"]!["limitations"]![0]!.GetValue<string>());
+
+        // The first error, even past the end of its output that the failure's message keeps.
+        fake.WindowsFailure = $"{fake.WindowsFailure}{Repeat("  Determining projects to restore...\n", 200)}/r/App.csproj : error NU1102: Unable to find package Later.\n";
+        read = fake.Collect(Api);
+
+        Assert.StartsWith("Skipped App.csproj (NU1101: ", read.Value!["metadata"]!["limitations"]![0]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -402,6 +408,44 @@ public sealed class DotnetHelperTests
         var diagnostics = fake.Diagnostics.ToString();
         Assert.DoesNotContain(FeedSecret, diagnostics, StringComparison.Ordinal);
         Assert.Contains("'http://feed.example/v3/index.json'", diagnostics, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStderrKeptFromInsideAFeedsCredentialsDoesNotShowThem()
+    {
+        // The runner keeps the end of stderr, which here starts inside the credentials, past the `://` that marks them.
+        using var fake = new FakeDotnet("stderr-cut-credentials");
+        var credentials = Repeat("credential-", 20);
+        var after = new StringBuilder("@feed.example/v3/index.json is unreachable.\n");
+        while (after.Length < Contract.MaxStderr - 150)
+        {
+            after.Append("warning: more\n");
+        }
+
+        fake.Warnings["build"] = $"warning NU1801: http://user:{credentials}{after}";
+
+        fake.Collect(Api);
+
+        var diagnostics = fake.Diagnostics.ToString();
+        Assert.Contains("warning: more\n", diagnostics, StringComparison.Ordinal);
+        Assert.DoesNotContain("credential-credential", diagnostics, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildResultsThatAreNotARegularFileAreNotRead()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // A named pipe would keep the helper waiting for a writer.
+        using var fake = new FakeDotnet("results-pipe") { ResultsPipe = true };
+
+        var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Api));
+
+        Assert.Contains("MSBuild did not write the requested build results", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(fake.Runs(), argv => argv[1].EndsWith(DotnetHelper.HelperAssembly, StringComparison.Ordinal));
     }
 
     [Fact]

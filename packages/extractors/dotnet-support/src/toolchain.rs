@@ -91,13 +91,18 @@ impl Dotnet {
     /// else the folder [`packages`] chooses, and share NuGet's locks with every
     /// other extraction using that folder ([`SCRATCH`]).
     pub fn use_packages(&mut self, cx: &Context, directory: &Path, scratch: &Path) -> Result<()> {
+        // Each project chooses its own folders: an earlier project's NUGET_PACKAGES would hide this one's nuget.config
+        // from the probe, and its scratch folder would lock another folder. A granted variable is the definition's,
+        // never in this environment.
+        self.env.remove("NUGET_PACKAGES");
+        self.env.remove("NUGET_SCRATCH");
         let (packages, set) = match self.granted.get("NUGET_PACKAGES") {
             Some(packages) => (PathBuf::from(packages), true),
             None => packages(cx, directory, &self.executable, &self.env, scratch)?,
         };
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the .NET
         // SDK's extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if !self.env.contains_key("NUGET_SCRATCH") && !scratch_granted(cx) && !packages.starts_with(scratch) {
+        if !scratch_granted(cx) && !packages.starts_with(scratch) {
             self.env
                 .insert("NUGET_SCRATCH".into(), packages.join(SCRATCH).to_string_lossy().into_owned());
         }

@@ -43,12 +43,15 @@ internal static class DotnetOutput
     /// </summary>
     internal const string FailureMarker = "Projections.Dotnet failure:";
 
+    /// <summary>What the tool runner puts before the end of a tool's stderr when it kept only the end.</summary>
+    private const string OmittedMarker = "[earlier output omitted]\n";
+
     /// <summary>
     /// Leads the output of the failed helper in <paramref name="error" />'s chain with the summary it wrote of its
     /// exception (<see cref="SummaryFirst" />), when it wrote one.
     /// </summary>
     internal static Exception HelperSummaryFirst(Exception error) =>
-        Chains.Rewritten(error, failure => SummaryFirst(Text.Decoded(failure.Stderr)) is { } shown ? Chains.Saying(failure, failure.Stdout, shown) : null);
+        Chains.Rewritten(error, failure => SummaryFirst(StderrOf(failure)) is { } shown ? Chains.Saying(failure, failure.Stdout, shown) : null);
 
     /// <summary>
     /// The helper's failure summary (each exception's type and message, and the assembly and version a failed load
@@ -102,19 +105,19 @@ internal static class DotnetOutput
     }
 
     /// <summary>
-    /// Everything the failed <c>dotnet</c> command in <paramref name="error" />'s chain said, rather than the end of it
-    /// its message keeps: for telling why it failed.
+    /// Everything the failed <c>dotnet</c> command in <paramref name="error" />'s chain said, its stdout then its stderr,
+    /// rather than the end of it its message keeps, which can start past its first error: for telling why it failed.
+    /// <paramref name="error" />'s message when the command said nothing or none failed.
     /// </summary>
     internal static string SaidInFull(Exception error)
     {
-        var said = new StringBuilder(error.Message);
-        if (Chains.Failure(error) is { } failure)
+        // Its message keeps only the end of the output, which can start past the first error.
+        if (Chains.Failure(error) is { } failure && (!failure.Stdout.IsEmpty || !failure.Stderr.IsEmpty))
         {
-            said.Append('\n').Append(Text.Decoded(failure.Stdout));
-            said.Append('\n').Append(Text.Decoded(failure.Stderr));
+            return $"{Text.Decoded(failure.Stdout)}\n{StderrOf(failure)}";
         }
 
-        return said.ToString();
+        return error.Message;
     }
 
     /// <summary>
@@ -124,7 +127,7 @@ internal static class DotnetOutput
     /// </summary>
     internal static Exception Abridged(Exception error) =>
         Chains.Rewritten(error, failure =>
-            ErrorsFirst($"{Text.Decoded(failure.Stdout)}\n{Text.Decoded(failure.Stderr)}") is { } shown
+            ErrorsFirst($"{Text.Decoded(failure.Stdout)}\n{StderrOf(failure)}") is { } shown
                 ? Chains.Saying(failure, ReadOnlyMemory<byte>.Empty, shown)
                 : WithoutCredentials(failure));
 
@@ -303,16 +306,35 @@ internal static class DotnetOutput
     private static ToolFailedException? WithoutCredentials(ToolFailedException failure)
     {
         var stdout = Text.Decoded(failure.Stdout);
-        var stderr = Text.Decoded(failure.Stderr);
         var shownStdout = WithoutCredentials(stdout);
-        var shownStderr = WithoutCredentials(stderr);
-        if (shownStdout == stdout && shownStderr == stderr)
+        var shownStderr = WithoutCredentials(StderrOf(failure));
+        if (shownStdout == stdout && shownStderr == Text.Decoded(failure.Stderr))
         {
             return null;
         }
 
         return Chains.Saying(failure, Encoding.UTF8.GetBytes(shownStdout), shownStderr);
     }
+
+    /// <summary>
+    /// <paramref name="stderr" />, which the tool runner keeps the end of, without the line it cut into: that line's
+    /// start is gone, a URL's <c>://</c> with it, so <see cref="WithoutCredentials(string)" /> couldn't tell the
+    /// credentials it may still hold from its other text.
+    /// </summary>
+    internal static string WholeLines(string stderr)
+    {
+        if (!stderr.StartsWith(OmittedMarker, StringComparison.Ordinal))
+        {
+            return stderr;
+        }
+
+        var kept = stderr.AsSpan(OmittedMarker.Length);
+        var newline = kept.IndexOf('\n');
+        return newline < 0 ? OmittedMarker : string.Concat(OmittedMarker, kept[(newline + 1)..]);
+    }
+
+    /// <summary>What the failed tool wrote to stderr, as <see cref="WholeLines" /> keeps it.</summary>
+    internal static string StderrOf(ToolFailedException failure) => WholeLines(Text.Decoded(failure.Stderr));
 
     /// <summary>The lines of <paramref name="text" /> that aren't blank.</summary>
     private static IEnumerable<string> Written(string text) => Text.Lines(text).Where(line => line.Trim().Length > 0);

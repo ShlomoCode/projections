@@ -56,6 +56,9 @@ internal sealed class FakeDotnet : IDisposable
     /// <summary>What <c>dotnet nuget locals</c> reports when the repository configures a folder.</summary>
     internal string? RepositoryPackages { get; set; }
 
+    /// <summary>Whether the build leaves a named pipe where MSBuild writes its results (on Unix).</summary>
+    internal bool ResultsPipe { get; set; }
+
     /// <summary>What a failing <c>dotnet nuget locals</c> writes to stderr.</summary>
     internal string? FailedNuget { get; set; }
 
@@ -182,6 +185,15 @@ internal sealed class FakeDotnet : IDisposable
     private void Configure()
     {
         File.WriteAllText(Path.Join(fake, "results.json"), Results);
+        if (ResultsPipe)
+        {
+            File.WriteAllText(Path.Join(fake, "results.pipe"), "");
+        }
+        else
+        {
+            File.Delete(Path.Join(fake, "results.pipe"));
+        }
+
         Answer("msbuild", $"MSBuild version {Msbuild}\n{Msbuild}\n", Warnings.GetValueOrDefault("msbuild"));
         if (FailedNuget is not null)
         {
@@ -259,7 +271,7 @@ internal sealed class FakeDotnet : IDisposable
                 case "$argument" in -getResultOutputFile:*) results=${argument#-getResultOutputFile:} ;; esac
               done
               if [ -n "$results" ]; then
-                /bin/cat "$fake/results.json" > "$results"
+                if [ -f "$fake/results.pipe" ]; then /usr/bin/mkfifo "$results"; else /bin/cat "$fake/results.json" > "$results"; fi
                 echo "Build succeeded."
               else
                 /bin/cat "$fake/results.json"

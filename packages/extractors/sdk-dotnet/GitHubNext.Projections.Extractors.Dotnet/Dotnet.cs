@@ -121,11 +121,16 @@ internal sealed class Dotnet
     /// </summary>
     internal void UsePackages(Request request, string directory, string scratch)
     {
+        // Each project chooses its own folders: an earlier project's NUGET_PACKAGES would hide this one's nuget.config
+        // from the probe, and its scratch folder would lock another folder. A granted variable is the definition's,
+        // never in this environment.
+        Environment.Remove("NUGET_PACKAGES");
+        Environment.Remove("NUGET_SCRATCH");
         var (packages, set) = granted.TryGetValue("NUGET_PACKAGES", out var named) ? (named, true) : Packages(request, directory, scratch);
 
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the Rust
         // extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if (!Environment.ContainsKey("NUGET_SCRATCH") && !ScratchGranted(request) && !NativePaths.StartsWith(packages, scratch))
+        if (!ScratchGranted(request) && !NativePaths.StartsWith(packages, scratch))
         {
             Environment["NUGET_SCRATCH"] = Path.Join(packages, Scratch);
         }
@@ -182,7 +187,7 @@ internal sealed class Dotnet
         }
 
         // What it wrote to stderr (a build's warnings, the helper's notes on what it left out) is kept for the log.
-        DotnetHelper.Diagnose(diagnostics, output.Stderr);
+        DotnetHelper.Diagnose(diagnostics, DotnetOutput.WholeLines(output.Stderr));
         return output.Stdout;
     }
 

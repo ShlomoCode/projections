@@ -180,6 +180,24 @@ internal static class DotnetHelper
         : $"The prebuilt .NET helper is missing from this source checkout ({helperPath}). Publish it explicitly with `node packages/extractors/dotnet-support/scripts/publish.mjs` (requires the .NET 8 SDK and NuGet access once); extraction never builds or restores the helper";
 
     /// <summary>
+    /// Whether <paramref name="path" /> is a regular file, as the helper needs to read the build results: one a named
+    /// pipe took the place of would keep it waiting for a writer. Opened for writing too, which no pipe waits on, it can
+    /// seek, as no pipe or socket can.
+    /// </summary>
+    internal static bool RegularFile(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            return stream.CanSeek;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Writes <paramref name="text" /> to <paramref name="diagnostics" /> as a line, unless it is empty, without the
     /// credentials of any URL in it (a package feed's, in a restore's warning).
     /// </summary>
@@ -414,7 +432,7 @@ internal static class DotnetHelper
             if (toFile)
             {
                 var results = new FileInfo(build);
-                if (!results.Exists || results.LinkTarget is not null)
+                if (!results.Exists || results.LinkTarget is not null || !RegularFile(build))
                 {
                     throw new InvalidOperationException("MSBuild did not write the requested build results");
                 }

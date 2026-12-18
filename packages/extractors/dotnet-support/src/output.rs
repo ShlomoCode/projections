@@ -70,17 +70,19 @@ fn written(text: &str) -> impl Iterator<Item = &str> {
     text.lines().filter(|line| !line.trim().is_empty())
 }
 
-/// Everything a failed `dotnet` command in `error`'s chain said, rather than the
-/// end of it its message keeps: for telling why it failed.
+/// Everything a failed `dotnet` command in `error`'s chain said, its stdout then
+/// its stderr, rather than the end of it its message keeps, which can start past
+/// its first error: for telling why it failed. `error`'s message when the command
+/// said nothing or none failed.
 pub fn said_in_full(error: &anyhow::Error) -> String {
-    let mut said = format!("{error:#}");
-    if let Some(failure) = error.downcast_ref::<Failure>() {
-        for output in [&failure.stdout, &failure.stderr] {
-            said.push('\n');
-            said.push_str(&String::from_utf8_lossy(output));
-        }
+    match error.downcast_ref::<Failure>() {
+        Some(failure) if !failure.stdout.is_empty() || !failure.stderr.is_empty() => format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&failure.stdout),
+            String::from_utf8_lossy(&failure.stderr)
+        ),
+        _ => format!("{error:#}"),
     }
-    said
 }
 
 /// Rewrites the output of the failed `dotnet` command in `error`'s chain to

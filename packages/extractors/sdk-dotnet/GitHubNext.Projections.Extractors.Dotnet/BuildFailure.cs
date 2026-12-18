@@ -44,7 +44,7 @@ internal static class BuildFailure
             return DotnetOutput.Abridged(error);
         }
 
-        var said = $"{Text.Decoded(failure.Stdout)}\n{Text.Decoded(failure.Stderr)}";
+        var said = $"{Text.Decoded(failure.Stdout)}\n{DotnetOutput.StderrOf(failure)}";
         var errors = Errors(said);
         if (errors.Count == 0)
         {

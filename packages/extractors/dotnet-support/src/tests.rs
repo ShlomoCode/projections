@@ -441,6 +441,80 @@ fn concurrent_extractions_share_nugets_locks() {
 }
 
 #[test]
+fn a_failure_is_told_by_its_first_error_even_past_the_end_its_message_keeps() {
+    let output = format!(
+        "/r/App.csproj : error NU1101: Unable to find package First.\n{}/r/App.csproj : error NU1102: Unable to find package Later.\n",
+        "  Determining projects to restore...\n".repeat(200)
+    );
+    let error: anyhow::Error = Failure {
+        message: "dotnet exited with exit status: 1: [earlier output omitted]\n/r/App.csproj : error NU1102: Unable to find package Later."
+            .into(),
+        stdout: output.into_bytes(),
+        stderr: Vec::new(),
+    }
+    .into();
+    assert!(
+        windows_skip("App.csproj", &error).starts_with("Skipped App.csproj (NU1101: Unable to find package First.)"),
+        "{}",
+        windows_skip("App.csproj", &error)
+    );
+}
+
+#[test]
+fn each_project_a_dotnet_restores_chooses_its_own_packages_and_locks() {
+    // One `Dotnet` restores several projects (nuget-dependencies): `configured` sets globalPackagesFolder in its
+    // nuget.config, `plain` doesn't. NuGet's NUGET_PACKAGES, as in NuGet itself, overrides any configuration.
+    let fixture = Fixture::new("projects");
+    let root = fixture.0.join("repository");
+    let (configured, plain) = (root.join("configured"), root.join("plain"));
+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let definition = json!({"id":"deps","extractor":"nuget-dependencies","execution":{"environment":[home]}});
+    let probe = configured.clone();
+    let cx = testing::trusted(&root, definition)
+        .with_environment(BTreeMap::from([(home.to_owned(), "/users/me".to_owned())]))
+        .with_tools(move |call| {
+            let packages = match call.environment.get("NUGET_PACKAGES") {
+                Some(packages) => packages.clone(),
+                None if call.cwd == probe.as_path() => "/repository/packages".into(),
+                None => Path::new(&call.environment["DOTNET_CLI_HOME"])
+                    .join(".nuget/packages")
+                    .to_string_lossy()
+                    .into_owned(),
+            };
+            Ok(Output {
+                stdout: format!("global-packages: {packages}/\n"),
+                stderr: String::new(),
+            })
+        });
+    let scratch = fixture.0.join("scratch");
+    let mut dotnet = Dotnet::new(&cx, &scratch).unwrap();
+    let users = Path::new("/users/me").join(".nuget").join("packages");
+    let chosen = |dotnet: &Dotnet| (dotnet.env.get("NUGET_PACKAGES").cloned(), dotnet.env.get("NUGET_SCRATCH").cloned());
+    let in_users = (
+        Some(users.to_string_lossy().into_owned()),
+        Some(users.join(toolchain::SCRATCH).to_string_lossy().into_owned()),
+    );
+    let in_configured = (
+        None,
+        Some(
+            Path::new("/repository/packages")
+                .join(toolchain::SCRATCH)
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    );
+
+    dotnet.use_packages(&cx, &plain, &scratch).unwrap();
+    assert_eq!(chosen(&dotnet), in_users);
+    // The first project's NUGET_PACKAGES doesn't hide this one's configuration.
+    dotnet.use_packages(&cx, &configured, &scratch).unwrap();
+    assert_eq!(chosen(&dotnet), in_configured);
+    // Nor does its scratch folder lock this one's folder.
+    dotnet.use_packages(&cx, &plain, &scratch).unwrap();
+    assert_eq!(chosen(&dotnet), in_users);
+}
+
+#[test]
 fn compiler_arguments_go_to_a_file_where_msbuild_supports_it() {
     for (msbuild, to_file) in [("17.11.48.46605", true), ("17.8.43.35803", false)] {
         let fixture = installed("results");

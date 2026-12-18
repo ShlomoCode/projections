@@ -531,7 +531,7 @@ fn each_project_a_dotnet_restores_chooses_its_own_packages_and_locks() {
     let in_configured = (
         None,
         Some(
-            Path::new("/repository/packages")
+            Path::new("/repository/packages/")
                 .join(toolchain::SCRATCH)
                 .to_string_lossy()
                 .into_owned(),

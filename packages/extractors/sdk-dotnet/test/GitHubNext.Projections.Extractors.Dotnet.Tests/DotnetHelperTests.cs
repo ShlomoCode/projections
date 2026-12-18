@@ -664,7 +664,8 @@ public sealed class DotnetHelperTests
         Assert.Equal("nuget", runs[0][1]);
         Assert.All(environments.Skip(1), environment =>
         {
-            Assert.Equal(Path.Join("/repository/packages", ".projections-scratch"), environment.GetValueOrDefault("NUGET_SCRATCH"));
+            // As NuGet reports it, with its trailing separator.
+            Assert.Equal(Path.Join("/repository/packages/", ".projections-scratch"), environment.GetValueOrDefault("NUGET_SCRATCH"));
             Assert.Null(environment.GetValueOrDefault("NUGET_PACKAGES"));
         });
     }

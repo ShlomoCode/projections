@@ -7,24 +7,20 @@ import type {Spline} from '../../splines.js'
 import {straightRuns} from '../geometry.js'
 import type {RoutingContext, Segment} from './context.js'
 import {drawnAlikeSomewhere, drawnDifferently, samePort, spanBetween, spansOverlap} from './keys.js'
-import {positionTolerance, scoreLengthIndex, sharedEndRadius} from '../../constants.js'
+import {acceptance, accepts, type CorridorTerm, type Score as Scored} from './objective.js'
+import {positionTolerance, sharedEndRadius} from '../../constants.js'
 
 /**
- * How a corridor route scores, each criterion outweighing every later one (lowest best): crossings of routes drawn alike
- * in either mode (one line crossing itself), lanes or runs on routes drawn differently (a hidden line), other crossings
- * (both lines still in sight), runs it crowds, then its length off the straightest course.
+ * How a corridor route scores, each term outweighing every later one (lowest best; see `acceptance.corridor`): crossings
+ * of routes drawn alike in either mode (one line crossing itself), lanes or runs on routes drawn differently (a hidden
+ * line), other crossings of routes sharing an end (both lines still in sight), runs it crowds, then its length off the
+ * straightest course.
  */
-export type Score = readonly [alike: number, hidden: number, crossings: number, close: number, length: number]
+export type Score = Scored<CorridorTerm>
 
 /** Whether `a` scores better (lower) than `b`; than no score at all, always. Lengths within `slack` are alike. */
 export function better(a: Score, b: Score | undefined, slack = 0): boolean {
-  if (!b) return true
-  for (const [index, value] of a.entries()) {
-    const other = b[index] ?? 0
-    if (index === scoreLengthIndex) return value < other - slack
-    if (value !== other) return value < other
-  }
-  return false
+  return accepts(acceptance.corridor, b, a, slack)
 }
 
 /** One corridor route tried, and how it scored. */
@@ -39,9 +35,16 @@ export interface Attempt {
 }
 
 /** Corridor routes for one segment along the corridor at `value`, turning at `jog` and `turn`, scored. */
-export function corridorAttempt(ctx: RoutingContext, segment: Segment, own: readonly string[], first: number, last: number, end: Point) {
+export function corridorAttempt(
+  ctx: RoutingContext,
+  segment: Segment,
+  own: readonly string[],
+  first: number,
+  last: number,
+  start: Point,
+  end: Point,
+) {
   const {across, at, axis, clear, crossRuns, quickCross} = ctx
-  const start = segment.start
   // Routes sharing an end with this one, with their routes and ends.
   const others = ctx
     .sharingAnEnd(segment)
@@ -96,7 +99,7 @@ export function corridorAttempt(ctx: RoutingContext, segment: Segment, own: read
     const close = crowded(jog, across(start), value) + crowded(turn, value, across(end))
     const hidden = hides(value, jog, turn) + onRuns(jog, across(start), value) + onRuns(turn, value, across(end))
     const length = Math.abs(value - across(start)) + Math.abs(value - across(end)) + Math.abs(jog - first) + Math.abs(turn - last)
-    const scoreOf = (count: number, alike: number): Score => [alike, hidden, count, close, length]
+    const scoreOf = (count: number, alike: number): Score => ({alike, hidden, converging: count, close, length})
     // Clear of rounding: only an attempt certain to lose is dropped (one that, crossing no more, still scores no better).
     const loses = (count: number, alike: number) => beat !== undefined && !better(scoreOf(count, alike), beat, -1)
     let crossings = 0,

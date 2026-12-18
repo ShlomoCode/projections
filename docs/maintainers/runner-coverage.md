@@ -105,11 +105,13 @@ run on Linux and macOS.
 Linux, `ubuntu-latest, checks` (static checks, types, lint and the
 self-projection), `ubuntu-latest, Node` (the Node suites, installed proofs, the
 Action end to end and generated documentation) and `ubuntu-latest, Rust` (the
-Rust, native tool and Docker suites); on macOS, `macos-latest, Rust` and
-`macos-latest, Node` (everything else). `windows-integration` runs as two
-parallel jobs too: `browser` (the browser suites and the Action) and `VS Code`.
-This table describes what pushes to `main` and the nightly run cover; pull
-requests run only the jobs their changes reach
+Rust, native tool and Docker suites); on macOS, `macos-latest, Rust 1/2` and
+`macos-latest, Rust 2/2` (the Rust suites in two nextest slices) and
+`macos-latest, Node` (everything else). `windows` runs the Rust suites in two
+nextest slices too. `windows-integration` runs as two parallel jobs too:
+`browser` (the browser suites and the Action) and `VS Code`. This table
+describes what pushes to `main` and the nightly run cover; pull requests run
+only the jobs their changes reach
 ([what CI runs](../../CONTRIBUTING.md#what-ci-runs)). Browser suites run in full
 and sharded on Linux. On Windows, we run the full CLI browser suite (which
 exercises the CLI server and process handling) plus one renderer suite as a
@@ -346,6 +348,12 @@ but missing tools or broken native tests fail explicitly when enabled.
   constraints, nullability, form and body parameters, security schemes and
   requirements, webhooks, shared `operationId`s, a missing document and
   unsupported versions; explore's detection by name or top-level version.
+- `graphql-schema`: Golden extractions of a storefront's schema split across
+  files at two revisions, beside a file of queries: every kind of type
+  definition, `extend type` across files, arguments with defaults, applied
+  directives and `@deprecated`, descriptions, repeated definitions, skipped
+  operations and syntax errors; a change of every kind the GraphQL compatibility
+  rules classify; explore's detection of schema files.
 - `django-migrations`: Static replay of a synthetic three-app project's
   migrations: dependency order across apps, `apps.py` labels, a squashed
   migration, renamed models and fields, a swappable user model (configured and

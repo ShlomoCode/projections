@@ -56,6 +56,9 @@ internal sealed class FakeDotnet : IDisposable
     /// <summary>What <c>dotnet nuget locals</c> reports when the repository configures a folder.</summary>
     internal string? RepositoryPackages { get; set; }
 
+    /// <summary>What a failing <c>dotnet nuget locals</c> writes to stderr.</summary>
+    internal string? FailedNuget { get; set; }
+
     /// <summary>The version <c>dotnet msbuild -version</c> reports.</summary>
     internal string Msbuild { get; set; } = "17.11.48.46605";
 
@@ -180,7 +183,14 @@ internal sealed class FakeDotnet : IDisposable
     {
         File.WriteAllText(Path.Join(fake, "results.json"), Results);
         Answer("msbuild", $"MSBuild version {Msbuild}\n{Msbuild}\n", Warnings.GetValueOrDefault("msbuild"));
-        Answer("nuget", RepositoryPackages is null ? null : $"global-packages: {RepositoryPackages}/\n", Warnings.GetValueOrDefault("nuget"));
+        if (FailedNuget is not null)
+        {
+            Answer("nuget", "", FailedNuget, 1);
+        }
+        else
+        {
+            Answer("nuget", RepositoryPackages is null ? null : $"global-packages: {RepositoryPackages}/\n", Warnings.GetValueOrDefault("nuget"));
+        }
         Answer("helper", FailedHelper is null ? HelperOutput : "", FailedHelper ?? Warnings.GetValueOrDefault("helper"), FailedHelper is null ? 0 : 1);
         if (Windows)
         {

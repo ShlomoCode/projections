@@ -416,24 +416,26 @@ fn concurrent_extractions_share_nugets_locks() {
         fake.user = user.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
         fixture.collect(&fake).unwrap();
         let environments = fake.environments();
-        let scratch: Vec<_> = environments.iter().map(|env| env.get("NUGET_SCRATCH").cloned()).collect();
-        assert!(scratch.windows(2).all(|pair| pair[0] == pair[1]), "{scratch:?}");
-        scratch[0].clone()
+        // The restores share one scratch folder; commands before them (the configuration probe) take no locks.
+        let mut scratch: Vec<_> = environments.iter().filter_map(|env| env.get("NUGET_SCRATCH").cloned()).collect();
+        scratch.dedup();
+        assert!(scratch.len() <= 1, "{scratch:?}");
+        scratch.pop()
     };
     // NuGet's default scratch (and so its lock folder) is under each extraction's
-    // private temporary directory or CLI home; this one is the same for all of them.
-    let users = Path::new("/users/me").join(".nuget").join("projections-scratch");
+    // private temporary directory or CLI home; this one is inside the packages
+    // folder, so it is the same for every extraction using that folder.
+    let users = Path::new("/users/me").join(".nuget").join("packages").join(".projections-scratch");
     assert_eq!(scratch(&[(home, "/users/me")]), Some(users.to_string_lossy().into_owned()));
     assert_eq!(
         scratch(&[(home, "/users/me"), ("NUGET_SCRATCH", "/ci/scratch")]),
         Some("/ci/scratch".into()),
         "a granted scratch folder wins"
     );
-    // Without a home, an explicit packages folder, which others may share, holds it.
-    assert_eq!(
-        scratch(&[("NUGET_PACKAGES", "/ci/nuget")]),
-        Some(Path::new("/ci/nuget").join(".projections-scratch").to_string_lossy().into_owned())
-    );
+    // One packages folder has one lock folder, with a home or without.
+    let ci = Some(Path::new("/ci/nuget").join(".projections-scratch").to_string_lossy().into_owned());
+    assert_eq!(scratch(&[("NUGET_PACKAGES", "/ci/nuget")]), ci);
+    assert_eq!(scratch(&[(home, "/users/me"), ("NUGET_PACKAGES", "/ci/nuget")]), ci);
     // Without either, packages are private, so there are no locks to share.
     assert_eq!(scratch(&[]), None);
 }

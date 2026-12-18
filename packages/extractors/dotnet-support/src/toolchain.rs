@@ -47,8 +47,8 @@ impl Dotnet {
     /// The configured `dotnet` with a private CLI home under `scratch` (unless
     /// the definition grants `DOTNET_CLI_HOME`), no telemetry, logo, node reuse
     /// or first-run changes to the machine ([`FIRST_RUN`]), the `DOTNET_ROOT` of
-    /// an absolute executable, and a NuGet scratch folder shared by the user's
-    /// extractions ([`nuget_scratch`]).
+    /// an absolute executable. [`Dotnet::use_packages`] gives restores NuGet's
+    /// scratch folder.
     pub fn new(cx: &Context, scratch: &Path) -> Result<Self> {
         let executable = Self::executable(cx)?;
         let mut env = BTreeMap::from([
@@ -84,29 +84,24 @@ impl Dotnet {
                 Path::new(&executable).parent().unwrap().to_string_lossy().into_owned(),
             );
         }
-        if let Some(scratch) = nuget_scratch(cx) {
-            env.insert("NUGET_SCRATCH".into(), scratch.to_string_lossy().into_owned());
-        }
         Ok(Self { executable, env, granted })
     }
 
     /// Restores of the project in `directory` use the granted `NUGET_PACKAGES`,
     /// else the folder [`packages`] chooses, and share NuGet's locks with every
-    /// other extraction using it ([`nuget_scratch`]).
+    /// other extraction using that folder ([`SCRATCH`]).
     pub fn use_packages(&mut self, cx: &Context, directory: &Path, scratch: &Path) -> Result<()> {
-        let packages = match self.granted.get("NUGET_PACKAGES") {
-            Some(packages) => Some(PathBuf::from(packages)),
+        let (packages, set) = match self.granted.get("NUGET_PACKAGES") {
+            Some(packages) => (PathBuf::from(packages), true),
             None => packages(cx, directory, &self.executable, &self.env, scratch)?,
         };
-        if let Some(packages) = packages {
-            // Without a home for the shared scratch folder, an explicit packages folder, which other extractions may
-            // share, keeps it, so they still see each other's locks. A private one has nothing to share.
-            if !self.env.contains_key("NUGET_SCRATCH") && !scratch_granted(cx) && !packages.starts_with(scratch) {
-                self.env.insert(
-                    "NUGET_SCRATCH".into(),
-                    packages.join(".projections-scratch").to_string_lossy().into_owned(),
-                );
-            }
+        // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the .NET
+        // SDK's extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
+        if !self.env.contains_key("NUGET_SCRATCH") && !scratch_granted(cx) && !packages.starts_with(scratch) {
+            self.env
+                .insert("NUGET_SCRATCH".into(), packages.join(SCRATCH).to_string_lossy().into_owned());
+        }
+        if set {
             self.env.insert("NUGET_PACKAGES".into(), packages.to_string_lossy().into_owned());
         }
         Ok(())
@@ -138,19 +133,22 @@ impl Dotnet {
 /// builds do: `NUGET_PACKAGES`, else `.nuget/packages` under the NuGet home
 /// (`DOTNET_CLI_HOME`, else `HOME`/`USERPROFILE`). A project's `RestorePackagesPath`
 /// still overrides any of these. Without any home, restores use a private folder.
-fn packages(cx: &Context, directory: &Path, executable: &str, env: &BTreeMap<String, String>, scratch: &Path) -> Result<Option<PathBuf>> {
+fn packages(cx: &Context, directory: &Path, executable: &str, env: &BTreeMap<String, String>, scratch: &Path) -> Result<(PathBuf, bool)> {
     let user = cx.environment(&["NUGET_PACKAGES".into()]);
     // NuGet itself lets NUGET_PACKAGES override configuration.
     if let Some(packages) = user.get("NUGET_PACKAGES").filter(|value| !value.is_empty()) {
-        return Ok(Some(PathBuf::from(packages)));
+        return Ok((PathBuf::from(packages), true));
     }
-    if repository_packages(cx, directory, executable, env)? {
-        return Ok(None);
+    if let Some(configured) = repository_packages(cx, directory, executable, env)? {
+        return Ok((configured, false));
     }
-    Ok(Some(match nuget_home(cx) {
-        Some(home) => home.join("packages"),
-        None => scratch.join("packages"),
-    }))
+    Ok((
+        match nuget_home(cx) {
+            Some(home) => home.join("packages"),
+            None => scratch.join("packages"),
+        },
+        true,
+    ))
 }
 
 /// The user's NuGet home (`.nuget` under `DOTNET_CLI_HOME`, else `HOME` or
@@ -162,20 +160,17 @@ fn nuget_home(cx: &Context) -> Option<PathBuf> {
     Some(Path::new(home).join(".nuget"))
 }
 
-/// NuGet's scratch folder (`NUGET_SCRATCH`) for every extraction this user runs,
-/// unless the definition grants one. NuGet keeps its cross-process locks there
-/// (`lock/`), and they are what make concurrent restores sharing one packages
-/// folder take turns extracting a package. Its default is under the temporary
-/// directory (or, on Linux, the NuGet home under `DOTNET_CLI_HOME`), both private
-/// to each extraction, so parallel extractions (a sweep's) would never see each
-/// other's locks and would delete each other's half-extracted packages. Without a
-/// home, [`Dotnet::use_packages`] puts it in an explicit packages folder.
-fn nuget_scratch(cx: &Context) -> Option<PathBuf> {
-    if scratch_granted(cx) {
-        return None;
-    }
-    Some(nuget_home(cx)?.join("projections-scratch"))
-}
+/// NuGet's scratch folder (`NUGET_SCRATCH`) for restores into a packages folder,
+/// inside it, unless the definition grants one. NuGet keeps its cross-process
+/// locks there (`lock/`), and they are what make concurrent restores sharing one
+/// packages folder take turns extracting a package. Its default is under the
+/// temporary directory (or, on Linux, the NuGet home under `DOTNET_CLI_HOME`),
+/// both private to each extraction, so parallel extractions (a sweep's) would
+/// never see each other's locks and would delete each other's half-extracted
+/// packages. Keyed by the folder alone, every extraction using it, with a home
+/// or without, in Rust or in the .NET SDK, takes the same locks. No package ID
+/// can name it.
+pub(crate) const SCRATCH: &str = ".projections-scratch";
 
 /// Whether the definition grants a `NUGET_SCRATCH`, which then applies as it is.
 fn scratch_granted(cx: &Context) -> bool {
@@ -185,9 +180,9 @@ fn scratch_granted(cx: &Context) -> bool {
 }
 
 /// Asks NuGet, from the project directory and without user-level configuration,
-/// whether the repository's configuration sets `globalPackagesFolder`; NuGet applies
-/// its own rules for `nuget.config` discovery, `<clear />` and relative paths.
-fn repository_packages(cx: &Context, directory: &Path, executable: &str, env: &BTreeMap<String, String>) -> Result<bool> {
+/// which `globalPackagesFolder` the repository's configuration sets, if any; NuGet
+/// applies its own rules for `nuget.config` discovery, `<clear />` and relative paths.
+fn repository_packages(cx: &Context, directory: &Path, executable: &str, env: &BTreeMap<String, String>) -> Result<Option<PathBuf>> {
     let output = execute(
         cx,
         directory,
@@ -211,7 +206,7 @@ fn repository_packages(cx: &Context, directory: &Path, executable: &str, env: &B
     let home = env
         .get("DOTNET_CLI_HOME")
         .context("DOTNET_CLI_HOME is always set for .NET extraction")?;
-    Ok(folder != Path::new(home).join(".nuget").join("packages"))
+    Ok((folder != Path::new(home).join(".nuget").join("packages")).then_some(folder))
 }
 
 /// Leads a failure of `dotnet` to find the SDK the repository selects (its

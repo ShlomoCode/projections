@@ -64,9 +64,8 @@ internal sealed class Dotnet
     /// <summary>
     /// The configured <c>dotnet</c> with a private CLI home under <paramref name="scratch" /> (unless the definition
     /// grants <c>DOTNET_CLI_HOME</c>), no telemetry, logo, node reuse or first-run changes to the machine
-    /// (<see cref="FirstRun" />), the <c>DOTNET_ROOT</c> of an absolute executable, and a NuGet scratch folder shared by
-    /// the user's extractions (<see cref="NugetScratch" />). What a successful run writes to stderr goes to
-    /// <paramref name="diagnostics" />.
+    /// (<see cref="FirstRun" />) and the <c>DOTNET_ROOT</c> of an absolute executable; <see cref="UsePackages" /> gives
+    /// restores NuGet's scratch folder. What a successful run writes to stderr goes to <paramref name="diagnostics" />.
     /// </summary>
     internal static Dotnet Create(Request request, string scratch, TextWriter diagnostics)
     {
@@ -112,29 +111,23 @@ internal sealed class Dotnet
             environment["DOTNET_ROOT"] = Path.GetDirectoryName(executable)!;
         }
 
-        if (NugetScratch(request) is { } nugetScratch)
-        {
-            environment["NUGET_SCRATCH"] = nugetScratch;
-        }
-
         return new Dotnet(executable, environment, granted, diagnostics);
     }
 
     /// <summary>
     /// Restores of the project in <paramref name="directory" /> use the granted <c>NUGET_PACKAGES</c>, else the folder
     /// <see cref="Packages" /> chooses (or the repository's configuration does), and share NuGet's locks with every other
-    /// extraction using it (<see cref="NugetScratch" />).
+    /// extraction using that folder (<see cref="Scratch" />).
     /// </summary>
     internal void UsePackages(Request request, string directory, string scratch)
     {
         var (packages, set) = granted.TryGetValue("NUGET_PACKAGES", out var named) ? (named, true) : Packages(request, directory, scratch);
 
-        // Without a home for the shared scratch folder, an explicit packages folder, which other extractions may share
-        // (the repository's configured one too), keeps it, so they still see each other's locks. A private one has
-        // nothing to share.
+        // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the Rust
+        // extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
         if (!Environment.ContainsKey("NUGET_SCRATCH") && !ScratchGranted(request) && !NativePaths.StartsWith(packages, scratch))
         {
-            Environment["NUGET_SCRATCH"] = Path.Join(packages, ".projections-scratch");
+            Environment["NUGET_SCRATCH"] = Path.Join(packages, Scratch);
         }
 
         if (set)
@@ -145,8 +138,8 @@ internal sealed class Dotnet
 
     /// <summary>
     /// Runs <c>dotnet</c> with <paramref name="arguments" /> in <paramref name="directory" /> (it requires trust),
-    /// reporting a missing <c>dotnet</c> or SDK as the requirement it is, and a failed build or restore by its errors
-    /// first.
+    /// reporting a missing <c>dotnet</c> or SDK as the requirement it is, a failed build or restore by its errors
+    /// first, and no failed command with the credentials of a URL it wrote.
     /// </summary>
     internal string Run(Request request, string directory, IReadOnlyList<string> arguments, ReadOnlyMemory<byte>? stdin)
     {
@@ -159,6 +152,10 @@ internal sealed class Dotnet
         catch (Exception error) when (builds)
         {
             throw DotnetOutput.Abridged(error);
+        }
+        catch (Exception error)
+        {
+            throw DotnetOutput.Redacted(error);
         }
     }
 
@@ -258,22 +255,15 @@ internal sealed class Dotnet
     }
 
     /// <summary>
-    /// NuGet's scratch folder (<c>NUGET_SCRATCH</c>) for every extraction this user runs, unless the definition grants
-    /// one. NuGet keeps its cross-process locks there (<c>lock/</c>), and they are what make concurrent restores sharing
-    /// one packages folder take turns extracting a package. Its default is under the temporary directory (or, on Linux,
-    /// the NuGet home under <c>DOTNET_CLI_HOME</c>), both private to each extraction, so parallel extractions (a sweep's)
-    /// would never see each other's locks and would delete each other's half-extracted packages. Without a home,
-    /// <see cref="UsePackages" /> puts it in an explicit packages folder.
+    /// NuGet's scratch folder (<c>NUGET_SCRATCH</c>) for restores into a packages folder, inside it, unless the definition
+    /// grants one. NuGet keeps its cross-process locks there (<c>lock/</c>), and they are what make concurrent restores
+    /// sharing one packages folder take turns extracting a package. Its default is under the temporary directory (or, on
+    /// Linux, the NuGet home under <c>DOTNET_CLI_HOME</c>), both private to each extraction, so parallel extractions (a
+    /// sweep's) would never see each other's locks and would delete each other's half-extracted packages. Keyed by the
+    /// folder alone, every extraction using it, with a home or without, here or in the Rust extractors, takes the same
+    /// locks. No package ID can name it.
     /// </summary>
-    private static string? NugetScratch(Request request)
-    {
-        if (ScratchGranted(request))
-        {
-            return null;
-        }
-
-        return NugetHome(request) is { } home ? Path.Join(home, "projections-scratch") : null;
-    }
+    internal const string Scratch = ".projections-scratch";
 
     /// <summary>Whether the definition grants a <c>NUGET_SCRATCH</c>, which then applies as it is.</summary>
     private static bool ScratchGranted(Request request) =>
@@ -286,7 +276,7 @@ internal sealed class Dotnet
     /// </summary>
     private string? RepositoryPackages(Request request, string directory)
     {
-        var output = RunUnabridged(request, directory, ["nuget", "locals", "global-packages", "--list"], null);
+        var output = Run(request, directory, ["nuget", "locals", "global-packages", "--list"], null);
 
         const string prefix = "global-packages:";
         var folder = Text.Lines(output)

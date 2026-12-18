@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using GitHubNext.Projections.Extractor;
 
 namespace GitHubNext.Projections.Extractors.Dotnet;
 
@@ -118,13 +119,21 @@ internal static class DotnetOutput
 
     /// <summary>
     /// Rewrites the output of the failed <c>dotnet</c> command in <paramref name="error" />'s chain to
-    /// <see cref="ErrorsFirst" />, when it reported any error lines.
+    /// <see cref="ErrorsFirst" />, when it reported any error lines, else to all it said without credentials
+    /// (<see cref="Redacted" />).
     /// </summary>
     internal static Exception Abridged(Exception error) =>
         Chains.Rewritten(error, failure =>
             ErrorsFirst($"{Text.Decoded(failure.Stdout)}\n{Text.Decoded(failure.Stderr)}") is { } shown
                 ? Chains.Saying(failure, ReadOnlyMemory<byte>.Empty, shown)
-                : null);
+                : WithoutCredentials(failure));
+
+    /// <summary>
+    /// Rewrites the output of the failed <c>dotnet</c> command in <paramref name="error" />'s chain without the
+    /// credentials of any URL it wrote (a package feed's), so its message, which the log and the failure report show,
+    /// doesn't carry them. Tell why it failed from <paramref name="error" /> itself.
+    /// </summary>
+    internal static Exception Redacted(Exception error) => Chains.Rewritten(error, WithoutCredentials);
 
     /// <summary>
     /// <paramref name="output" />'s distinct error lines (<c>error CS0103: …</c>, <c>error NETSDK1147: …</c>,
@@ -285,6 +294,24 @@ internal static class DotnetOutput
 
             from = host;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="failure" /> as if it had written its output without any URL's credentials;
+    /// <see langword="null" /> when there were none.
+    /// </summary>
+    private static ToolFailedException? WithoutCredentials(ToolFailedException failure)
+    {
+        var stdout = Text.Decoded(failure.Stdout);
+        var stderr = Text.Decoded(failure.Stderr);
+        var shownStdout = WithoutCredentials(stdout);
+        var shownStderr = WithoutCredentials(stderr);
+        if (shownStdout == stdout && shownStderr == stderr)
+        {
+            return null;
+        }
+
+        return Chains.Saying(failure, Encoding.UTF8.GetBytes(shownStdout), shownStderr);
     }
 
     /// <summary>The lines of <paramref name="text" /> that aren't blank.</summary>

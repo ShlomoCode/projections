@@ -179,9 +179,13 @@ internal static class DotnetHelper
         ? $"This Projections distribution was built without the prebuilt .NET helper ({helperPath} is missing). Install a complete distribution, or rebuild Projections with the .NET 8 SDK available; extraction never builds or restores the helper"
         : $"The prebuilt .NET helper is missing from this source checkout ({helperPath}). Publish it explicitly with `node packages/extractors/dotnet-support/scripts/publish.mjs` (requires the .NET 8 SDK and NuGet access once); extraction never builds or restores the helper";
 
-    /// <summary>Writes <paramref name="text" /> to <paramref name="diagnostics" /> as a line, unless it is empty.</summary>
+    /// <summary>
+    /// Writes <paramref name="text" /> to <paramref name="diagnostics" /> as a line, unless it is empty, without the
+    /// credentials of any URL in it (a package feed's, in a restore's warning).
+    /// </summary>
     internal static void Diagnose(TextWriter diagnostics, string text)
     {
+        text = DotnetOutput.WithoutCredentials(text);
         if (text.Length == 0)
         {
             return;

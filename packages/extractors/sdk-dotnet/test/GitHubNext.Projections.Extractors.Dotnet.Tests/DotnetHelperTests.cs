@@ -6,6 +6,11 @@ namespace GitHubNext.Projections.Extractors.Dotnet.Tests;
 
 public sealed class DotnetHelperTests
 {
+    /// <summary>A package feed's credential, which no output may show.</summary>
+    private const string FeedSecret = "s3cr3t-token";
+
+    private const string CredentialedFeed = $"http://user:{FeedSecret}@feed.example/v3/index.json";
+
     private static readonly HelperContract Api = new("dotnet-public-api", "api/v0", Composition: false, _ => { });
 
     // The fake helper output's schema; only the orchestration is under test.
@@ -160,12 +165,13 @@ public sealed class DotnetHelperTests
     public void ConcurrentExtractionsShareNugetsLocks()
     {
         // NuGet's default scratch (and so its lock folder) is under each extraction's private temporary directory or CLI
-        // home; this one is the same for all of them.
-        Assert.Equal(Path.Join("/users/me", ".nuget", "projections-scratch"), Scratch([(Home, "/users/me")]));
+        // home; this one is inside the packages folder, so it is the same for every extraction using that folder.
+        Assert.Equal(Path.Join("/users/me", ".nuget", "packages", ".projections-scratch"), Scratch([(Home, "/users/me")]));
         // A granted scratch folder wins.
         Assert.Equal("/ci/scratch", Scratch([(Home, "/users/me"), ("NUGET_SCRATCH", "/ci/scratch")]));
-        // Without a home, an explicit packages folder, which others may share, holds it.
+        // One packages folder has one lock folder, with a home or without.
         Assert.Equal(Path.Join("/ci/nuget", ".projections-scratch"), Scratch([("NUGET_PACKAGES", "/ci/nuget")]));
+        Assert.Equal(Path.Join("/ci/nuget", ".projections-scratch"), Scratch([(Home, "/users/me"), ("NUGET_PACKAGES", "/ci/nuget")]));
         // Without either, packages are private, so there are no locks to share.
         Assert.Null(Scratch([]));
     }
@@ -386,6 +392,37 @@ public sealed class DotnetHelperTests
     }
 
     [Fact]
+    public void WhatDotnetWritesToStderrGoesToTheDiagnosticsWithoutAFeedsCredentials()
+    {
+        using var fake = new FakeDotnet("stderr-credentials");
+        fake.Warnings["build"] = $"warning NU1803: You are running the 'restore' operation with an 'HTTP' source, '{CredentialedFeed}'.";
+
+        fake.Collect(Api);
+
+        var diagnostics = fake.Diagnostics.ToString();
+        Assert.DoesNotContain(FeedSecret, diagnostics, StringComparison.Ordinal);
+        Assert.Contains("'http://feed.example/v3/index.json'", diagnostics, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailedCommandWithoutErrorLinesSaysNothingOfAFeedsCredentials()
+    {
+        // The configuration probe, which isn't a build, and a build whose output names no error both fall back to what
+        // the command said.
+        using var probe = new FakeDotnet("probe-credentials") { FailedNuget = $"Unable to load the service index for source {CredentialedFeed}.\n" };
+        using var build = new FakeDotnet("build-credentials") { FailedBuild = $"Unable to load the service index for source {CredentialedFeed}.\n" };
+
+        foreach (var fake in new[] { probe, build })
+        {
+            var error = Assert.ThrowsAny<Exception>(() => fake.Collect(Api));
+            var said = $"{error}\n{fake.Diagnostics}";
+
+            Assert.DoesNotContain(FeedSecret, said, StringComparison.Ordinal);
+            Assert.Contains("Unable to load the service index for source http://feed.example/v3/index.json.", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void AnInputPathWithDotSegmentsNamesTheFileItReaches()
     {
         using var fake = new FakeDotnet("dot-segments");
@@ -542,8 +579,9 @@ public sealed class DotnetHelperTests
 
         fake.Collect(Api);
 
-        var scratch = fake.Environments().Select(environment => environment.GetValueOrDefault("NUGET_SCRATCH")).Distinct().ToList();
-        Assert.Single(scratch);
-        return scratch[0];
+        // The restores share one scratch folder; commands before them (the configuration probe) take no locks.
+        var scratch = fake.Environments().Select(environment => environment.GetValueOrDefault("NUGET_SCRATCH")).OfType<string>().Distinct().ToList();
+        Assert.True(scratch.Count <= 1, string.Join(", ", scratch));
+        return scratch.SingleOrDefault();
     }
 }

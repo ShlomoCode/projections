@@ -370,6 +370,80 @@ public sealed class DotnetHelperTests
         Assert.Empty(fake.Runs());
     }
 
+    [Fact]
+    public void WhatDotnetAndTheHelperWriteToStderrGoesToTheDiagnostics()
+    {
+        using var fake = new FakeDotnet("stderr");
+        foreach (var run in new[] { "nuget", "msbuild", "build", "helper" })
+        {
+            fake.Warnings[run] = $"{run} said this on stderr";
+        }
+
+        fake.Collect(Api);
+
+        var diagnostics = fake.Diagnostics.ToString();
+        Assert.All(fake.Warnings.Values, said => Assert.Contains(said + "\n", diagnostics, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnInputPathWithDotSegmentsNamesTheFileItReaches()
+    {
+        using var fake = new FakeDotnet("dot-segments");
+        Directory.CreateDirectory(Path.Join(fake.Repository, "src"));
+        File.WriteAllText(Path.Join(fake.Repository, "src", "App.csproj"), "<Project />");
+
+        var read = fake.Collect(Api, new JsonObject { ["project"] = "src/./App.csproj", ["dotnet"] = fake.Executable });
+
+        Assert.Equal(HelperReadKind.Extraction, read.Kind);
+        var build = fake.Runs().First(argv => argv[1] == "build");
+        Assert.Equal(Path.Join(fake.Repository, "src", "App.csproj"), build[2]);
+
+        Directory.CreateDirectory(Path.Join(fake.Repository, "bin"));
+        File.WriteAllText(Path.Join(fake.Repository, "bin", "App.dll"), "");
+        fake.Collect(Services, new JsonObject { ["assembly"] = "bin//./App.dll", ["dotnet"] = fake.Executable });
+
+        Assert.EndsWith(DotnetHelper.HelperAssembly, fake.Runs()[^1][1], StringComparison.Ordinal);
+
+        File.WriteAllText(Path.Join(fake.Repository, "src", "api.json"), """{"protocolVersion":0,"schema":"api/v0","entities":[{"id":"type:A","kind":"type"}],"relationships":[]}""");
+        var snapshot = DotnetHelper.Read(fake.Request(new JsonObject { ["snapshot"] = "src/./api.json" }, Api.Id, trusted: false), Api, fake.Helper, facts: true);
+
+        Assert.Single(snapshot.Value!["entities"]!.AsArray());
+    }
+
+    [Fact]
+    public void TheHelperReadsTheRequestAsTheRunnerSentIt()
+    {
+        using var fake = new FakeDotnet("envelope");
+        fake.Envelope["futureField"] = new JsonObject { ["kept"] = true };
+        fake.Envelope["protocolVersion"] = JsonNode.Parse("0.0");
+
+        fake.Collect(Api);
+
+        var stdin = fake.Stdin(4);
+        Assert.Contains("\"futureField\":{\"kept\":true}", stdin, StringComparison.Ordinal);
+        Assert.Contains("\"protocolVersion\":0.0", stdin, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheRecordingFakeReceivesTheArgvDotnetDoes()
+    {
+        // The fake Windows runs, here run as Unix runs it: a Windows-only project, built again with
+        // EnableWindowsTargeting, whose arguments hold the `=`, `;` and `,` cmd.exe's parameters would split at.
+        using var fake = new FakeDotnet("recorder", recorder: true) { Windows = true };
+        const string framework = "net8.0;x=y,z";
+
+        fake.Collect(Api, new JsonObject { ["project"] = "App.csproj", ["dotnet"] = fake.Executable, ["framework"] = framework });
+
+        var runs = fake.Runs();
+        Assert.Equal(["nuget", "msbuild", "build", "build", fake.Helper], runs.Select(argv => argv[1]));
+        var (build, retry) = (runs[2], runs[3]);
+        Assert.Contains(DotnetHelper.NoAudit, build);
+        Assert.Equal(framework, build[build.IndexOf("--framework") + 1]);
+        Assert.Equal([.. build, DotnetHelper.WindowsTargeting], retry);
+        Assert.Equal("api", JsonNode.Parse(fake.Stdin(5))!["projection"]!["id"]!.GetValue<string>());
+        Assert.Equal("dotnet-public-api", fake.Environments()[4][DotnetHelper.ExtractorVariable]);
+    }
+
     /// <summary>JSON without escapes beyond what it requires, for comparing messages.</summary>
     private static readonly System.Text.Json.JsonSerializerOptions Unescaped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 

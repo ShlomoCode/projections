@@ -18,5 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../GitHubNext.Projections.Extractor/GitHubNext.Projections.Extractor.csproj" />
+    <!-- The fake dotnet on Windows, built beside the tests. -->
+    <ProjectReference Include="../GitHubNext.Projections.Extractors.Dotnet.Recorder/GitHubNext.Projections.Extractors.Dotnet.Recorder.csproj" />
   </ItemGroup>
 </Project>

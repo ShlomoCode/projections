@@ -108,7 +108,10 @@ internal static class DotnetHelper
     /// Whether the helper is an installed distribution's rather than a source checkout's, for the message when it is
     /// missing (<see cref="MissingHelper" />).
     /// </param>
-    /// <param name="diagnostics">Where what a failed build said goes, errors first; stderr unless given.</param>
+    /// <param name="diagnostics">
+    /// Where what <c>dotnet</c> and the helper write to stderr goes, and what a failed build said, errors first; stderr
+    /// unless given.
+    /// </param>
     internal static HelperRead Read(Request request, HelperContract contract, string helperPath, bool facts, bool installed = true, TextWriter? diagnostics = null)
     {
         HelperRead Parse(JsonNode? value)
@@ -124,7 +127,7 @@ internal static class DotnetHelper
         if (DotnetValues.Has(request, "snapshot"))
         {
             var snapshot = DotnetValues.Input(request, "snapshot");
-            return request.SubjectExists(snapshot) ? Parse(DotnetValues.ReadJson(request, snapshot)) : Absent();
+            return request.SubjectExists(DotnetValues.Anchor(snapshot)) ? Parse(DotnetValues.ReadJson(request, snapshot)) : Absent();
         }
 
         request.RequireTrust();
@@ -132,7 +135,7 @@ internal static class DotnetHelper
         Dotnet.ExecutableOf(request);
         var configuration = DotnetValues.Input(request, "configuration", "Release");
         var root = request.Root;
-        if (DotnetValues.Has(request, "project") && !request.SubjectExists(DotnetValues.Input(request, "project")))
+        if (DotnetValues.Has(request, "project") && !request.SubjectExists(DotnetValues.Anchor(DotnetValues.Input(request, "project"))))
         {
             return Absent();
         }
@@ -272,7 +275,7 @@ internal static class DotnetHelper
             }
             else
             {
-                if (!request.SubjectExists(assembly))
+                if (!request.SubjectExists(DotnetValues.Anchor(assembly)))
                 {
                     return true;
                 }
@@ -325,7 +328,7 @@ internal static class DotnetHelper
         var root = request.Root;
         var artifacts = Path.Join(scratch, "application");
         Directory.CreateDirectory(artifacts);
-        var dotnet = Dotnet.Create(request, scratch);
+        var dotnet = Dotnet.Create(request, scratch, diagnostics);
         string[] flags =
         [
             // An audit warning about a vulnerable package fails an older revision under TreatWarningsAsErrors, and says
@@ -422,7 +425,8 @@ internal static class DotnetHelper
 
         dotnet.Environment["PROJECTIONS_DOTNET_ARTIFACTS"] = artifacts;
         dotnet.Environment[ExtractorVariable] = contract.Id;
-        var stdin = JsonSerializer.Serialize(request);
+        // The request as the runner sent it, every field included: an application's own factory may read it.
+        var stdin = request.ReceivedJson ?? JsonSerializer.Serialize(request);
         // The prebuilt framework-dependent helper runs directly on the repository's own .NET installation; it is never
         // restored or built here.
         string written;

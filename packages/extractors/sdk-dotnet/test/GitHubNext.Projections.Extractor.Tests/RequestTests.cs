@@ -42,6 +42,15 @@ public class RequestTests
     }
 
     [Fact]
+    public void TheRequestIsKeptAsItWasReceived()
+    {
+        var json = RequestJson(", \"future\": [1]").Replace("\"protocolVersion\": 0", "\"protocolVersion\": 0.0", StringComparison.Ordinal);
+
+        Assert.Equal(json, Request.Read(json).ReceivedJson);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<Request>(RequestJson())!.ReceivedJson);
+    }
+
+    [Fact]
     public void AQuestionMarkInASubjectGlobIsOneCharacterBeyondTheBasicPlaneToo()
     {
         var listing = Path.GetTempFileName();

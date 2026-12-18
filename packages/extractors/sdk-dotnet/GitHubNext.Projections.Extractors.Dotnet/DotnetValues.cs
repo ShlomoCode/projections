@@ -34,6 +34,20 @@ internal static class DotnetValues
         return fallback ?? throw new InvalidOperationException($"inputs.{name} must be a nonempty string");
     }
 
+    /// <summary>
+    /// <paramref name="path" />, a path in the project an input names, joined lexically as the revision's files are named:
+    /// <c>/</c>-separated (and <c>\</c> too on Windows), without <c>.</c> and empty segments, so <c>src/./App.csproj</c>
+    /// is the file <c>src/App.csproj</c>. A path that is rooted, climbs (<c>..</c>) or names the project itself is left
+    /// as written, for the subject checks to accept or refuse, quoting it.
+    /// </summary>
+    internal static string Anchor(string path)
+    {
+        char[] separators = OperatingSystem.IsWindows() ? ['/', '\\'] : ['/'];
+        var rooted = (path.Length > 0 && separators.Contains(path[0])) || (OperatingSystem.IsWindows() && path.Length > 1 && path[1] == ':');
+        var segments = path.Split(separators).Where(segment => segment is not ("" or ".")).ToList();
+        return rooted || segments.Count == 0 || segments.Contains("..") ? path : string.Join('/', segments);
+    }
+
     /// <summary><paramref name="value" />, which <paramref name="label" /> names, as a nonempty string without NULs.</summary>
     /// <exception cref="InvalidOperationException">It isn't one.</exception>
     internal static string Text(JsonNode? value, string label)

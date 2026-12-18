@@ -32,11 +32,15 @@ internal sealed class Dotnet
     /// <summary>The variables the definition grants (<c>execution.environment</c>) that this process received.</summary>
     private readonly IReadOnlyDictionary<string, string> granted;
 
-    private Dotnet(string executable, Dictionary<string, string> environment, IReadOnlyDictionary<string, string> granted)
+    /// <summary>Where what each successful run wrote to stderr goes.</summary>
+    private readonly TextWriter diagnostics;
+
+    private Dotnet(string executable, Dictionary<string, string> environment, IReadOnlyDictionary<string, string> granted, TextWriter diagnostics)
     {
         Executable = executable;
         Environment = environment;
         this.granted = granted;
+        this.diagnostics = diagnostics;
     }
 
     /// <summary>The <c>dotnet</c> to run (<see cref="ExecutableOf" />).</summary>
@@ -61,9 +65,10 @@ internal sealed class Dotnet
     /// The configured <c>dotnet</c> with a private CLI home under <paramref name="scratch" /> (unless the definition
     /// grants <c>DOTNET_CLI_HOME</c>), no telemetry, logo, node reuse or first-run changes to the machine
     /// (<see cref="FirstRun" />), the <c>DOTNET_ROOT</c> of an absolute executable, and a NuGet scratch folder shared by
-    /// the user's extractions (<see cref="NugetScratch" />).
+    /// the user's extractions (<see cref="NugetScratch" />). What a successful run writes to stderr goes to
+    /// <paramref name="diagnostics" />.
     /// </summary>
-    internal static Dotnet Create(Request request, string scratch)
+    internal static Dotnet Create(Request request, string scratch, TextWriter diagnostics)
     {
         var executable = ExecutableOf(request);
         var environment = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -112,7 +117,7 @@ internal sealed class Dotnet
             environment["NUGET_SCRATCH"] = nugetScratch;
         }
 
-        return new Dotnet(executable, environment, granted);
+        return new Dotnet(executable, environment, granted, diagnostics);
     }
 
     /// <summary>
@@ -122,7 +127,7 @@ internal sealed class Dotnet
     /// </summary>
     internal void UsePackages(Request request, string directory, string scratch)
     {
-        var packages = granted.TryGetValue("NUGET_PACKAGES", out var named) ? named : Packages(request, directory, Executable, Environment, scratch);
+        var packages = granted.TryGetValue("NUGET_PACKAGES", out var named) ? named : Packages(request, directory, scratch);
         if (packages is null)
         {
             return;
@@ -169,14 +174,19 @@ internal sealed class Dotnet
             Stdin = stdin,
             Environment = new Dictionary<string, string>(Environment, StringComparer.Ordinal),
         };
+        ToolOutput output;
         try
         {
-            return request.Run(command).Stdout;
+            output = request.Run(command);
         }
         catch (ToolException error)
         {
             throw SdkNotFound(Unavailable(error, Executable));
         }
+
+        // What it wrote to stderr (a build's warnings, the helper's notes on what it left out) is kept for the log.
+        DotnetHelper.Diagnose(diagnostics, output.Stderr);
+        return output.Stdout;
     }
 
     /// <summary>
@@ -219,7 +229,7 @@ internal sealed class Dotnet
     /// (<c>DOTNET_CLI_HOME</c>, else <c>HOME</c>/<c>USERPROFILE</c>). A project's <c>RestorePackagesPath</c> still
     /// overrides any of these. Without any home, restores use a private folder.
     /// </summary>
-    private static string? Packages(Request request, string directory, string executable, IReadOnlyDictionary<string, string> environment, string scratch)
+    private string? Packages(Request request, string directory, string scratch)
     {
         // NuGet itself lets NUGET_PACKAGES override configuration.
         if (request.ToolEnvironment(["NUGET_PACKAGES"]).TryGetValue("NUGET_PACKAGES", out var packages) && packages.Length > 0)
@@ -227,7 +237,7 @@ internal sealed class Dotnet
             return packages;
         }
 
-        if (RepositoryPackages(request, directory, executable, environment))
+        if (RepositoryPackages(request, directory))
         {
             return null;
         }
@@ -274,21 +284,9 @@ internal sealed class Dotnet
     /// configuration sets <c>globalPackagesFolder</c>; NuGet applies its own rules for <c>nuget.config</c> discovery,
     /// <c>&lt;clear /&gt;</c> and relative paths.
     /// </summary>
-    private static bool RepositoryPackages(Request request, string directory, string executable, IReadOnlyDictionary<string, string> environment)
+    private bool RepositoryPackages(Request request, string directory)
     {
-        string output;
-        try
-        {
-            output = request.Run(new ToolCommand(executable, "nuget", "locals", "global-packages", "--list")
-            {
-                WorkingDirectory = directory,
-                Environment = new Dictionary<string, string>(environment, StringComparer.Ordinal),
-            }).Stdout;
-        }
-        catch (ToolException error)
-        {
-            throw SdkNotFound(Unavailable(error, executable));
-        }
+        var output = RunUnabridged(request, directory, ["nuget", "locals", "global-packages", "--list"], null);
 
         const string prefix = "global-packages:";
         var folder = Text.Lines(output)
@@ -297,7 +295,7 @@ internal sealed class Dotnet
             .Trim()
             .TrimEnd('/', '\\')
             ?? throw new InvalidOperationException("`dotnet nuget locals global-packages --list` did not report a folder");
-        if (!environment.TryGetValue("DOTNET_CLI_HOME", out var home))
+        if (!Environment.TryGetValue("DOTNET_CLI_HOME", out var home))
         {
             throw new InvalidOperationException("DOTNET_CLI_HOME is always set for .NET extraction");
         }

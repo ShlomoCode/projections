@@ -1,11 +1,23 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace GitHubNext.Projections.Extractor;
 
 public sealed partial class Request
 {
+    /// <summary>The request as <see cref="Read(Stream)"/> received it, when it read one.</summary>
+    private byte[]? received;
+
+    /// <summary>
+    /// The request's JSON as it was received: every field the runner sent, the ones this SDK doesn't model included, for
+    /// a tool the extractor runs that reads the request itself, such as the .NET built-ins' helper;
+    /// <see langword="null" /> for a request that wasn't read with <see cref="Read(Stream)"/> or <see cref="Read(string)"/>.
+    /// </summary>
+    [JsonIgnore]
+    public string? ReceivedJson => received is null ? null : System.Text.Encoding.UTF8.GetString(received);
+
     /// <summary>
     /// The extractor request on stdin, checked: one this SDK speaks. Fails with the shared message when there is none
     /// (stdin is a terminal), it isn't JSON or a JSON object, or it speaks another protocol version.
@@ -64,7 +76,9 @@ public sealed partial class Request
 
         // 0.0 and 0e0 are this protocol's too, which reading the version as an integer wouldn't accept.
         request["protocolVersion"] = Contract.ProtocolVersion;
-        return request.Deserialize<Request>() ?? throw new FormatException(Messages.RequestNotObject);
+        var read = request.Deserialize<Request>() ?? throw new FormatException(Messages.RequestNotObject);
+        read.received = bytes;
+        return read;
     }
 
     /// <summary>Whether <paramref name="version"/> is this protocol's: the number 0, however JSON writes it.</summary>

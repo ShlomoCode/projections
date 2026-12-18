@@ -3,9 +3,10 @@ using System.Text.Json.Nodes;
 namespace GitHubNext.Projections.Extractors.Dotnet.Tests;
 
 /// <summary>
-/// A repository with <c>App.csproj</c>, an installed prebuilt helper, and a fake <c>dotnet</c>: a script that records
-/// each run's arguments, environment and stdin, and answers as the test configures it (what <c>nuget locals</c>,
-/// <c>msbuild -version</c>, the build and the helper write, and whether they fail).
+/// A repository with <c>App.csproj</c>, an installed prebuilt helper, and a fake <c>dotnet</c> that records each run's
+/// arguments, environment and stdin, and answers as the test configures it (what <c>nuget locals</c>,
+/// <c>msbuild -version</c>, the build and the helper write, and whether they fail): a shell script on Unix, and on
+/// Windows a batch file that runs the recording program (<c>GitHubNext.Projections.Extractors.Dotnet.Recorder</c>).
 /// </summary>
 internal sealed class FakeDotnet : IDisposable
 {
@@ -21,7 +22,8 @@ internal sealed class FakeDotnet : IDisposable
     /// <summary>Where the fake keeps its answers and records its runs.</summary>
     private readonly string fake;
 
-    internal FakeDotnet(string name)
+    /// <summary>A fixture named <paramref name="name" />, whose fake is the recording program when <paramref name="recorder" /> (always on Windows).</summary>
+    internal FakeDotnet(string name, bool recorder = false)
     {
         Root = Directory.CreateTempSubdirectory($"dotnet-support-{name}-").FullName;
         Repository = Path.Join(Root, "repository");
@@ -33,7 +35,7 @@ internal sealed class FakeDotnet : IDisposable
         File.WriteAllText(Helper, "");
         fake = Path.Join(Root, "fake");
         Directory.CreateDirectory(fake);
-        Executable = OperatingSystem.IsWindows() ? WindowsScript() : UnixScript();
+        Executable = OperatingSystem.IsWindows() ? WindowsScript() : recorder ? UnixRecorderScript() : UnixScript();
     }
 
     /// <summary>The fixture's directory, which holds all of it.</summary>
@@ -72,7 +74,13 @@ internal sealed class FakeDotnet : IDisposable
     /// <summary>What the helper writes to stderr when it fails.</summary>
     internal string? FailedHelper { get; set; }
 
-    /// <summary>What a failed build said, errors first.</summary>
+    /// <summary>What each kind of run (<c>nuget</c>, <c>msbuild</c>, <c>build</c>, <c>helper</c>) writes to stderr when it succeeds.</summary>
+    internal Dictionary<string, string> Warnings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Top-level fields the request has besides those the protocol defines.</summary>
+    internal JsonObject Envelope { get; } = [];
+
+    /// <summary>What <c>dotnet</c> and the helper wrote to stderr, and what a failed build said, errors first.</summary>
     internal StringWriter Diagnostics { get; } = new();
 
     /// <summary>The project's path as the build names it.</summary>
@@ -108,6 +116,11 @@ internal sealed class FakeDotnet : IDisposable
             },
             ["capabilities"] = new JsonObject { ["trusted"] = trusted, ["network"] = false },
         };
+        foreach (var (name, value) in Envelope)
+        {
+            request[name] = value?.DeepClone();
+        }
+
         var environment = new Dictionary<string, string>(User);
         if (OperatingSystem.IsWindows())
         {
@@ -162,17 +175,17 @@ internal sealed class FakeDotnet : IDisposable
     private void Configure()
     {
         File.WriteAllText(Path.Join(fake, "results.json"), Results);
-        Answer("msbuild", $"MSBuild version {Msbuild}\n{Msbuild}\n");
-        Answer("nuget", RepositoryPackages is null ? null : $"global-packages: {RepositoryPackages}/\n");
-        Answer("helper", FailedHelper is null ? HelperOutput : "", FailedHelper, FailedHelper is null ? 0 : 1);
+        Answer("msbuild", $"MSBuild version {Msbuild}\n{Msbuild}\n", Warnings.GetValueOrDefault("msbuild"));
+        Answer("nuget", RepositoryPackages is null ? null : $"global-packages: {RepositoryPackages}/\n", Warnings.GetValueOrDefault("nuget"));
+        Answer("helper", FailedHelper is null ? HelperOutput : "", FailedHelper ?? Warnings.GetValueOrDefault("helper"), FailedHelper is null ? 0 : 1);
         if (Windows)
         {
             Answer("build", $"{Netsdk1100} [{Project}]\n", code: 1);
-            Answer("build-windows", WindowsFailure, code: WindowsFailure is null ? 0 : 1);
+            Answer("build-windows", WindowsFailure, WindowsFailure is null ? Warnings.GetValueOrDefault("build") : null, WindowsFailure is null ? 0 : 1);
         }
         else
         {
-            Answer("build", FailedBuild, code: FailedBuild is null ? 0 : 1);
+            Answer("build", FailedBuild, FailedBuild is null ? Warnings.GetValueOrDefault("build") : null, FailedBuild is null ? 0 : 1);
             Answer("build-windows", null);
         }
     }
@@ -250,54 +263,54 @@ internal sealed class FakeDotnet : IDisposable
         return script;
     }
 
+    /// <summary>
+    /// The fake as a Windows batch file, which runs the recording program (<see cref="Recorder" />) on the .NET that runs
+    /// the tests. It passes its arguments on with <c>%*</c>, the command line as the caller wrote it, rather than
+    /// cmd.exe's <c>%1</c>, which splits an argument at <c>=</c>, <c>;</c> and <c>,</c>: dotnet's own parsing then gives the
+    /// recorder the argv a real <c>dotnet.exe</c> receives. (cmd.exe still reads <c>&amp;</c>, <c>|</c>, <c>&lt;</c>,
+    /// <c>&gt;</c> and <c>^</c> outside quotes, which the tests' arguments don't have.)
+    /// </summary>
     private string WindowsScript()
     {
         var script = Path.Join(Root, "dotnet.cmd");
-        var lines = $$"""
-            @echo off
-            set >"{{fake}}\env.current"
-            setlocal EnableExtensions EnableDelayedExpansion
-            set "fake={{fake}}"
-            set n=0
-            if exist "%fake%\count" set /p n=<"%fake%\count"
-            set /a n+=1
-            >"%fake%\count" echo !n!
-            move /y "%fake%\env.current" "%fake%\env.!n!" >nul
-            set "run=helper"
-            if "%~1"=="nuget" set "run=nuget"
-            if "%~1"=="msbuild" set "run=msbuild"
-            if "%~1"=="build" set "run=build"
-            set "results="
-            type nul >"%fake%\argv.!n!"
-            :arguments
-            if "%~1"=="" goto recorded
-            >>"%fake%\argv.!n!" echo(%~1
-            if "!run!"=="build" if "%~1"=="-p:EnableWindowsTargeting=true" set "run=build-windows"
-            set "argument=%~1"
-            if "!argument:~0,21!"=="-getResultOutputFile:" set "results=!argument:~21!"
-            shift
-            goto arguments
-            :recorded
-            if "!run!"=="helper" findstr "^" >"%fake%\stdin.!n!"
-            set code=0
-            if exist "%fake%\!run!.code" set /p code=<"%fake%\!run!.code"
-            if exist "%fake%\!run!.out" (
-              type "%fake%\!run!.out"
-            ) else if "!run!"=="nuget" (
-              echo global-packages: !DOTNET_CLI_HOME!\.nuget\packages\
-            ) else if "!code!"=="0" if "!run:~0,5!"=="build" (
-              if defined results (
-                copy /y "%fake%\results.json" "!results!" >nul
-                echo Build succeeded.
-              ) else (
-                type "%fake%\results.json"
-              )
-            )
-            if exist "%fake%\!run!.err" type "%fake%\!run!.err" 1>&2
-            exit /b !code!
+        var (muxer, recorder) = Recorder();
+        File.WriteAllText(script, $"""
+            @"{muxer}" "{recorder}" "{fake}" %*
+            @exit /b %ERRORLEVEL%
 
-            """;
-        File.WriteAllText(script, lines.ReplaceLineEndings("\r\n"));
+            """.ReplaceLineEndings("\r\n"));
         return script;
+    }
+
+    /// <summary>The fake as a shell script that runs the recording program (<see cref="Recorder" />), as Windows runs it.</summary>
+    private string UnixRecorderScript()
+    {
+        var script = Path.Join(Root, "dotnet");
+        var (muxer, recorder) = Recorder();
+        File.WriteAllText(script, $"""
+            #!/bin/sh
+            exec '{muxer}' '{recorder}' '{fake}' "$@"
+
+            """);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return script;
+    }
+
+    /// <summary>
+    /// The <c>dotnet</c> that runs the tests (the muxer of the runtime they run on, which finds that runtime beside
+    /// itself whatever <c>DOTNET_ROOT</c> the extraction sets) and the recording program built beside them.
+    /// </summary>
+    private static (string Muxer, string Recorder) Recorder()
+    {
+        var root = Path.GetFullPath(Path.Join(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
+        var muxer = Path.Join(root, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        var recorder = Path.Join(AppContext.BaseDirectory, "GitHubNext.Projections.Extractors.Dotnet.Recorder.dll");
+        Assert.True(File.Exists(muxer), $"The tests' dotnet is at {muxer}");
+        Assert.True(File.Exists(recorder), $"The recording fake is built at {recorder}");
+        return (muxer, recorder);
     }
 }

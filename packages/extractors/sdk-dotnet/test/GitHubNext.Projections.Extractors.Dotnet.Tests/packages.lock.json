@@ -131,6 +131,9 @@
       },
       "githubnext.projections.extractor": {
         "type": "Project"
+      },
+      "githubnext.projections.extractors.dotnet.recorder": {
+        "type": "Project"
       }
     }
   }

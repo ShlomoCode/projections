@@ -584,7 +584,6 @@ fn the_first_error_is_kept_though_stderr_is_cut_to_its_end() {
     );
     let exited = |timed_out| {
         anyhow::Error::from(crate::runtime::ProcessFailure::exited(
-            "projections",
             if timed_out {
                 "projections timed out after 30000 ms"
             } else {
@@ -726,10 +725,13 @@ fn a_change_with_a_skipped_side_is_skipped_whichever_side_failed_first() {
 
 #[test]
 fn only_an_extractor_running_past_its_own_timeout_counts_toward_stopping() {
-    let timeout = |program: &str| anyhow::Error::from(crate::runtime::ProcessFailure::timeout(program)).context("Extraction failed");
-    assert!(super::stops::extractor_timed_out(&timeout("/bin/sh")));
+    let timeout = |failure| anyhow::Error::from(failure).context("Extraction failed");
+    let program = crate::runtime::ProcessFailure::timeout;
+    assert!(super::stops::extractor_timed_out(&timeout(program("/bin/sh"))));
+    // An extractor whose executable is called `git` is an extractor.
+    assert!(super::stops::extractor_timed_out(&timeout(program("./git"))));
     // Git materializing the revision has its own deadline, which execution.timeoutMs doesn't change.
-    assert!(!super::stops::extractor_timed_out(&timeout("git")));
+    assert!(!super::stops::extractor_timed_out(&timeout(program("git").of_runner_git())));
     assert!(!super::stops::extractor_timed_out(&anyhow::anyhow!(
         "sh exited with exit status: 1"
     )));
@@ -2736,7 +2738,6 @@ fn what_the_run_borrowed_is_said_once_after_the_reason() {
     let borrowed = "This commit's lockfiles differ from the working tree's (package-lock.json), and it used the working tree's packages.";
     let failed = |stderr: &str| {
         anyhow::Error::from(crate::runtime::ProcessFailure::exited(
-            "node",
             "node exited with exit status: 1",
             stderr,
             false,

@@ -128,6 +128,28 @@ function dotnetTest(root: string, unit: Unit, filter: string | undefined): Run {
 /** The target that runs the extractor SDKs' conformance suite (tools/scripts/sdk-conformance.mjs). */
 export const SDK_CONFORMANCE = 'sdk-conformance'
 
+/**
+ * A .NET solution's tests (dotnet test on Microsoft.Testing.Platform, which its global.json selects), restored with its
+ * lock files enforced, the test methods whose name contains `filter` when there is one.
+ */
+function dotnetTest(root: string, unit: Unit, filter: string | undefined): Run {
+  const solution = solutionIn(root, unit.path)
+  return {
+    target: unit.path,
+    command: {
+      argv: [
+        'dotnet',
+        'test',
+        '--solution',
+        solution,
+        '-p:RestoreLockedMode=true',
+        ...(filter === undefined ? [] : ['--filter-method', `*${filter}*`]),
+      ],
+      cwd: unit.path,
+    },
+  }
+}
+
 /** The test commands for the options: workspace suites, Rust crates and, only when asked, one browser project. */
 export function testPlan(root: string, options: TestOptions): {runs: Run[]; notes: string[]} {
   const units = loadUnits(root)

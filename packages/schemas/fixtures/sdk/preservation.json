@@ -564,6 +564,137 @@
           ""
         ]
       }
+    },
+    {
+      "id": "a-previous-id-it-still-has",
+      "builtIn": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:a",
+            "kind": "route",
+            "label": "route:a"
+          }
+        ],
+        "relationships": []
+      },
+      "extended": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:a",
+            "kind": "route",
+            "label": "route:a"
+          },
+          {
+            "id": "route:b",
+            "kind": "route",
+            "label": "route:b",
+            "previousIds": [
+              "route:a"
+            ]
+          }
+        ],
+        "relationships": []
+      },
+      "error": "Ambiguous previous ID \"route:a\""
+    },
+    {
+      "id": "a-previous-id-an-entity-and-a-relationship-claim",
+      "builtIn": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:a",
+            "kind": "route",
+            "label": "route:a"
+          }
+        ],
+        "relationships": []
+      },
+      "extended": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:a",
+            "kind": "route",
+            "label": "route:a"
+          },
+          {
+            "id": "route:b",
+            "kind": "route",
+            "label": "route:b",
+            "previousIds": [
+              "old"
+            ]
+          }
+        ],
+        "relationships": [
+          {
+            "id": "calls:a->b",
+            "kind": "calls",
+            "from": "route:a",
+            "to": "route:b",
+            "previousIds": [
+              "old"
+            ]
+          }
+        ]
+      },
+      "error": "Ambiguous previous ID \"old\""
+    },
+    {
+      "id": "a-split-two-entities-claim-one-previous-id",
+      "builtIn": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:a",
+            "kind": "route",
+            "label": "route:a"
+          }
+        ],
+        "relationships": []
+      },
+      "extended": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:a",
+            "kind": "route",
+            "label": "route:a"
+          },
+          {
+            "id": "route:b",
+            "kind": "route",
+            "label": "route:b",
+            "previousIds": [
+              "old"
+            ]
+          },
+          {
+            "id": "route:c",
+            "kind": "route",
+            "label": "route:c",
+            "previousIds": [
+              "old"
+            ]
+          }
+        ],
+        "relationships": []
+      },
+      "expected": {
+        "added": [
+          "route:b",
+          "route:c"
+        ]
+      }
     }
   ]
 }

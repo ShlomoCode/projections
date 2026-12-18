@@ -64,6 +64,11 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 	if err != nil {
 		return Composition{}, err
 	}
+	// Each item of the first run as JSON text now, before the second run could change what the copy still shares.
+	drew, err := texts(extended)
+	if err != nil {
+		return Composition{}, err
+	}
 	again, err := extend()
 	if err != nil {
 		return Composition{}, err
@@ -78,7 +83,7 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 	if second != first {
 		return Composition{}, errors.New(messageExtensionNotDeterministic)
 	}
-	if err := preserved(before, extended, kept, equivalent); err != nil {
+	if err := preserved(before, extended, kept, drew, equivalent); err != nil {
 		return Composition{}, err
 	}
 	added := []string{}
@@ -92,15 +97,15 @@ func Preserve(builtIn, extend func() (extractor.Extraction, error), equivalent E
 }
 
 // preserved fails for the first built-in item the extension lost or changed: changed from kept, each item as the
-// built-in drew it.
-func preserved(before, after extractor.Extraction, kept map[string]string, equivalent Equivalent) error {
+// built-in drew it, to drew, each as the extension drew it, both as JSON text taken before the next run.
+func preserved(before, after extractor.Extraction, kept, drew map[string]string, equivalent Equivalent) error {
 	entities := map[string]extractor.Entity{}
 	for _, entity := range after.Entities {
 		entities[entity.ID] = entity
 	}
 	for _, entity := range before.Entities {
 		found, ok := entities[entity.ID]
-		if err := check(entity.ID, kept[entity.ID], entity, found, ok, equivalent); err != nil {
+		if err := check(entity.ID, kept[entity.ID], drew[entity.ID], entity, found, ok, equivalent); err != nil {
 			return err
 		}
 	}
@@ -110,24 +115,34 @@ func preserved(before, after extractor.Extraction, kept map[string]string, equiv
 	}
 	for _, relationship := range before.Relationships {
 		found, ok := relationships[relationship.ID]
-		if err := check(relationship.ID, kept[relationship.ID], relationship, found, ok, equivalent); err != nil {
+		if err := check(relationship.ID, kept[relationship.ID], drew[relationship.ID], relationship, found, ok, equivalent); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// check fails unless the extension kept the built-in's item, as it was (was, its canonical text) or equivalent.
-func check(id, was string, before, after any, found bool, equivalent Equivalent) error {
+// check fails unless the extension kept the built-in's item, as it was (was, its JSON text) or equivalent: now is the
+// extension's item's JSON text.
+func check(id, was, now string, before, after any, found bool, equivalent Equivalent) error {
 	if !found {
 		return errors.New(say(messageExtensionLostItem, "id", id))
 	}
-	now, err := canonical(after)
-	if err != nil {
-		return err
+	if now == was {
+		return nil
 	}
-	if now != was && (equivalent == nil || !equivalent(before, after)) {
-		return errors.New(say(messageExtensionChangedItem, "id", id))
+	if equivalent != nil {
+		before, err := detached(before)
+		if err != nil {
+			return err
+		}
+		after, err := detached(after)
+		if err != nil {
+			return err
+		}
+		if equivalent(before, after) {
+			return nil
+		}
 	}
-	return nil
+	return errors.New(say(messageExtensionChangedItem, "id", id))
 }

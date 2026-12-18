@@ -104,6 +104,9 @@ internal static partial class Messages
     /// <summary>Said when an extension draws another extraction when run again on the same input.</summary>
     internal const string ExtensionNotDeterministic = "The extension is not deterministic";
 
+    /// <summary>Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.</summary>
+    internal const string ExtensionAmbiguousPreviousId = "Ambiguous previous ID {id}";
+
     /// <summary>Said when a value to write as JSON holds a number JSON cannot hold.</summary>
     internal const string NumberNotFinite = "JSON numbers are finite, not {value}";
 

@@ -76,7 +76,7 @@ export function gapProblems({contract, sdks, gaps}, repository = root) {
 }
 
 /** The families whose answers hold the paths of the case's files, which Windows writes with `\\`. */
-const pathFamilies = new Set(['protocol', 'files'])
+const pathFamilies = new Set(['protocol'])
 
 /** `value` with Windows separators written as `/`, as the cases are, in a family whose answers hold paths. */
 const portable = (family, value) => (pathFamilies.has(family) ? JSON.parse(JSON.stringify(value).replaceAll('\\\\', '/')) : value)

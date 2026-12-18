@@ -61,6 +61,18 @@ export interface SdkMessage {
   placeholders: Readonly<Record<string, string>>
 }
 
+/** One SDK's cell of a concept: the names it declares (`Owner.member`, `name()`), or why it has none. */
+export type SdkCell = readonly string[] | {gap: string}
+
+/**
+ * A shared concept and each SDK's names for it, the concept table in docs/contracts/extractors.md#sdk-consistency.
+ * `constants` names shared constants instead of cells: each SDK's cell is their names in its case, unless `gaps` says
+ * why an SDK doesn't offer them yet.
+ */
+export type SdkConcept =
+  | {concept: string; cells: Readonly<Record<SdkLanguage, SdkCell>>}
+  | {concept: string; constants: readonly string[]; gaps?: Readonly<Partial<Record<SdkLanguage, string>>>}
+
 /** The constants and limits every SDK shares. */
 export const sdkConstants: readonly SdkConstant[] = [
   {name: 'protocolVersion', description: "The extractor protocol's version, of requests and extractions.", value: 0},
@@ -350,8 +362,8 @@ export const sdkMessages: readonly SdkMessage[] = [
   },
 ]
 
-export type {SdkCell, SdkConcept} from './sdk-concepts.js'
 export {sdkConcepts} from './sdk-concepts.js'
+
 export type {SdkFamily, SdkTier} from './sdk-conformance.js'
 export {sdkFamilies, sdkTiers} from './sdk-conformance.js'
 

@@ -521,6 +521,49 @@
         ]
       },
       "error": "The extension is not deterministic"
+    },
+    {
+      "id": "added-ids-in-utf-16-order",
+      "builtIn": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "api",
+            "kind": "service",
+            "label": "x"
+          }
+        ],
+        "relationships": []
+      },
+      "extended": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "api",
+            "kind": "service",
+            "label": "x"
+          },
+          {
+            "id": "",
+            "kind": "service",
+            "label": "x"
+          },
+          {
+            "id": "𐀀",
+            "kind": "service",
+            "label": "x"
+          }
+        ],
+        "relationships": []
+      },
+      "expected": {
+        "added": [
+          "𐀀",
+          ""
+        ]
+      }
     }
   ]
 }

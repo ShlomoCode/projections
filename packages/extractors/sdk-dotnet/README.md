@@ -39,8 +39,11 @@ return Extractor.Main(request =>
   `.PublicApi`: the libraries of the .NET built-ins (`dotnet-di`,
   `efcore-schema` and `dotnet-public-api`). Each holds the
   [fact kinds](../../../docs/contracts/facts.md#kinds) the .NET helper gathers
-  for it, typed (`EfCoreFacts.Kinds`). `.EfCore` also has the built-in's named
-  passes and `Defaults`
+  for it, typed (`EfCoreFacts.Kinds`), and the orchestration they share around
+  the prebuilt helper (the build, the helper in its own process and failure
+  reporting), compiled into each from
+  [`GitHubNext.Projections.Extractors.Dotnet/`](GitHubNext.Projections.Extractors.Dotnet/README.md).
+  `.EfCore` also has the built-in's named passes, `Defaults` and `Main`
   ([its README](GitHubNext.Projections.Extractors.EfCore/README.md)); the
   others' come next.
 

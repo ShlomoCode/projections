@@ -6,4 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../GitHubNext.Projections.Extractor/GitHubNext.Projections.Extractor.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The orchestration the .NET built-ins share: the build, the prebuilt helper and failure reporting. -->
+    <Compile Include="../GitHubNext.Projections.Extractors.Dotnet/**/*.cs" LinkBase="Dotnet" />
+  </ItemGroup>
 </Project>

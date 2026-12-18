@@ -1,0 +1,307 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using GitHubNext.Projections.Extractor;
+
+namespace GitHubNext.Projections.Extractors.Dotnet;
+
+/// <summary>
+/// The repository's own <c>dotnet</c>, and the environment .NET extraction runs it with: <see cref="Executable" /> and
+/// <see cref="Environment" />.
+/// </summary>
+internal sealed class Dotnet
+{
+    /// <summary>
+    /// The SDK's first-run steps that would change the user's machine, turned off for every <c>dotnet</c> an extraction
+    /// runs. The SDK keeps its first-run sentinels in the CLI home, and each extraction has a private one, so without
+    /// these every extraction would run them again.
+    /// </summary>
+    internal static readonly (string Name, string Value)[] FirstRun =
+    [
+        // Adds the CLI home's `.dotnet/tools` to the persistent user PATH (on Windows, HKCU\Environment): one more
+        // entry, to a deleted directory, per extraction.
+        ("DOTNET_ADD_GLOBAL_TOOLS_TO_PATH", "false"),
+        // Creates the ASP.NET Core HTTPS development certificate in the user's certificate store when it has none.
+        ("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false"),
+        // Checks, and repairs from the network, the workloads of earlier SDK feature bands, outside CI.
+        ("DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK", "true"),
+    ];
+
+    /// <summary>The commands whose failure says first which errors it had, however many warnings followed them.</summary>
+    private static readonly string[] Builds = ["build", "restore", "publish", "msbuild"];
+
+    /// <summary>The variables the definition grants (<c>execution.environment</c>) that this process received.</summary>
+    private readonly IReadOnlyDictionary<string, string> granted;
+
+    private Dotnet(string executable, Dictionary<string, string> environment, IReadOnlyDictionary<string, string> granted)
+    {
+        Executable = executable;
+        Environment = environment;
+        this.granted = granted;
+    }
+
+    /// <summary>The <c>dotnet</c> to run (<see cref="ExecutableOf" />).</summary>
+    internal string Executable { get; }
+
+    /// <summary>The variables every run sets over the base environment and the definition's grants.</summary>
+    internal Dictionary<string, string> Environment { get; }
+
+    /// <summary>
+    /// <c>inputs.dotnet</c> (default <c>dotnet</c> on <c>PATH</c>); a relative path with a separator is the revision's
+    /// own file.
+    /// </summary>
+    internal static string ExecutableOf(Request request)
+    {
+        var configured = DotnetValues.Input(request, "dotnet", "dotnet");
+        return configured.AsSpan().IndexOfAny('/', '\\') >= 0 && !Path.IsPathFullyQualified(configured)
+            ? RepositoryPaths.Resolve(request.Root, configured)
+            : configured;
+    }
+
+    /// <summary>
+    /// The configured <c>dotnet</c> with a private CLI home under <paramref name="scratch" /> (unless the definition
+    /// grants <c>DOTNET_CLI_HOME</c>), no telemetry, logo, node reuse or first-run changes to the machine
+    /// (<see cref="FirstRun" />), the <c>DOTNET_ROOT</c> of an absolute executable, and a NuGet scratch folder shared by
+    /// the user's extractions (<see cref="NugetScratch" />).
+    /// </summary>
+    internal static Dotnet Create(Request request, string scratch)
+    {
+        var executable = ExecutableOf(request);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+            ["DOTNET_NOLOGO"] = "1",
+            ["MSBUILDDISABLENODEREUSE"] = "1",
+            ["DOTNET_CLI_HOME"] = Path.Join(scratch, "home"),
+        };
+        var forwarded = request.ToolEnvironment(["SystemRoot", "DOTNET_ROOT"]);
+        foreach (var name in new[] { "SystemRoot", "DOTNET_ROOT" })
+        {
+            if (forwarded.TryGetValue(name, out var value))
+            {
+                environment[name] = value;
+            }
+        }
+
+        var names = request.Definition["execution"] is JsonObject execution && execution.TryGetPropertyValue("environment", out var listed)
+            ? DotnetValues.Strings(listed, "execution.environment")
+            : [];
+        var granted = request.ToolEnvironment(names);
+        foreach (var (name, value) in FirstRun)
+        {
+            // And every spelling of it the definition grants: Windows' environment ignores case, so a granted
+            // `dotnet_add_global_tools_to_path` would otherwise reach dotnet in its place.
+            environment[name] = value;
+            foreach (var spelling in granted.Keys.Where(key => Ascii.EqualsIgnoreCase(key, name)))
+            {
+                environment[spelling] = value;
+            }
+        }
+
+        if (granted.TryGetValue("DOTNET_CLI_HOME", out var home))
+        {
+            environment["DOTNET_CLI_HOME"] = home;
+        }
+
+        if (Path.IsPathFullyQualified(executable))
+        {
+            environment["DOTNET_ROOT"] = Path.GetDirectoryName(executable)!;
+        }
+
+        if (NugetScratch(request) is { } nugetScratch)
+        {
+            environment["NUGET_SCRATCH"] = nugetScratch;
+        }
+
+        return new Dotnet(executable, environment, granted);
+    }
+
+    /// <summary>
+    /// Restores of the project in <paramref name="directory" /> use the granted <c>NUGET_PACKAGES</c>, else the folder
+    /// <see cref="Packages" /> chooses, and share NuGet's locks with every other extraction using it
+    /// (<see cref="NugetScratch" />).
+    /// </summary>
+    internal void UsePackages(Request request, string directory, string scratch)
+    {
+        var packages = granted.TryGetValue("NUGET_PACKAGES", out var named) ? named : Packages(request, directory, Executable, Environment, scratch);
+        if (packages is null)
+        {
+            return;
+        }
+
+        // Without a home for the shared scratch folder, an explicit packages folder, which other extractions may share,
+        // keeps it, so they still see each other's locks. A private one has nothing to share.
+        if (!Environment.ContainsKey("NUGET_SCRATCH") && !ScratchGranted(request) && !NativePaths.StartsWith(packages, scratch))
+        {
+            Environment["NUGET_SCRATCH"] = Path.Join(packages, ".projections-scratch");
+        }
+
+        Environment["NUGET_PACKAGES"] = packages;
+    }
+
+    /// <summary>
+    /// Runs <c>dotnet</c> with <paramref name="arguments" /> in <paramref name="directory" /> (it requires trust),
+    /// reporting a missing <c>dotnet</c> or SDK as the requirement it is, and a failed build or restore by its errors
+    /// first.
+    /// </summary>
+    internal string Run(Request request, string directory, IReadOnlyList<string> arguments, string? stdin)
+    {
+        // A failed build or restore says first which errors it had, however many warnings followed them.
+        var builds = arguments.Count > 0 && Builds.Contains(arguments[0]);
+        try
+        {
+            return RunUnabridged(request, directory, arguments, stdin);
+        }
+        catch (Exception error) when (builds)
+        {
+            throw DotnetOutput.Abridged(error);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Run" /> keeping all a failed command said (<see cref="DotnetOutput.SaidInFull" />), for a caller that
+    /// tells why it failed before <see cref="DotnetOutput.Abridged" /> reports it.
+    /// </summary>
+    internal string RunUnabridged(Request request, string directory, IReadOnlyList<string> arguments, string? stdin)
+    {
+        var command = new ToolCommand(Executable, arguments)
+        {
+            WorkingDirectory = directory,
+            Stdin = stdin,
+            Environment = new Dictionary<string, string>(Environment, StringComparer.Ordinal),
+        };
+        try
+        {
+            return request.Run(command).Stdout;
+        }
+        catch (ToolException error)
+        {
+            throw SdkNotFound(Unavailable(error, Executable));
+        }
+    }
+
+    /// <summary>
+    /// Leads a failure of <c>dotnet</c> to find the SDK the repository selects (its <c>global.json</c>) with that, rather
+    /// than leaving it among the advice and links dotnet writes, whose order differs between commands and versions.
+    /// </summary>
+    internal static Exception SdkNotFound(Exception error)
+    {
+        var said = error.Message;
+        if (!said.Contains("A compatible .NET SDK was not found", StringComparison.Ordinal))
+        {
+            return error;
+        }
+
+        const string prefix = "Requested SDK version:";
+        var requested = Text.Lines(said)
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
+            .Trim();
+        return new ContextException(
+            requested is { Length: > 0 } version
+                ? $"A compatible .NET SDK was not found: the repository's global.json requests SDK {version}. Install it where extraction runs (for example with actions/setup-dotnet and global-json-file), or set inputs.dotnet to a dotnet that has it"
+                : "A compatible .NET SDK was not found. Install the repository's .NET SDK where extraction runs (for example with actions/setup-dotnet), or set inputs.dotnet to a dotnet that has it",
+            error);
+    }
+
+    /// <summary>Replaces a failure to start <c>dotnet</c> with the explicit runtime requirement.</summary>
+    internal static Exception Unavailable(Exception error, string executable) =>
+        Chains.Holds<ToolNotStartedException>(error)
+            ? new ContextException(
+                $".NET extraction requires the repository's .NET SDK (8.0 or newer); `{executable}` could not be run. Install it in CI (for example with actions/setup-dotnet) or set inputs.dotnet to its executable",
+                error)
+            : error;
+
+    /// <summary>
+    /// The NuGet global packages folder for application restores, unless NuGet should choose it itself
+    /// (<see langword="null" />). The repository's own NuGet configuration wins: when a <c>nuget.config</c> above the
+    /// project sets <c>globalPackagesFolder</c>, nothing is set, so NuGet uses it. Otherwise restores reuse the user's
+    /// folder, as the user's own builds do: <c>NUGET_PACKAGES</c>, else <c>.nuget/packages</c> under the NuGet home
+    /// (<c>DOTNET_CLI_HOME</c>, else <c>HOME</c>/<c>USERPROFILE</c>). A project's <c>RestorePackagesPath</c> still
+    /// overrides any of these. Without any home, restores use a private folder.
+    /// </summary>
+    private static string? Packages(Request request, string directory, string executable, IReadOnlyDictionary<string, string> environment, string scratch)
+    {
+        // NuGet itself lets NUGET_PACKAGES override configuration.
+        if (request.ToolEnvironment(["NUGET_PACKAGES"]).TryGetValue("NUGET_PACKAGES", out var packages) && packages.Length > 0)
+        {
+            return packages;
+        }
+
+        if (RepositoryPackages(request, directory, executable, environment))
+        {
+            return null;
+        }
+
+        return NugetHome(request) is { } home ? Path.Join(home, "packages") : Path.Join(scratch, "packages");
+    }
+
+    /// <summary>
+    /// The user's NuGet home (<c>.nuget</c> under <c>DOTNET_CLI_HOME</c>, else <c>HOME</c> or <c>USERPROFILE</c>), when
+    /// the definition grants one.
+    /// </summary>
+    private static string? NugetHome(Request request)
+    {
+        var user = request.ToolEnvironment(["DOTNET_CLI_HOME", "HOME", "USERPROFILE"]);
+        string? Set(string name) => user.TryGetValue(name, out var value) && value.Length > 0 ? value : null;
+        var home = Set("DOTNET_CLI_HOME") ?? (OperatingSystem.IsWindows() ? Set("USERPROFILE") : Set("HOME"));
+        return home is null ? null : Path.Join(home, ".nuget");
+    }
+
+    /// <summary>
+    /// NuGet's scratch folder (<c>NUGET_SCRATCH</c>) for every extraction this user runs, unless the definition grants
+    /// one. NuGet keeps its cross-process locks there (<c>lock/</c>), and they are what make concurrent restores sharing
+    /// one packages folder take turns extracting a package. Its default is under the temporary directory (or, on Linux,
+    /// the NuGet home under <c>DOTNET_CLI_HOME</c>), both private to each extraction, so parallel extractions (a sweep's)
+    /// would never see each other's locks and would delete each other's half-extracted packages. Without a home,
+    /// <see cref="UsePackages" /> puts it in an explicit packages folder.
+    /// </summary>
+    private static string? NugetScratch(Request request)
+    {
+        if (ScratchGranted(request))
+        {
+            return null;
+        }
+
+        return NugetHome(request) is { } home ? Path.Join(home, "projections-scratch") : null;
+    }
+
+    /// <summary>Whether the definition grants a <c>NUGET_SCRATCH</c>, which then applies as it is.</summary>
+    private static bool ScratchGranted(Request request) =>
+        request.ToolEnvironment(["NUGET_SCRATCH"]).TryGetValue("NUGET_SCRATCH", out var value) && value.Length > 0;
+
+    /// <summary>
+    /// Asks NuGet, from the project directory and without user-level configuration, whether the repository's
+    /// configuration sets <c>globalPackagesFolder</c>; NuGet applies its own rules for <c>nuget.config</c> discovery,
+    /// <c>&lt;clear /&gt;</c> and relative paths.
+    /// </summary>
+    private static bool RepositoryPackages(Request request, string directory, string executable, IReadOnlyDictionary<string, string> environment)
+    {
+        string output;
+        try
+        {
+            output = request.Run(new ToolCommand(executable, "nuget", "locals", "global-packages", "--list")
+            {
+                WorkingDirectory = directory,
+                Environment = new Dictionary<string, string>(environment, StringComparer.Ordinal),
+            }).Stdout;
+        }
+        catch (ToolException error)
+        {
+            throw SdkNotFound(Unavailable(error, executable));
+        }
+
+        const string prefix = "global-packages:";
+        var folder = Text.Lines(output)
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
+            .Trim()
+            .TrimEnd('/', '\\')
+            ?? throw new InvalidOperationException("`dotnet nuget locals global-packages --list` did not report a folder");
+        if (!environment.TryGetValue("DOTNET_CLI_HOME", out var home))
+        {
+            throw new InvalidOperationException("DOTNET_CLI_HOME is always set for .NET extraction");
+        }
+
+        return !NativePaths.Same(folder, Path.Join(home, ".nuget", "packages"));
+    }
+}

@@ -83,9 +83,11 @@ def fail(summary, first=None):
     if _warnings:
         report["warnings"] = _warnings
     with _stdout_lock:
-        _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
-        # Stdout holds its one document now: an exception raised while the extractor exits is the log's alone.
-        _extracted.append(True)
+        # Unless stdout already holds its one document, as when an exception's report came first.
+        if not _extracted:
+            _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+            # Stdout holds its one document now: an exception raised while the extractor exits is the log's alone.
+            _extracted.append(True)
     stop = "" if summary.endswith((".", "!", "?", ":")) else "."
     said = f"{summary}{stop} First: {_diagnostic_text(located)}" if located is not None else summary
     sys.stderr.write(f"error: {said}\n")

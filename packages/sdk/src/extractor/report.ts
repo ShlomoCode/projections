@@ -6,7 +6,7 @@ import {writeSync} from 'node:fs'
 import {inspect} from 'node:util'
 import {MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
-import {failureSummary, isError} from './failure.ts'
+import {failureSummary} from './failure.ts'
 import {described, isObject, quoted, say} from './messages.ts'
 
 export {MAX_WARNINGS} from './constants.ts'
@@ -105,13 +105,18 @@ export function fail(summary: string, first?: Diagnostic | string): never {
     failure: {summary, ...(located ? {first: located} : {})},
     ...(reported.length ? {warnings: reported} : {}),
   }
-  // Written at once: the process exits next. Stdout holds its one document now, whatever throws while it exits.
-  writeSync(1, JSON.stringify(report))
-  extracted = true
+  // Written at once, unless stdout already holds its one document: the process exits next.
+  if (!extracted) {
+    writeSync(1, JSON.stringify(report))
+    extracted = true
+  }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
   writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
 }
+
+/** Whether stdout holds its one document: the extraction, or a failure report. */
+export const stdoutTaken = (): boolean => extracted
 
 /** Records that `result()` wrote the extraction. */
 export function wroteExtraction(): void {
@@ -139,10 +144,10 @@ export function reportFailures(): void {
     if (!extracted) {
       const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
       writeSync(1, JSON.stringify(report))
+      extracted = true
     }
-    // The whole error, its causes included, for the log: the summary keeps only so much of it.
-    const details = isError(error) ? `${inspect(error)}\n` : ''
-    writeSync(2, `error: ${summary}\n${details}`)
+    // The whole thrown value, an error's causes included, for the log: the summary keeps only so much of it.
+    writeSync(2, `error: ${summary}\n${inspect(error)}\n`)
     // An extraction `result()` wrote may still be on its way through a pipe: exit once stdout has written it.
     process.exitCode = 1
     process.stdout.write('', () => process.exit(1))

@@ -354,12 +354,16 @@ function fail(summary, first) {
     },
     ...(reported.length ? {warnings: reported} : {}),
   }
-  writeSync(1, JSON.stringify(report))
-  extracted = true
+  if (!extracted) {
+    writeSync(1, JSON.stringify(report))
+    extracted = true
+  }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
   writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
 }
+/** Whether stdout holds its one document: the extraction, or a failure report. */
+const stdoutTaken = () => extracted
 /** Records that `result()` wrote the extraction. */
 function wroteExtraction() {
   extracted = true
@@ -387,9 +391,9 @@ function reportFailures() {
         ...(reported.length ? {warnings: reported} : {}),
       }
       writeSync(1, JSON.stringify(report))
+      extracted = true
     }
-    const details = isError(error) ? `${inspect(error)}\n` : ''
-    writeSync(2, `error: ${summary}\n${details}`)
+    writeSync(2, `error: ${summary}\n${inspect(error)}\n`)
     process.exitCode = 1
     process.stdout.write('', () => process.exit(1))
   }
@@ -559,6 +563,7 @@ function result(fields = {}) {
       )
     return value
   })
+  if (stdoutTaken()) return document
   process.stdout.write(text)
   written = true
   wroteExtraction()

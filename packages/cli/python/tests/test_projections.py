@@ -239,6 +239,19 @@ class FailureTest(unittest.TestCase):
 
         self.assertEqual(projections._report._failure_summary(Unsayable()), "The extractor failed")
 
+    def test_a_fail_in_an_earlier_hook_writes_no_second_document(self):
+        saved = sys.excepthook
+        sys.excepthook = lambda *uncaught: projections.fail("The earlier hook failed too")
+        try:
+            projections._report._report_failures()
+            with fresh_result() as stdout, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    sys.excepthook(RuntimeError, RuntimeError("The schema has no tables"), None)
+        finally:
+            sys.excepthook = saved
+        report = json.loads(stdout.buffer.getvalue().decode("utf-8"))
+        self.assertEqual(report["failure"]["summary"], "The schema has no tables")
+
     def test_result_writes_nothing_once_a_failure_report_holds_stdout(self):
         with fresh_result() as stdout:
             projections._extracted.append(True)

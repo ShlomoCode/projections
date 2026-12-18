@@ -224,3 +224,22 @@ test('a failure report is the only document even when an exit listener throws', 
     },
   )
 })
+
+test('a fail() in another error listener writes no second document, and a thrown value that is no Error is in the log', () => {
+  const script = [
+    `import {fail} from ${JSON.stringify(sdk)}`,
+    `import {reportFailures} from ${JSON.stringify(new URL('../src/extractor/report.ts', import.meta.url).href)}`,
+    `reportFailures()`,
+    `process.on('uncaughtException', () => fail('The listener failed too'))`,
+    `const thrown = {code: 'E_SCHEMA'}; thrown.self = thrown`,
+    `setTimeout(() => { throw thrown })`,
+  ].join('\n')
+  assert.throws(
+    () => execFileSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}),
+    (error: {stdout: string; stderr: string}) => {
+      const written: unknown = JSON.parse(error.stdout)
+      const failure = typeof written === 'object' && written !== null && 'failure' in written ? written.failure : undefined
+      return JSON.stringify(failure) === '{"summary":"The extractor failed"}' && error.stderr.includes('E_SCHEMA')
+    },
+  )
+})

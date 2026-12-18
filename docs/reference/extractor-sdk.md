@@ -195,6 +195,14 @@ pub const DUPLICATE_ID: &str = "Two items have the id {id}; entities and relatio
 
 Said when two items share an ID.
 
+### `contract::messages::EXTENSION_AMBIGUOUS_PREVIOUS_ID`
+
+```rust
+pub const EXTENSION_AMBIGUOUS_PREVIOUS_ID: &str = "Ambiguous previous ID {id}"
+```
+
+Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.
+
 ### `contract::messages::EXTENSION_CHANGED_ITEM`
 
 ```rust
@@ -1236,6 +1244,7 @@ The shared protocol messages, each with `{placeholder}`s the SDK fills.
 | `DIAGNOSTIC_NEEDS_MESSAGE` | `pub const DIAGNOSTIC_NEEDS_MESSAGE: &str = "{label} needs a message, a nonempty string, not {message}"` | Said when a diagnostic's message is not a nonempty string. |
 | `DIAGNOSTIC_NOT_OBJECT` | `pub const DIAGNOSTIC_NOT_OBJECT: &str = "{label} must be a string or an object with a message, not {kind}"` | Said when a warning or failure detail is neither a message nor an object with one. |
 | `DUPLICATE_ID` | `pub const DUPLICATE_ID: &str = "Two items have the id {id}; entities and relationships share one set of IDs"` | Said when two items share an ID. |
+| `EXTENSION_AMBIGUOUS_PREVIOUS_ID` | `pub const EXTENSION_AMBIGUOUS_PREVIOUS_ID: &str = "Ambiguous previous ID {id}"` | Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID. |
 | `EXTENSION_CHANGED_ITEM` | `pub const EXTENSION_CHANGED_ITEM: &str = "The extension changed built-in item {id}"` | Said when an extension's extraction has an item of the built-in's, changed. |
 | `EXTENSION_CHANGED_SCHEMA` | `pub const EXTENSION_CHANGED_SCHEMA: &str = "The extension changed the built-in schema"` | Said when an extension's extraction has another schema than the built-in's. |
 | `EXTENSION_LOST_ITEM` | `pub const EXTENSION_LOST_ITEM: &str = "The extension lost built-in item {id}"` | Said when an extension's extraction lacks an item the built-in's has. |
@@ -2055,7 +2064,7 @@ finds two passes with one name among them.
 | `names` | `pub fn names(&self) -> Vec<&str>` | The passes' names, in the order they run. |
 | `replace` | `pub fn replace(self, name: &str, with: Pass<S>) -> Self` | These passes with the one named `name` replaced by `with`. Without one, the composition fails when it runs. |
 | `run` | `pub fn run(&self, state: &mut <S as State>::At) -> Result<()>` | Checks the composition (`Passes::check`), then runs each pass over `state`, in order. |
-| `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. |
+| `without` | `pub fn without(self, name: &str) -> Self` | These passes without the one named `name`. Without one, the composition fails when it runs. Two passes with one name already fail it, whichever this removes. |
 
 ### `passes::Plain`
 

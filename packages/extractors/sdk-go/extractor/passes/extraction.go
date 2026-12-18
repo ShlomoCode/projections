@@ -138,3 +138,23 @@ func ids(e extractor.Extraction) []string {
 	}
 	return out
 }
+
+// texts is each item of e as JSON text, by ID.
+func texts(e extractor.Extraction) (map[string]string, error) {
+	out := map[string]string{}
+	for _, entity := range e.Entities {
+		text, err := canonical(entity)
+		if err != nil {
+			return nil, err
+		}
+		out[entity.ID] = text
+	}
+	for _, relationship := range e.Relationships {
+		text, err := canonical(relationship)
+		if err != nil {
+			return nil, err
+		}
+		out[relationship.ID] = text
+	}
+	return out, nil
+}

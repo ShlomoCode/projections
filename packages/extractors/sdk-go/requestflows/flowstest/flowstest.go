@@ -83,7 +83,10 @@ func rolesAndFolds(before, after any) bool {
 	if !ok || !isEntity || !strings.HasPrefix(was.ID, "func:") {
 		return false
 	}
-	return is.Label == was.Label && jsonEqual(is.Evidence, was.Evidence) && jsonEqual(withoutFolds(is.Data), withoutFolds(was.Data))
+	// Everything else of the entity, its identity, confidence and previous IDs among them, as it was.
+	was.Kind, is.Kind = "", ""
+	was.Data, is.Data = withoutFolds(was.Data), withoutFolds(is.Data)
+	return jsonEqual(is, was)
 }
 
 // withoutFolds is data without the functions drawn inside the function (data.folds), which new entry points change.

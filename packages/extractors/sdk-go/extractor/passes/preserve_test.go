@@ -284,3 +284,24 @@ func TestPreserveRejectsABlankPreviousID(t *testing.T) {
 		t.Fatalf("Preserve = %v, want the blank previous ID", err)
 	}
 }
+
+func TestPreserveComparesTheExtensionsFirstRunAsItDrewIt(t *testing.T) {
+	shared := map[string]int{"calls": 1}
+	builtIn := func() (extractor.Extraction, error) {
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"tally": tally{shared}})}}, nil
+	}
+	runs := 0
+	extend := func() (extractor.Extraction, error) {
+		runs++
+		if runs == 1 {
+			shared["calls"] = 2
+			return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"tally": tally{shared}})}}, nil
+		}
+		// The second run draws the same, and sets the first run's shared tally back to the built-in's.
+		shared["calls"] = 1
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"tally": tally{map[string]int{"calls": 2}}})}}, nil
+	}
+	if _, err := Preserve(builtIn, extend, nil); err == nil || err.Error() != say(messageExtensionChangedItem, "id", "api") {
+		t.Fatalf("Preserve = %v, want the changed item", err)
+	}
+}

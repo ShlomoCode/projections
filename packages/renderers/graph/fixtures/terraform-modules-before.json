@@ -495,8 +495,7 @@
       },
       "id": "module:.",
       "kind": "module",
-      "label": "root module",
-      "labelFormat": "text"
+      "label": "root module"
     },
     {
       "confidence": "authoritative",

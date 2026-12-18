@@ -3,9 +3,9 @@
 import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {AsyncLocalStorage} from 'node:async_hooks'
-import {lstatSync, readFileSync, readdirSync, writeSync} from 'node:fs'
 import {inspect} from 'node:util'
 import {isNativeError} from 'node:util/types'
+import {lstatSync, readFileSync, readdirSync, writeSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {join, sep} from 'node:path'
 import {isatty} from 'node:tty'
@@ -373,7 +373,7 @@ function fail(summary, first) {
     extracted = true
   }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
-  writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
+  writeAll(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
 }
 /** Whether stdout holds its one document: the extraction, or a failure report. */
@@ -407,7 +407,7 @@ function reportFailures() {
       writeAll(1, JSON.stringify(report))
       extracted = true
     }
-    writeSync(2, `error: ${summary}\n${inspect(error)}\n`)
+    writeAll(2, `error: ${summary}\n${inspect(error)}\n`)
     process.exitCode = 1
     process.stdout.write('', () => process.exit(1))
   }

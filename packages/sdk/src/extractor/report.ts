@@ -2,7 +2,6 @@
 // reports something about the examined revision without failing, written beside the extraction as one of its
 // `warnings`; `fail()` ends the extractor with why it failed, as a failure report on stdout, so the runner names that
 // rather than guessing from stderr. The Python module, Rust SDK and Go SDK report the same shapes.
-import {writeSync} from 'node:fs'
 import {inspect} from 'node:util'
 import {MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
@@ -112,7 +111,7 @@ export function fail(summary: string, first?: Diagnostic | string): never {
     extracted = true
   }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
-  writeSync(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
+  writeAll(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
 }
 
@@ -148,7 +147,7 @@ export function reportFailures(): void {
       extracted = true
     }
     // The whole thrown value, an error's causes included, for the log: the summary keeps only so much of it.
-    writeSync(2, `error: ${summary}\n${inspect(error)}\n`)
+    writeAll(2, `error: ${summary}\n${inspect(error)}\n`)
     // An extraction `result()` wrote may still be on its way through a pipe: exit once stdout has written it.
     process.exitCode = 1
     process.stdout.write('', () => process.exit(1))

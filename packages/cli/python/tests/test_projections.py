@@ -204,6 +204,22 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stderr.decode())
         self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "division by zero")
 
+    def test_a_worker_failure_ends_the_extractor_even_when_the_thread_hook_before_it_raises(self):
+        script = (
+            "import sys, threading; sys.path.insert(0, sys.argv[1]); import projections\n"
+            "def raising(uncaught): raise RuntimeError('the hook failed')\n"
+            "threading.excepthook = raising\n"
+            "projections.read_request()\n"
+            "worker = threading.Thread(target=lambda: 1 / 0); worker.start(); worker.join()\n"
+            "projections.result()\n"
+        )
+        module = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        run = subprocess.run(
+            [sys.executable, "-c", script, module], input=json.dumps(REQUEST).encode(), capture_output=True, check=False
+        )
+        self.assertEqual(run.returncode, 1, run.stderr.decode())
+        self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "division by zero")
+
     def test_fail_in_a_worker_thread_ends_the_extractor_with_status_1(self):
         script = (
             "import sys, threading; sys.path.insert(0, sys.argv[1]); import projections\n"

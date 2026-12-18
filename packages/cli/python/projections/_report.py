@@ -193,19 +193,27 @@ def _report_failures():
         _report_uncaught(error)
         shown(kind, error, traceback)
 
+    def end(status):
+        # The extractor ends here whatever showing the error did: a hook or stderr that raises can't let it go on.
+        try:
+            sys.stderr.flush()
+        except Exception:  # noqa: BLE001 - the exit still comes
+            pass
+        os._exit(status)
+
     def thread_hook(uncaught):
         if uncaught.exc_type is SystemExit:
             # fail() in a worker ends the extractor with its status, as it would on the main thread.
             code = uncaught.exc_value.code
             if code not in (None, 0):
-                sys.stderr.flush()
-                os._exit(code if isinstance(code, int) else 1)
+                end(code if isinstance(code, int) else 1)
             shown_in_thread(uncaught)
             return
-        _report_uncaught(uncaught.exc_value)
-        shown_in_thread(uncaught)
-        sys.stderr.flush()
-        os._exit(1)
+        try:
+            _report_uncaught(uncaught.exc_value)
+            shown_in_thread(uncaught)
+        finally:
+            end(1)
 
     hook._projections = True
     sys.excepthook = hook

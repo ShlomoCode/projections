@@ -3,7 +3,7 @@
 //! keeps its schema, draws the same extraction when run again, and draws a well-formed one.
 
 use crate::contract::{DEFAULT_SCHEMA, messages};
-use crate::say::say;
+use crate::say::{quoted, say};
 use crate::{canonical_json, normalize_extraction};
 use anyhow::{Result, bail};
 use serde_json::Value;
@@ -30,6 +30,9 @@ pub fn compose_with(
     if schema(&built_in) != schema(&extended) {
         bail!("{}", messages::EXTENSION_CHANGED_SCHEMA);
     }
+    // The harness's own check first, so its shared message names an ambiguous previous ID, as in every SDK.
+    identities(&built_in)?;
+    identities(&extended)?;
     let built_in = normalize_extraction(&built_in)?;
     let extraction = normalize_extraction(&extended)?;
     if canonical_json(&normalize_extraction(&extend()?)?)? != canonical_json(&extraction)? {
@@ -62,6 +65,35 @@ pub fn compose_with(
         extraction,
         added,
     })
+}
+
+/// Fails for a previous ID `document` can't mean: one of its current IDs, or one that both an entity and a relationship
+/// claim. Items of one collection may claim one previous ID, a split.
+fn identities(document: &Value) -> Result<()> {
+    let current: BTreeSet<&str> = ["entities", "relationships"]
+        .into_iter()
+        .flat_map(|collection| items(document, collection))
+        .map(id)
+        .collect();
+    let mut claims: BTreeMap<&str, &str> = BTreeMap::new();
+    for collection in ["entities", "relationships"] {
+        for item in items(document, collection) {
+            for previous in item.get("previousIds").and_then(Value::as_array).into_iter().flatten() {
+                let previous = previous.as_str().unwrap_or_default();
+                let other = claims.insert(previous, collection).is_some_and(|claimed| claimed != collection);
+                if current.contains(previous) || other {
+                    bail!(
+                        "{}",
+                        say(
+                            messages::EXTENSION_AMBIGUOUS_PREVIOUS_ID,
+                            &[("id", &quoted(&Value::from(previous)))]
+                        )
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// [`compose_with`] holding the extension to exact preservation.

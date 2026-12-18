@@ -40,7 +40,7 @@ function checkIdentities(document: Extraction): void {
       for (const previous of item.previousIds ?? []) {
         const claimed = claims.get(previous)
         if (ids.has(previous) || (claimed !== undefined && claimed !== collection)) {
-          throw new Error(`Ambiguous previous ID ${JSON.stringify(previous)}`)
+          throw new Error(say('extensionAmbiguousPreviousId', {id: JSON.stringify(previous)}))
         }
         claims.set(previous, collection)
       }

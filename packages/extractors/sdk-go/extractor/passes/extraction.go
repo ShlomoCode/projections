@@ -2,6 +2,7 @@ package passes
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -23,7 +24,38 @@ func drawn(e extractor.Extraction) (extractor.Extraction, error) {
 			return e, fmt.Errorf("Relationship %s has an endpoint not drawn by the extraction", relationship.ID)
 		}
 	}
-	return e, nil
+	return e, identities(e)
+}
+
+// identities fails for a previous ID the extraction can't mean: one of its current IDs, or one that both an entity and a
+// relationship claim. Items of one collection may claim one previous ID, a split.
+func identities(e extractor.Extraction) error {
+	current := map[string]bool{}
+	for _, id := range ids(e) {
+		current[id] = true
+	}
+	claims := map[string]string{}
+	claim := func(collection string, previous []string) error {
+		for _, id := range previous {
+			if claimed, ok := claims[id]; current[id] || ok && claimed != collection {
+				text, _ := extractor.CanonicalJSON(id)
+				return errors.New(say(messageExtensionAmbiguousPreviousId, "id", string(text)))
+			}
+			claims[id] = collection
+		}
+		return nil
+	}
+	for _, entity := range e.Entities {
+		if err := claim("entities", entity.PreviousIDs); err != nil {
+			return err
+		}
+	}
+	for _, relationship := range e.Relationships {
+		if err := claim("relationships", relationship.PreviousIDs); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // snapshot is a copy of e that shares no slice, map or pointer with it, each value keeping its Go type (a []string in
@@ -104,4 +136,9 @@ func ids(e extractor.Extraction) []string {
 		out = append(out, relationship.ID)
 	}
 	return out
+}
+
+// detached is a copy of an item that shares nothing with the extractions Preserve returns, for an Equivalent to read.
+func detached(item any) any {
+	return deepCopy(reflect.ValueOf(item)).Interface()
 }

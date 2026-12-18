@@ -336,6 +336,12 @@ export const sdkMessages: readonly SdkMessage[] = [
     placeholders: {},
   },
   {
+    name: 'extensionAmbiguousPreviousId',
+    when: 'an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID',
+    template: 'Ambiguous previous ID {id}',
+    placeholders: {id: value},
+  },
+  {
     name: 'numberNotFinite',
     when: 'a value to write as JSON holds a number JSON cannot hold',
     template: 'JSON numbers are finite, not {value}',

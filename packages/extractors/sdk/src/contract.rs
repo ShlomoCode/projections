@@ -96,6 +96,8 @@ pub mod messages {
     pub const EXTENSION_CHANGED_SCHEMA: &str = "The extension changed the built-in schema";
     /// Said when an extension draws another extraction when run again on the same input.
     pub const EXTENSION_NOT_DETERMINISTIC: &str = "The extension is not deterministic";
+    /// Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.
+    pub const EXTENSION_AMBIGUOUS_PREVIOUS_ID: &str = "Ambiguous previous ID {id}";
     /// Said when a value to write as JSON holds a number JSON cannot hold.
     pub const NUMBER_NOT_FINITE: &str = "JSON numbers are finite, not {value}";
     /// Said when a basis has no parts, or too many.

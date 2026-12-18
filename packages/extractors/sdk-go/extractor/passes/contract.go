@@ -19,3 +19,6 @@ const messageExtensionChangedSchema = "The extension changed the built-in schema
 
 // messageExtensionNotDeterministic is said when an extension draws another extraction when run again on the same input.
 const messageExtensionNotDeterministic = "The extension is not deterministic"
+
+// messageExtensionAmbiguousPreviousId is said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.
+const messageExtensionAmbiguousPreviousId = "Ambiguous previous ID {id}"

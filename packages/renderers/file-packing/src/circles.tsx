@@ -253,6 +253,15 @@ export function fillInset(r: number, {folder, changed}: {folder: boolean; change
   return folder || !changed ? 0 : ringRoom(r)
 }
 
+/**
+ * The radius of a file's fill its change ring and gap leave uncovered (`fillInset`, at least the ring's width), where
+ * its name and status lie on its fill; the whole circle for anything unchanged.
+ */
+export function visibleFill(r: number, drawn: {folder: boolean; changed: boolean}): number {
+  const inset = fillInset(r, drawn)
+  return inset === 0 ? r : Math.max(0, r - Math.max(inset, offsetRing.width))
+}
+
 /** The gap of ground color between a changed file's ring and its fill, as a stroke: its radius and width; none when no room. */
 export function gapRing(r: number, inset: number): {r: number; width: number} | undefined {
   const width = inset - offsetRing.width

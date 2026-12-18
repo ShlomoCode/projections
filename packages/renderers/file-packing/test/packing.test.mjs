@@ -23,7 +23,7 @@ import {
   weightOf,
 } from '../node_modules/.cache/test/files.js'
 import {changeWords, listWords, packingDocument, packingPalette, withHolders} from '../node_modules/.cache/test/document.js'
-import {flagDots} from '../node_modules/.cache/test/circles.js'
+import {flagDots, visibleFill} from '../node_modules/.cache/test/circles.js'
 import {packSnapshot} from '../node_modules/.cache/test/pack/packing.js'
 import {createPackingTransition, diffPacking} from '../node_modules/.cache/test/transition.js'
 import {sideSnapshot} from '../node_modules/.cache/test/snapshots.js'
@@ -552,4 +552,12 @@ test("a status lies on its circle's fill only when its whole box does, so a glyp
   assert.equal(liesWithin(20, 0, glyph), true)
   assert.equal(liesWithin(7, 0, glyph), false)
   assert.equal(liesWithin(20, 14, glyph), false, 'near the edge, its corners leave the circle')
+  // A changed file's ring and gap cover its edge: the glyph must lie on the fill they leave, not the whole circle.
+  const file = {folder: false, changed: true}
+  assert.equal(visibleFill(10, {folder: false, changed: false}), 10)
+  assert.equal(visibleFill(10, file), 6)
+  assert.equal(visibleFill(7, file), 4, 'a small circle loses at least the ring')
+  assert.equal(liesWithin(10, 0, glyph), true)
+  assert.equal(liesWithin(visibleFill(10, file), 0, glyph), false, 'at radius 10 the glyph crosses the gap and ring')
+  assert.equal(liesWithin(visibleFill(20, file), 0, glyph), true)
 })

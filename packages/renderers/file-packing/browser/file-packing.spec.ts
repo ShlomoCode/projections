@@ -2,7 +2,7 @@ import {expect, test, type FrameLocator} from '@playwright/test'
 import {languageColor, languageNamed} from '@githubnext/projections-renderer-sdk/languages'
 import {defaultThemeTokens} from '@githubnext/projections-renderer-sdk/protocol'
 import {mutedPaint} from '../src/accent.js'
-import {openStage} from '@githubnext/projections-renderer-testing/playwright'
+import {openStage, type EntitySample} from '@githubnext/projections-renderer-testing/playwright'
 import {harnessInspector, openRenderer, samples} from '@githubnext/projections-renderer-harness/playwright'
 import {weightedFiles} from '../../kit/browser/fixtures.js'
 import {measureFrame, type FrameMeasurement} from '../../kit/browser/invariants/frame.js'
@@ -219,5 +219,23 @@ test("a settings map takes the definition's kind colors and nouns, draws flags a
         .filter(id => !document.querySelector(`.fp-labels [data-label-for="${CSS.escape(id ?? '')}"] .fp-folder-label`)),
     )
     expect(unnamed, `at ${width} px`).toEqual([])
+  }
+})
+
+test("a file's name, drawn in the label layer apart from its circle, is read as its own: its text and its name's ink", async ({page}) => {
+  const stage = await openStage(page, harnessInspector(), {scenario: 'file-packing/sample-app', progress: 1})
+  await stage.measure('settle')
+  const sampled = await stage.measure<EntitySample[]>('samples')
+  const named = await stage.frame
+    .locator('.fp-labels [data-projections-category-of]')
+    .evaluateAll(parts => parts.map(part => ({id: part.getAttribute('data-projections-category-of') ?? '', text: part.textContent ?? ''})))
+  expect(named.length).toBeGreaterThan(0)
+  for (const {id, text} of named) {
+    const sample = sampled.find(candidate => candidate.key === id)
+    expect(sample?.text, id).toContain(text)
+    expect(
+      Object.keys(sample?.categories ?? {}).some(key => key.endsWith('::text')),
+      id,
+    ).toBe(true)
   }
 })

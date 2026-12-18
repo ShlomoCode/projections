@@ -30,7 +30,7 @@ import {
 import {rowPaths, unionSnapshot} from './snapshots.js'
 import type {Circle} from './transition.js'
 import type {Packing} from './pack/packing.js'
-import type {Drawn, DrawnFlag} from './circles.js'
+import {visibleFill, type Drawn, type DrawnFlag} from './circles.js'
 import {changeText, type ChangeWordings} from './changes.js'
 import {type ChangesOf, type Decoration, liesWithin, nameOf} from './labels.js'
 import {crossfaded} from '@githubnext/projections-renderer-sdk/crossover'
@@ -233,8 +233,8 @@ export function drawCircle(
   return {
     ink: inkOf({folder, removedGhost, paint}, tokens),
     muted,
-    // Its status lies on its fill, the circle its ring and gap are drawn over, rather than spilling past it.
-    statusOnFill: statusHalf !== undefined && liesWithin(r, statusY, statusHalf),
+    // Its status lies on the fill its ring and gap leave uncovered (`visibleFill`), rather than crossing them.
+    statusOnFill: statusHalf !== undefined && liesWithin(visibleFill(r, {folder, changed}), statusY, statusHalf),
     circle,
     id,
     row,

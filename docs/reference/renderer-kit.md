@@ -16,9 +16,9 @@ framework-free (the comparison model, step timeline, staged motion, graph layout
 alignItems(before: Array<string>, after: Array<string>, limit?: number): Array<{ op: "added" | "removed" | "same"; text: string }>
 ```
 
-The two lists aligned item by item, in order: a longest common subsequence of equal items kept, each other item
-removed (Before's) or added (After's), a stretch's removed items before its added ones. Lists longer than `limit`
-(`listDiffMaxItems` by default) are aligned only where they start and end alike.
+The two lists aligned item by item, in order (the SDK's `alignSequences`): a longest common subsequence of equal
+items kept, each other item removed (Before's) or added (After's), a stretch's removed items before its added ones.
+Lists longer than `limit` (`listDiffMaxItems` by default) are aligned only where they start and end alike.
 
 ### `alignSplines`
 

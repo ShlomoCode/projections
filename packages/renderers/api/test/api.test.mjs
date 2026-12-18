@@ -27,6 +27,7 @@ import {fieldIsCode} from '../node_modules/.cache/test/data-changes-view.js'
 import {ApiView} from '../node_modules/.cache/test/view.js'
 import {declarationSections, rowSection} from '../node_modules/.cache/test/sections.js'
 import {nameFit} from '../node_modules/.cache/test/name-fit.js'
+import {compactRows} from '../node_modules/.cache/test/constants.js'
 import {DeclarationName} from '../node_modules/.cache/test/name-view.js'
 import {packageName, packageNames} from '../node_modules/.cache/test/names.js'
 import {routeMethod, sharedRoutePrefix, withoutRoutePrefix} from '../node_modules/.cache/test/routes.js'
@@ -662,6 +663,76 @@ test('declarations sharing a name in either revision are told apart in both', ()
   assert.deepEqual(
     ['a', 'b', 'c'].map(id => mixed.before.get(id)),
     ['p · use(Handle)', 'p · use(Token)', 'q · use(Handle)'],
+  )
+})
+
+test('a long list keeps declared label formats: words stay in words past thirty rows', async () => {
+  const tasks = count =>
+    api(
+      Array.from({length: count}, (_, index) =>
+        index % 2 === 0
+          ? {...declaration(`task${index}`, `task${index}(): void`), label: `Clean up ${index}`, labelFormat: 'text'}
+          : {
+              ...declaration(`task${index}`, `task${index}(): void`),
+              label: `Run cleanup${index}`,
+              labelParts: [
+                {text: 'Run ', format: 'text'},
+                {text: `cleanup${index}`, format: 'code'},
+              ],
+            },
+      ),
+    )
+  const named = html => {
+    const rows = rowsOf(html)
+    return [rows.task2, rows.task3].map(row => /<button[^>]*>.*?<\/button>/u.exec(row)?.[0] ?? '')
+  }
+  // The same names in a short list and a compact one: a label in words is set in words, a mixed one run by run.
+  for (const count of [29, 31]) {
+    const html = render(props(await comparison(tasks(count), tasks(count)), {diff: true}))
+    assert.equal(/data-density="compact"/u.test(html), count > compactRows, `${count} rows`)
+    const [words, mixed] = named(html)
+    assert.doesNotMatch(words, /data-projections-identifier/u, `${count} rows`)
+    assert.match(words, /data-projections-label-run="text"[^>]*>Clean up 2</u, `${count} rows`)
+    assert.match(mixed, /data-projections-label-run="text"[^>]*>Run </u, `${count} rows`)
+    assert.match(mixed, /data-projections-label-run="code"><span class="pk-breakable">cleanup3</u, `${count} rows`)
+  }
+  // A compact name's containers, added before its label, are code; its label keeps its runs, after a route's method
+  // pill and without its section's prefix too.
+  const nested = renderToStaticMarkup(
+    createElement(DeclarationName, {
+      entity: {id: 'run', kind: 'method', label: 'Run cleanup', labelFormat: 'text'},
+      qualified: 'Tasks.Run cleanup',
+      select: {},
+      onClick: noop,
+    }),
+  )
+  assert.match(
+    nested,
+    /label-run="code"><span class="pk-breakable">Tasks\.<span class="pk-wbr"><\/span><\/span><\/span><span data-projections-label-run="text">Run cleanup</u,
+  )
+  const route = renderToStaticMarkup(
+    createElement(DeclarationName, {
+      entity: {
+        id: 'hook',
+        kind: 'operation',
+        label: 'POST /api/pets (webhook)',
+        labelParts: [
+          {text: 'POST ', format: 'text'},
+          {text: '/api/pets', format: 'code'},
+          {text: ' (webhook)', format: 'text'},
+        ],
+      },
+      qualified: 'POST /api/pets (webhook)',
+      shown: 'POST /pets (webhook)',
+      method: 'POST',
+      select: {},
+      onClick: noop,
+    }),
+  )
+  assert.equal(plain(route), 'POST /pets (webhook)')
+  assert.match(
+    route,
+    /label-run="code"><span class="pk-breakable">\/<span class="pk-wbr"><\/span>pets<\/span><\/span><span data-projections-label-run="text"> \(webhook\)</u,
   )
 })
 

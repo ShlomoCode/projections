@@ -115,8 +115,8 @@ def _message_of(error):
 
 def _failure_summary(error):
     """A failure's summary: the exception's message, then each of its causes' (`raise … from …`), outermost first and
-    joined with `: `, as the Rust SDK joins an error's chain, cut to `_MAX_SUMMARY_CHARS` characters; the shared words
-    when they say nothing."""
+    joined with `: `, as the Rust SDK joins an error's chain, cut as `_bounded` cuts it; the shared words when they say
+    nothing."""
     parts = []
     at = error
     for _ in range(_MAX_CAUSES):
@@ -135,8 +135,9 @@ def _failure_summary(error):
 
 
 def _bounded(text):
-    """`text` cut to at most `_MAX_SUMMARY_CHARS` characters, with an ellipsis. A cut inside a word keeps none of that
-    word: a URL cut before its `@host` would keep credentials no redaction can recognise."""
+    """`text` when it has at most `_MAX_SUMMARY_CHARS` characters, else at most that many of them followed by an
+    ellipsis, as the Rust SDK cuts a summary. A cut inside a word keeps none of that word: a URL cut before its `@host`
+    would keep credentials no redaction can recognise."""
     if len(text) <= _MAX_SUMMARY_CHARS:
         return text
     end = _MAX_SUMMARY_CHARS

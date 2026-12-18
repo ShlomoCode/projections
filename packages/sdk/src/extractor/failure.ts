@@ -8,9 +8,9 @@ import {say} from './messages.ts'
 export const isError = (thrown: unknown): thrown is Error => isNativeError(thrown) || thrown instanceof Error
 
 /**
- * `text` cut to at most `MAX_SUMMARY_CHARS` characters, with an ellipsis, so a failure report stays well inside the
- * runner's bound. A cut inside a word keeps none of that word: a URL cut before its `@host` would keep credentials no
- * redaction can recognise.
+ * `text` when it has at most `MAX_SUMMARY_CHARS` characters, else at most that many of them followed by an ellipsis, as
+ * the Rust SDK cuts a summary, so a failure report stays well inside the runner's bound. A cut inside a word keeps none
+ * of that word: a URL cut before its `@host` would keep credentials no redaction can recognise.
  */
 function bounded(text: string): string {
   const characters = Array.from(text)
@@ -57,7 +57,7 @@ function messageOf(thrown: unknown): string {
 
 /**
  * A failure's summary: the error's message, then each of its causes' (`cause`), outermost first and joined with `: `,
- * as the Rust SDK joins an error's chain, cut to `MAX_SUMMARY_CHARS` characters; the shared words when they say nothing.
+ * as the Rust SDK joins an error's chain, cut as `bounded` cuts it; the shared words when they say nothing.
  */
 export function failureSummary(error: unknown): string {
   const parts: string[] = []

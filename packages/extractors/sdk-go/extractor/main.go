@@ -37,8 +37,9 @@ func reportFailure(stdout io.Writer, err error, request *Request) {
 	resultWritten = true
 }
 
-// bounded is text cut to at most maxSummaryChars characters, with an ellipsis. A cut inside a word keeps none of that
-// word: a URL cut before its @host would keep credentials no redaction can recognise.
+// bounded is text when it has at most maxSummaryChars characters, else at most that many of them followed by an
+// ellipsis, as the Rust SDK cuts a summary. A cut inside a word keeps none of that word: a URL cut before its @host
+// would keep credentials no redaction can recognise.
 func bounded(text string) string {
 	characters := []rune(text)
 	if len(characters) <= maxSummaryChars {
@@ -52,8 +53,8 @@ func bounded(text string) string {
 }
 
 // failedOf is the failure err reports: the [Failed] it wraps, else one whose summary is its message (the messages of
-// the errors it wraps included, as Go writes them) cut to maxSummaryChars characters, or the shared words for an error
-// that says nothing.
+// the errors it wraps included, as Go writes them) cut as [bounded] cuts it, or the shared words for an error that says
+// nothing.
 func failedOf(err error) *Failed {
 	var failed *Failed
 	if errors.As(err, &failed) {

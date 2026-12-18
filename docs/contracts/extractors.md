@@ -457,9 +457,9 @@ lists both):
 <!-- prettier-ignore -->
 | Tier | Families |
 |---|---|
-| `core` (required) | `protocol`, `round-trip`, `files`, `canonical`, `contract` |
-| `paths-and-processes` | `paths`, `processes` |
-| `generated-values` | `generations` |
+| `core` (required) | `protocol`, `round-trip`, `contract` |
+| `paths-and-processes` | — none yet |
+| `generated-values` | — none yet |
 | `tokens` | `tokens` |
 | `decomposition` | `composition`, `preservation` |
 | `redaction` | — none yet |

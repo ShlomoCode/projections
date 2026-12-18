@@ -3,6 +3,7 @@ package passes
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/githubnext/projections/packages/extractors/sdk-go/extractor"
 )
@@ -28,10 +29,16 @@ func drawn(e extractor.Extraction) (extractor.Extraction, error) {
 	return e, identities(e)
 }
 
-// confident fails for an item the schema rejects though its Go types allow it: a confidence it lacks, or evidence
-// without a kind or a source, or located at a line before 1 or a negative column.
+// confident fails for an item the schema rejects though its Go types allow it: a blank ID, kind, endpoint or previous
+// ID, a confidence it lacks, or evidence without a kind or a source, or located at a line before 1 or a negative
+// column. The runner checks the rest of the schema, the domain schema's own rules among them.
 func confident(e extractor.Extraction) error {
-	check := func(id string, confidence extractor.Confidence, evidence []extractor.Evidence) error {
+	check := func(id string, texts []string, confidence extractor.Confidence, evidence []extractor.Evidence) error {
+		for _, text := range texts {
+			if strings.TrimSpace(text) == "" {
+				return fmt.Errorf("Item %q has a blank ID, kind, endpoint or previous ID: each is text that isn't only whitespace", id)
+			}
+		}
 		switch confidence {
 		case "", extractor.Authoritative, extractor.Derived, extractor.Inferred:
 		default:
@@ -45,12 +52,14 @@ func confident(e extractor.Extraction) error {
 		return nil
 	}
 	for _, entity := range e.Entities {
-		if err := check(entity.ID, entity.Confidence, entity.Evidence); err != nil {
+		texts := append([]string{entity.ID, entity.Kind}, entity.PreviousIDs...)
+		if err := check(entity.ID, texts, entity.Confidence, entity.Evidence); err != nil {
 			return err
 		}
 	}
 	for _, relationship := range e.Relationships {
-		if err := check(relationship.ID, relationship.Confidence, relationship.Evidence); err != nil {
+		texts := append([]string{relationship.ID, relationship.Kind, relationship.From, relationship.To}, relationship.PreviousIDs...)
+		if err := check(relationship.ID, texts, relationship.Confidence, relationship.Evidence); err != nil {
 			return err
 		}
 	}
@@ -60,7 +69,7 @@ func confident(e extractor.Extraction) error {
 // evident fails for evidence the schema rejects: without a kind or a source, or at a line before 1 or a negative
 // column.
 func evident(id string, found extractor.Evidence) error {
-	if found.Kind == "" || found.Source == "" {
+	if strings.TrimSpace(found.Kind) == "" || strings.TrimSpace(found.Source) == "" {
 		return fmt.Errorf("Item %s has evidence without a kind or a source", id)
 	}
 	if found.Location != nil && (found.Location.Line < 1 || found.Location.Column < 0) {

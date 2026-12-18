@@ -135,23 +135,24 @@ func (c *copier) elements(v, out reflect.Value) error {
 	return nil
 }
 
-// structure copies a struct field by field or, when it holds unexported state (a big.Int), through its JSON form when
-// that reads back as the same JSON. A value whose JSON doesn't (a marshaler with no matching decoder) is kept as it is:
-// Preserve compares the built-in's items as JSON text it takes before the extension runs, so sharing such a value can't
-// hide a change it makes to one.
+// structure copies a struct field by field. Its unexported state can't be set, so it's kept as it is and the struct
+// counts as shared, unless the struct is all unexported state (a big.Int) and its JSON reads back as the same JSON,
+// which is all an extraction keeps of it: then it's copied through that.
 func (c *copier) structure(v reflect.Value) (reflect.Value, error) {
 	out := reflect.New(v.Type()).Elem()
-	if !exported(v.Type()) {
+	if !anyExported(v.Type()) {
 		if decoded, ok := throughJSON(v); ok {
 			return decoded, nil
 		}
-		if c.shared == nil {
-			c.shared = v.Type()
-		}
-		out.Set(v)
-		return out, nil
 	}
+	out.Set(v)
 	for i := range v.NumField() {
+		if !out.Field(i).CanSet() {
+			if c.shared == nil {
+				c.shared = v.Type()
+			}
+			continue
+		}
 		field, err := c.copy(v.Field(i))
 		if err != nil {
 			return out, err
@@ -181,12 +182,12 @@ func throughJSON(v reflect.Value) (reflect.Value, bool) {
 	return decoded.Elem(), true
 }
 
-// exported reports whether every field of the struct type t is exported, so a copy can set each.
-func exported(t reflect.Type) bool {
+// anyExported reports whether the struct type t has an exported field.
+func anyExported(t reflect.Type) bool {
 	for i := range t.NumField() {
-		if !t.Field(i).IsExported() {
-			return false
+		if t.Field(i).IsExported() {
+			return true
 		}
 	}
-	return true
+	return false
 }

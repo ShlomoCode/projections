@@ -251,3 +251,36 @@ func TestPreserveRefusesAnEquivalentAValueReadThroughAFunction(t *testing.T) {
 		t.Fatalf("Preserve = %v, want it to refuse the comparison", err)
 	}
 }
+
+// partial has an exported field, unexported state, and a pointer-only marshaler that hides both.
+type partial struct {
+	N    int
+	note string
+}
+
+func (p *partial) MarshalJSON() ([]byte, error) { return []byte("{}"), nil }
+
+func TestPreserveKeepsExportedFieldsAMarshalerHides(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) {
+		return extractor.Extraction{Entities: []extractor.Entity{service("api", map[string]any{"p": &partial{N: 1, note: "x"}})}}, nil
+	}
+	found, err := Preserve(builtIn, builtIn, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copied := found.BuiltIn.Entities[0].Data["p"].(*partial); copied.N != 1 || copied.note != "x" {
+		t.Errorf("the copy is %+v", *copied)
+	}
+}
+
+func TestPreserveRejectsABlankPreviousID(t *testing.T) {
+	builtIn := func() (extractor.Extraction, error) { return extractor.Extraction{}, nil }
+	extend := func() (extractor.Extraction, error) {
+		entity := service("api", nil)
+		entity.PreviousIDs = []string{" "}
+		return extractor.Extraction{Entities: []extractor.Entity{entity}}, nil
+	}
+	if _, err := Preserve(builtIn, extend, nil); err == nil || !strings.Contains(err.Error(), "blank") {
+		t.Fatalf("Preserve = %v, want the blank previous ID", err)
+	}
+}

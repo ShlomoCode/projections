@@ -111,7 +111,7 @@ export function lastRelease(git, argv, version) {
  */
 export function compatibility(released, current, label, loaders = {}) {
   const problems = [...released].flatMap(([kind, schema]) =>
-    compareKind(schema, current.get(kind), loaders).map(({pointer, message}) => `${kind}: #${pointer}: ${message}`),
+    compareKind(schema, current.get(kind), loaders).map(({at, message}) => `${kind}: ${at}: ${message}`),
   )
   if (problems.length) {
     const changes = problems.length > 1 ? 'changes' : 'change'

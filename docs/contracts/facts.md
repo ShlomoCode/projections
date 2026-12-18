@@ -85,28 +85,38 @@ has to suppress, saying it knows.
 `npm run check:facts` holds stable kinds to the rules above. For each kind that
 was stable in the last release, the newest `vMAJOR.MINOR.PATCH` tag reachable
 from HEAD (release candidates don't count), it reads the kind's schema at that
-tag and compares it with this checkout's. It fails, naming the kind and the JSON
-pointer of each problem, on a property removed or retyped (its `type` or
-`const`, an enum value or null no longer allowed), a newly required property, a
-constraint added or tightened (a higher minimum, a lower maximum, a new or
-changed `pattern`, `additionalProperties` turned false), or an `anyOf` or
-`oneOf` branch removed, through nested properties, items, branches and local
-`$defs`. A new kind, a new optional property and anything loosened pass, and so
-does every kind that didn't exist or was experimental in the release.
+tag and compares it with this checkout's. A kind that didn't exist or was
+experimental in the release imposes nothing.
 
-- A `$ref` to a schema this repository publishes (`facts/v0.json#/$defs/id`,
-  `api/v0.json#/$defs/contract`) is followed into that schema, as each revision
-  has it, so a change to a shared definition counts against every stable kind
-  that uses it. Removing a `$ref` only loosens, so the gate compares what
-  replaces it with its old target. A `$ref` it can't follow fails only when it
-  is added or changed.
-- A branch is compared together with what holds beside the `anyOf` or `oneOf`,
-  such as the root's `required` and `properties`.
-- `oneOf` rejects a value two branches accept, so a `oneOf` branch that is
-  added, or accepts more than any branch did in the release, fails when it may
-  overlap another branch. The rule is conservative: two branches pass only when
-  they provably can't overlap, by their types, by their values, or by a required
-  property whose schemas can't overlap (such as two `kind` constants).
+The gate is conservative: it passes only what it can prove additive keyword by
+keyword, and reports any other change, naming the kind and the location of each
+problem. Stable kinds rarely change, so a maintainer can read a report that
+turns out to be harmless, but a breaking change that passed would reach every
+library built against the release. It fails on:
+
+- a property removed, or retyped: its `type` or `const` changed, an enum value
+  or null no longer allowed;
+- a newly required property;
+- a constraint added or tightened: a higher minimum, a lower maximum, a new or
+  changed `pattern`, `uniqueItems`, or `additionalProperties` turned false;
+- an `anyOf` branch removed or narrowed, paired by position (one added at the
+  end passes);
+- any change to a `oneOf`'s branches: `oneOf` rejects a value two branches
+  accept, and the gate doesn't try to prove that changed branches can't overlap;
+- an `anyOf`, `oneOf` or `$ref` added, or a `$ref` retargeted to a schema that
+  may reject more;
+- any change to a keyword the gate doesn't model, such as `allOf`, `not`, `if`,
+  `format` or `patternProperties`.
+
+Every keyword is compared as a constraint of its own, through nested properties,
+items, `additionalProperties`, `anyOf` branches and `$defs`: the keywords beside
+a `$ref` are compared as a schema of their own, and its target separately. A
+`$ref` to a schema this repository publishes (`facts/v0.json#/$defs/id`,
+`api/v0.json#/$defs/contract`) is followed into that schema as each revision has
+it, so a change to a shared definition counts against every stable kind that
+uses it. Each pair of targets is compared once, which also ends a recursive
+definition. A new kind, a new optional property (rule 1), a `$ref` or combinator
+removed and a constraint loosened pass.
 
 A stable kind can be dropped, or made experimental again, only once it is
 deprecated: its schema says `"deprecated": true` at its root (the kind generator

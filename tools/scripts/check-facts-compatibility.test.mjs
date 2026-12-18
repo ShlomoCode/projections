@@ -5,24 +5,30 @@ import {check, compareKind, compareSchemas, currentDocuments, currentSchemas, ne
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
-/** The problems `after` has against `before`, as `<pointer>: <message>` lines. */
-const lines = (before, after) => compareSchemas(before, after).map(({pointer, message}) => `#${pointer}: ${message}`)
+/** The problems `after` has against `before`, as `<location>: <message>` lines. */
+const lines = (before, after) => compareSchemas(before, after).map(({at, message}) => `${at}: ${message}`)
 
 const kind = (properties, extra = {}) => ({type: 'object', required: ['kind'], properties: {kind: {const: 'x.y'}, ...properties}, ...extra})
 
-test('additions and loosening pass', () => {
+test('additions and loosening the comparator can prove pass', () => {
   const before = kind({
     name: {type: 'string', minLength: 2, maxLength: 10, description: 'Its name.'},
     count: {type: 'integer', minimum: 1},
     mode: {enum: ['a', 'b']},
     tags: {type: 'array', items: {type: 'string'}, maxItems: 3},
+    either: {anyOf: [{type: 'string'}]},
+    narrow: {type: 'string', oneOf: [{const: 'a'}, {const: 'b'}], allOf: [{minLength: 1}]},
+    id: {$ref: 'https://example.test/id'},
   })
   const after = kind(
     {
       name: {type: 'string', minLength: 1, description: 'Its name, reworded.'},
       count: {type: 'number'},
       mode: {enum: ['a', 'b', 'c']},
-      tags: {type: 'array', items: {anyOf: [{type: 'string'}, {type: 'null'}]}},
+      tags: {type: 'array', items: {type: ['string', 'null']}},
+      either: {anyOf: [{type: 'string'}, {type: 'null'}]},
+      narrow: {type: 'string', allOf: [{minLength: 1}]},
+      id: {},
       added: {type: 'boolean'},
     },
     {stability: 'stable', description: 'New.'},
@@ -52,11 +58,16 @@ test('a property removed, retyped or newly required fails', () => {
   assert.deepEqual(lines(before, after), [
     '#/properties/renamed: newly required',
     '#/properties/name: type changed from string to integer',
-    '#/properties/table: $ref changed from https://example.test/facts/v0.json#/$defs/id to https://example.test/facts/v0.json#/$defs/name',
+    "#/properties/table: $ref changed from https://example.test/facts/v0.json#/$defs/id to https://example.test/facts/v0.json#/$defs/name, which the gate can't follow",
     '#/properties/mode: enum values "b", "c" removed',
     '#/properties/note: null is no longer allowed: type string',
     '#/properties/old: property removed',
   ])
+  // A new property is additive, unless the release constrained undeclared ones with a schema.
+  assert.deepEqual(
+    lines({additionalProperties: {type: 'string'}}, {properties: {x: {type: 'integer'}}, additionalProperties: {type: 'string'}}),
+    ['#/properties/x: type changed from string to integer'],
+  )
 })
 
 test('a tightened constraint fails', () => {
@@ -84,19 +95,18 @@ test('a tightened constraint fails', () => {
     '#/properties/list: minItems added: 1',
     '#/properties/list: uniqueItems added',
     '#/properties/flag: const added: "on"',
-    '#/additionalProperties: additionalProperties turned false',
+    '#/additionalProperties: now rejects every value',
   ])
   assert.deepEqual(lines({type: 'string'}, {type: 'string', pattern: 'x'}), ['#: pattern added: x'])
 })
 
-test('it compares items, additionalProperties, branches and local $defs, escaping pointers', () => {
+test('it compares items, additionalProperties, anyOf branches by position and local $defs, escaping pointers', () => {
   const before = {
     type: 'object',
     properties: {
       'a/b': {type: 'array', items: {type: 'object', properties: {deep: {type: 'string'}}}},
       map: {type: 'object', additionalProperties: {type: 'string'}},
       either: {anyOf: [{type: 'string'}, {type: 'integer'}, {$ref: '#/$defs/thing'}]},
-      maybe: {anyOf: [{type: 'string'}, {type: 'null'}]},
     },
     $defs: {thing: {type: 'object', properties: {id: {type: 'string'}}}, gone: {type: 'string'}},
   }
@@ -105,76 +115,59 @@ test('it compares items, additionalProperties, branches and local $defs, escapin
     properties: {
       'a/b': {type: 'array', items: {type: 'object', properties: {}}},
       map: {type: 'object', additionalProperties: {type: 'string', maxLength: 3}},
-      either: {anyOf: [{type: 'integer'}, {type: 'string', minLength: 1}]},
-      maybe: {type: 'string'},
+      either: {anyOf: [{type: 'string', minLength: 1}]},
     },
     $defs: {thing: {type: 'object', properties: {id: {type: 'integer'}}}},
   }
   assert.deepEqual(lines(before, after), [
     '#/properties/a~1b/items/properties/deep: property removed',
     '#/properties/map/additionalProperties: maxLength added: 3',
-    '#/properties/either/anyOf/1: minLength added: 1',
-    '#/properties/either/anyOf/2: branch removed: #/$defs/thing',
-    '#/properties/maybe: null is no longer allowed: type string',
+    '#/properties/either/anyOf/0: minLength added: 1',
+    '#/properties/either/anyOf/1: anyOf branch removed',
+    '#/properties/either/anyOf/2: anyOf branch removed',
     '#/$defs/thing/properties/id: type changed from string to integer',
     '#/$defs/gone: definition removed',
   ])
-  // A branch reordered or widened, or a single schema becoming one of several, is still additive; one narrowed is
-  // compared with the new branch of its shape.
-  assert.deepEqual(
-    lines({anyOf: [{type: 'string'}, {type: 'null'}]}, {anyOf: [{type: 'null'}, {type: 'number'}, {type: 'string', maxLength: 9}]}),
-    ['#/anyOf/2: maxLength added: 9'],
-  )
-  assert.deepEqual(lines({type: 'integer'}, {anyOf: [{type: 'number'}, {type: 'null'}]}), [])
-  assert.deepEqual(lines({anyOf: [{type: 'string'}, {type: 'null'}]}, {anyOf: [{type: 'string'}]}), [
-    '#/anyOf/1: null is no longer allowed: its branch was removed',
+  // Branches are paired by position, so a reordered one is reported.
+  assert.deepEqual(lines({anyOf: [{type: 'string'}, {type: 'null'}]}, {anyOf: [{type: 'null'}, {type: 'string'}]}), [
+    '#/anyOf/0: type changed from string to null',
+    '#/anyOf/1: null is no longer allowed: type string',
   ])
-  assert.deepEqual(lines({anyOf: [{type: 'string'}]}, {oneOf: [{type: 'string'}]}), ['#: anyOf became oneOf'])
   assert.deepEqual(lines({type: 'array', items: {type: 'string'}}, {type: 'array', items: false}), ['#/items: now rejects every value'])
 })
 
-test('a branch is compared together with the constraints beside the alternatives, never one replacing the other', () => {
+test('a combinator added, or turned into another, fails, and is never merged with the keywords beside it', () => {
+  assert.deepEqual(lines({anyOf: [{type: 'string'}]}, {anyOf: [{type: 'string'}], oneOf: [{const: 'a'}]}), ['#: oneOf added'])
+  assert.deepEqual(lines({anyOf: [{type: 'string'}]}, {oneOf: [{type: 'string'}]}), ['#: oneOf added'])
+  assert.deepEqual(lines({type: 'string'}, {anyOf: [{type: 'string'}, {type: 'null'}]}), ['#: anyOf added'])
   const branches = {anyOf: [{required: ['a']}, {required: ['b']}]}
   assert.deepEqual(lines({type: 'object', ...branches}, {type: 'object', required: ['added'], ...branches}), [
-    '#/anyOf/0/properties/added: newly required',
-    '#/anyOf/1/properties/added: newly required',
-  ])
-  const branch = {anyOf: [{properties: {y: {type: 'string'}}}, {required: ['y']}]}
-  assert.deepEqual(lines({properties: {x: {type: 'string'}}, ...branch}, {properties: {x: {type: 'integer'}}, ...branch}), [
-    '#/anyOf/0/properties/x: type changed from string to integer',
-    '#/anyOf/1/properties/x: type changed from string to integer',
+    '#/properties/added: newly required',
   ])
 })
 
-test('a oneOf branch added or widened fails when it may overlap another, unless provably disjoint', () => {
-  const overlap = 'a value both accept matches two branches, which oneOf rejects'
+test("a oneOf passes only with the same branches, their references' targets included", () => {
+  const changed = "#: oneOf branches changed: exclusivity can't be proven"
+  const tagged = name => ({required: ['kind'], properties: {kind: {const: name}}})
+  assert.deepEqual(lines({oneOf: [tagged('a')]}, {oneOf: [tagged('a'), tagged('b')]}), [changed])
+  assert.deepEqual(lines({oneOf: [{type: 'string'}]}, {oneOf: [{type: 'string'}, {type: 'string', minLength: 1}]}), [changed])
   assert.deepEqual(
     lines({oneOf: [{type: 'integer'}, {type: 'string'}]}, {oneOf: [{type: 'integer'}, {type: 'string'}, {type: 'number'}]}),
-    [`#/oneOf/2: may overlap oneOf branch 0: ${overlap}`],
+    [changed],
   )
-  const before = {
-    oneOf: [
-      {type: 'integer', minimum: 10},
-      {type: 'number', maximum: 5},
-    ],
-  }
-  assert.deepEqual(
-    lines(before, {
-      oneOf: [
-        {type: 'integer', minimum: 0},
-        {type: 'number', maximum: 5},
-      ],
-    }),
-    [`#/oneOf/0: may overlap oneOf branch 1: ${overlap}`],
-  )
-  // Disjoint by type, by value or by a required discriminator, an added branch is additive.
-  const kinds = name => ({type: 'object', required: ['kind'], properties: {kind: {const: name}}})
-  assert.deepEqual(lines({oneOf: [kinds('a')]}, {oneOf: [kinds('a'), kinds('b')]}), [])
-  assert.deepEqual(lines({oneOf: [{type: 'string'}]}, {oneOf: [{type: 'string'}, {type: 'null'}]}), [])
-  assert.deepEqual(lines({oneOf: [{enum: ['a', 'b']}]}, {oneOf: [{enum: ['a', 'b']}, {const: 'c'}, {type: 'integer'}]}), [])
-  // An unchanged oneOf, and an added anyOf branch, are not held to exclusivity.
-  assert.deepEqual(lines(before, before), [])
-  assert.deepEqual(lines({anyOf: [{type: 'integer'}]}, {anyOf: [{type: 'integer'}, {type: 'number'}]}), [])
+  // A target loosened behind an unchanged reference can make two branches overlap.
+  const behind = type => ({$defs: {a: {type}}, oneOf: [{$ref: '#/$defs/a'}, {type: 'string'}]})
+  assert.deepEqual(lines(behind('integer'), behind(['integer', 'string'])), [changed])
+  assert.deepEqual(lines(behind('integer'), behind('integer')), [])
+})
+
+test("a keyword the gate doesn't model passes only unchanged, its references' targets included", () => {
+  const unproven = key => `#: ${key} changed, and the gate doesn't compare it, so it can't prove the change additive`
+  assert.deepEqual(lines({type: 'string'}, {type: 'string', format: 'uri'}), [unproven('format')])
+  assert.deepEqual(lines({allOf: [{type: 'string'}]}, {}), [unproven('allOf')])
+  const negated = type => ({$defs: {a: {type}}, not: {$ref: '#/$defs/a'}})
+  assert.deepEqual(lines(negated('integer'), negated(['integer', 'string'])), [unproven('not')])
+  assert.deepEqual(lines(negated('integer'), negated('integer')), [])
 })
 
 const host = 'https://schemas.projections.githubnext.com'
@@ -183,37 +176,55 @@ const shared = (idLength, contractName) => ({
   [`${host}/facts/v0.json`]: {$id: `${host}/facts/v0.json`, $defs: {id: {type: 'string', minLength: idLength}}},
   [`${host}/api/v0.json`]: {$defs: {contract: {type: 'object', properties: {name: {$ref: '#/$defs/name'}}}, name: contractName}},
 })
+const report = found => found.map(({at, message}) => `${at}: ${message}`)
 
 test("a reference is followed into this repository's published schemas, each in its own revision", () => {
   const referring = factKind({id: {$ref: `${host}/facts/v0.json#/$defs/id`}, contract: {$ref: `${host}/api/v0.json#/$defs/contract`}})
   const loaders = (before, after) => ({loadBefore: url => before[url], loadAfter: url => after[url]})
-  const report = found => found.map(({pointer, message}) => `#${pointer}: ${message}`)
   assert.deepEqual(report(compareKind(referring, referring, loaders(shared(1, {type: 'string'}), shared(1, {type: 'string'})))), [])
   assert.deepEqual(report(compareKind(referring, referring, loaders(shared(1, {type: 'string'}), shared(2, {type: 'integer'})))), [
-    `#/properties/id: minLength raised from 1 to 2 (through $ref ${host}/facts/v0.json#/$defs/id)`,
-    `#/properties/contract/properties/name: type changed from string to integer (through $ref ${host}/api/v0.json#/$defs/name)`,
-  ])
-  // A recursive definition is compared once per pair of references.
-  const tree = {$defs: {node: {type: 'object', properties: {child: {$ref: '#/$defs/node'}, name: {type: 'string'}}}}, $ref: '#/$defs/node'}
-  const deeper = structuredClone(tree)
-  deeper.$defs.node.properties.name.maxLength = 9
-  assert.deepEqual(lines(tree, tree), [])
-  assert.deepEqual(lines(tree, deeper), [
-    '#/properties/name: maxLength added: 9 (through $ref #/$defs/node)',
-    '#/$defs/node/properties/name: maxLength added: 9',
+    `${host}/facts/v0.json#/$defs/id: minLength raised from 1 to 2`,
+    `${host}/api/v0.json#/$defs/name: type changed from string to integer`,
   ])
 })
 
-test('removing a reference passes unless what replaces it rejects more than its target did', () => {
-  const defs = {$defs: {id: {type: 'string', minLength: 1}}}
-  assert.deepEqual(lines({...defs, properties: {id: {$ref: '#/$defs/id'}}}, {...defs, properties: {id: {}}}), [])
-  assert.deepEqual(lines({...defs, properties: {id: {$ref: '#/$defs/id'}}}, {...defs, properties: {id: {type: 'string', minLength: 2}}}), [
-    '#/properties/id: minLength raised from 1 to 2 (through $ref #/$defs/id)',
-  ])
-  // A reference that can't be followed only loosens when removed, and can't be compared when changed.
-  assert.deepEqual(lines({properties: {id: {$ref: 'https://example.test/id'}}}, {properties: {id: {type: 'string'}}}), [
+test('the keywords beside a $ref are a schema of their own, and its target is compared once', () => {
+  const defs = {$defs: {id: {type: 'string', pattern: '^a'}}}
+  assert.deepEqual(
+    lines({...defs, properties: {id: {$ref: '#/$defs/id'}}}, {...defs, properties: {id: {$ref: '#/$defs/id', pattern: 'z$'}}}),
+    ['#/properties/id: pattern added: z$'],
+  )
+  const tree = {$defs: {node: {type: 'object', properties: {child: {$ref: '#/$defs/node'}, name: {type: 'string'}}}}, $ref: '#/$defs/node'}
+  const deeper = structuredClone(tree)
+  deeper.$defs.node.properties.name.maxLength = 9
+  const required = structuredClone(tree)
+  required.$defs.node.properties.child.required = ['name']
+  assert.deepEqual(lines(tree, tree), [])
+  assert.deepEqual(lines(tree, deeper), ['#/$defs/node/properties/name: maxLength added: 9'])
+  assert.deepEqual(lines(tree, required), ['#/$defs/node/properties/child/properties/name: newly required'])
+  // A recursive definition under a oneOf, compared with itself, ends.
+  const list = {
+    $defs: {node: {oneOf: [{type: 'null'}, {type: 'object', properties: {child: {$ref: '#/$defs/node'}}}]}},
+    $ref: '#/$defs/node',
+  }
+  assert.deepEqual(lines(list, structuredClone(list)), [])
+  assert.deepEqual(compareKind(list, structuredClone(list)), [])
+})
+
+test('a reference removed passes, one added fails, and one retargeted compares the two targets', () => {
+  const defs = {$defs: {id: {type: 'string', minLength: 1}, name: {type: 'string', minLength: 2}}}
+  const at = id => ({...defs, properties: {id}})
+  assert.deepEqual(lines(at({$ref: '#/$defs/id'}), at({})), [])
+  assert.deepEqual(lines(at({$ref: '#/$defs/id'}), at({type: 'string', minLength: 1})), [
     '#/properties/id: type added: string',
+    '#/properties/id: minLength added: 1',
   ])
+  assert.deepEqual(lines(at({type: 'string'}), at({type: 'string', $ref: '#/$defs/id'})), ['#/properties/id: $ref added: #/$defs/id'])
+  assert.deepEqual(lines(at({$ref: '#/$defs/id'}), at({$ref: '#/$defs/name'})), [
+    '#/properties/id: $ref changed from #/$defs/id to #/$defs/name, which may reject what the old target accepted',
+    '#/$defs/name: minLength raised from 1 to 2',
+  ])
+  assert.deepEqual(lines(at({$ref: '#/$defs/name'}), at({$ref: '#/$defs/id'})), [])
   assert.deepEqual(lines({properties: {id: {$ref: 'https://example.test/id'}}}, {properties: {id: {}}}), [])
 })
 
@@ -223,9 +234,9 @@ test('only kinds stable in the release are held, and dropping one needs a deprec
   assert.deepEqual(compareKind(undefined, stable), [])
   assert.deepEqual(compareKind(experimental, undefined), [])
   assert.deepEqual(compareKind(experimental, kind({})), [])
-  assert.deepEqual(compareKind(stable, undefined), [{pointer: '', message: 'stable kind removed without a deprecation'}])
+  assert.deepEqual(compareKind(stable, undefined), [{at: '#', message: 'stable kind removed without a deprecation'}])
   assert.deepEqual(compareKind({...stable, deprecated: true}, undefined), [])
-  assert.deepEqual(compareKind(stable, experimental), [{pointer: '', message: 'stable kind turned experimental without a deprecation'}])
+  assert.deepEqual(compareKind(stable, experimental), [{at: '#', message: 'stable kind turned experimental without a deprecation'}])
   assert.deepEqual(compareKind(stable, {...experimental, deprecated: true}), [])
 })
 
@@ -296,7 +307,7 @@ test("the release's published schemas are read at its tag, and the checkout's fr
   const load = url => shared(2)[url]
   assert.deepEqual(
     check(git, new Map([['x.y', referring]]), {argv: [], env: {}, version: '1.0.0', load}).problems[0],
-    `x.y: #/properties/id: minLength raised from 1 to 2 (through $ref ${host}/facts/v0.json#/$defs/id)`,
+    `x.y: ${host}/facts/v0.json#/$defs/id: minLength raised from 1 to 2`,
   )
 })
 

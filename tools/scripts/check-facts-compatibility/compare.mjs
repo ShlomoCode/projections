@@ -1,168 +1,159 @@
 // The facts compatibility gate's comparator: whether a fact kind's schema now still accepts every fact its schema at
-// the last release did, keyword by keyword. Loosening and additions pass; anything else is a problem, at the JSON
-// pointer of the schema it is in (docs/contracts/facts.md#the-compatibility-gate). This walks the schema's structure,
-// following each `$ref` into its target in the same revision (references.mjs); keywords.mjs compares the keywords of
-// each schema it reaches.
-import {accepting, combinatorOf, intersect, without} from './intersect.mjs'
-import {keywordProblems, json, problem} from './keywords.mjs'
-import {overlapProblems} from './overlap.mjs'
+// the last release did (docs/contracts/facts.md#the-compatibility-gate). It is conservative: it passes only what it can
+// prove additive keyword by keyword, and reports anything else, so a maintainer reads a doubtful change rather than a
+// breaking one slipping through.
+//
+// Every keyword is a constraint of its own: those keywords.mjs models are compared one by one, a `$ref` site's other
+// keywords as a schema of their own and its target as another, `anyOf` branches by position, and a `oneOf` (whose
+// exclusivity a changed branch can break) and every keyword it doesn't model only when unchanged (equivalent.mjs).
+import {equivalent} from './equivalent.mjs'
+import {keywordProblems, problem, valueKeywords} from './keywords.mjs'
 import {resolver, rooted} from './references.mjs'
 
+/** The keywords the walk below follows. */
+const structureKeywords = ['$ref', '$defs', 'properties', 'additionalProperties', 'items', 'anyOf', 'oneOf']
+/** Keywords that validate nothing. */
+const annotations = [
+  '$schema',
+  '$id',
+  '$comment',
+  'title',
+  'description',
+  'examples',
+  'default',
+  'deprecated',
+  'readOnly',
+  'writeOnly',
+  'stability',
+]
+const modeled = new Set([...valueKeywords, ...structureKeywords, ...annotations])
+
 const segment = name => String(name).replaceAll('~', '~0').replaceAll('/', '~1')
-const at = (pointer, ...names) => [pointer, ...names.map(segment)].join('/')
+/** A location under `at`, on each side: `{old, now}`, each a URL whose fragment is a JSON pointer. */
+const child = (at, ...names) => ({old: [at.old, ...names.map(segment)].join('/'), now: [at.now, ...names.map(segment)].join('/')})
 const isSchema = value => typeof value === 'object' && value !== null
 
+/** The schema an absent or `true` schema is: one that accepts anything. */
+const accepting = schema => (schema === undefined || schema === true ? {} : schema)
+
+/** Each keyword the gate doesn't model (`allOf`, `not`, `format`, …) that differs at all. */
+function unmodeledProblems(before, after, at, context) {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => !modeled.has(key))
+  return keys
+    .filter(key => !equivalent(before[key], after[key], context))
+    .map(key => problem(at.now, `${key} changed, and the gate doesn't compare it, so it can't prove the change additive`))
+}
+
 /**
- * `schema` with each `$ref` it starts with replaced by its target, intersected with the keywords beside it, while
- * `resolve` finds the target: `{node, followed}`, `followed` the references it went through.
+ * The schemas a reference, or a definition, names on each side, compared once per pair of locations (recorded before
+ * descending, so a recursive definition ends); a later pair already compared adds nothing.
  */
-function dereferenced(schema, resolve) {
-  let node = schema
-  const followed = []
-  while (isSchema(node) && typeof node.$ref === 'string' && !followed.includes(node.$ref)) {
-    const target = resolve(node.$ref)
-    if (target === undefined) break
-    followed.push(node.$ref)
-    node = intersect(without(node, ['$ref']), target)
+function targetProblems(before, after, at, context) {
+  const pair = `${at.old} ${at.now}`
+  if (context.seen.has(pair)) return []
+  context.seen.add(pair)
+  return compareSchemas(before, after, at, context)
+}
+
+/**
+ * A `$ref` added, or one whose targets differ. Removing one only loosens: what is beside it is compared on its own. A
+ * reference neither side can follow (published elsewhere) passes only when unchanged.
+ */
+function referenceProblems(before, after, at, context) {
+  if (after.$ref === undefined) return []
+  if (before.$ref === undefined) return [problem(at.now, `$ref added: ${after.$ref}`)]
+  const old = context.old(before.$ref)
+  const now = context.now(after.$ref)
+  if (old === undefined && now === undefined) {
+    return before.$ref === after.$ref
+      ? []
+      : [problem(at.now, `$ref changed from ${before.$ref} to ${after.$ref}, which the gate can't follow`)]
   }
-  return {node, followed}
-}
-
-/** What a branch accepts: it and what holds beside the alternatives, together; undefined for one accepting nothing. */
-function branchOf(schema, branch) {
-  const met = intersect(without(schema, ['anyOf', 'oneOf']), branch)
-  return met === false ? undefined : met
-}
-
-/** The branches of a schema: its alternatives, or itself when it has none. */
-function branchesOf(schema) {
-  const key = combinatorOf(schema)
-  return {key, branches: key ? schema[key].map(branch => branchOf(schema, branch)) : [schema]}
-}
-
-/** A removed branch, as a reader would put it. */
-function removedBranch(branch) {
-  if (branch.type === 'null') return 'null is no longer allowed: its branch was removed'
-  return `branch removed: ${branch.$ref ?? json(branch.type ?? branch)}`
-}
-
-/** What a branch is, for pairing it with its counterpart: its `$ref`, else its type, else its `const`. */
-const shapeOf = branch => json(branch.$ref ?? branch.type ?? branch.const ?? null)
-
-/**
- * The problems with a branch of the release's that no new branch accepts: against the new branch of its shape it
- * differs least from (the one in its place on a tie), else the new schema when it has no alternatives, else its
- * removal.
- */
-function unacceptedBranch(branch, index, old, now, where, context) {
-  const candidates = now.branches.flatMap((candidate, position) => (candidate ? [{candidate, position}] : []))
-  const sameShape = candidates.filter(({candidate}) => shapeOf(candidate) === shapeOf(branch))
-  const compared = sameShape.length || now.key ? sameShape : candidates
-  const [closest] = compared
-    .map(({candidate, position}) => ({position, problems: compareSchemas(branch, candidate, where(now.key, position), context)}))
-    .toSorted((a, b) => a.problems.length - b.problems.length || Number(b.position === index) - Number(a.position === index))
-  return closest?.problems ?? [problem(where(old.key, index), removedBranch(branch))]
+  if (old === undefined) return [problem(at.now, `$ref ${before.$ref} can't be followed in the release`)]
+  if (now === undefined) return [problem(at.now, `$ref ${after.$ref} can't be followed`)]
+  const found = targetProblems(old, now, {old: before.$ref, now: after.$ref}, context)
+  if (before.$ref === after.$ref || !found.length) return found
+  return [problem(at.now, `$ref changed from ${before.$ref} to ${after.$ref}, which may reject what the old target accepted`), ...found]
 }
 
 /**
- * Every alternative the release's schema had is still accepted by one of the new schema's, and a new `oneOf` gains no
- * branch that may overlap another (overlap.mjs).
+ * Each property removed or narrowed. A new one is additive (rule 1, a new optional field), unless the release
+ * constrained undeclared properties with an `additionalProperties` schema, which it is then compared with.
  */
-function branchProblems(before, after, pointer, context) {
-  const old = branchesOf(before)
-  const now = branchesOf(after)
-  const switched = old.key === 'anyOf' && now.key === 'oneOf' ? [problem(pointer, 'anyOf became oneOf')] : []
-  const where = (key, index) => (key ? at(pointer, key, index) : pointer)
-  const accepted = branch => now.branches.some(candidate => candidate && !compareSchemas(branch, candidate, '', context).length)
-  // Whether a new branch accepts nothing more than an old one: compared the other way round, so each side resolves its
-  // references in its own revision.
-  const reversed = {old: context.now, now: context.old, active: new Set()}
-  const within = index => old.branches.some(branch => branch && !compareSchemas(now.branches[index], branch, '', reversed).length)
-  const resolved = now.branches.map(branch => branch && dereferenced(branch, context.now).node)
-  return [
-    ...switched,
-    ...old.branches.flatMap((branch, index) =>
-      !branch || accepted(branch) ? [] : unacceptedBranch(branch, index, old, now, where, context),
-    ),
-    ...(now.key === 'oneOf' ? overlapProblems(resolved, within, index => where(now.key, index)) : []),
-  ]
-}
-
-function objectProblems(before, after, pointer, context) {
-  const required = new Set(before.required ?? [])
-  const added = (after.required ?? []).filter(name => !required.has(name))
-  const properties = Object.entries(before.properties ?? {}).flatMap(([name, schema]) => {
-    const where = at(pointer, 'properties', name)
-    if (!Object.hasOwn(after.properties ?? {}, name)) return [problem(where, 'property removed')]
-    return compareSchemas(schema, after.properties[name], where, context)
+function propertyProblems(before, after, at, context) {
+  const old = before.properties ?? {}
+  const now = after.properties ?? {}
+  const names = [...new Set([...Object.keys(old), ...Object.keys(now)])]
+  return names.flatMap(name => {
+    const where = child(at, 'properties', name)
+    if (!Object.hasOwn(now, name)) return [problem(where.now, 'property removed')]
+    if (Object.hasOwn(old, name)) return compareSchemas(old[name], now[name], where, context)
+    return isSchema(before.additionalProperties) ? compareSchemas(before.additionalProperties, now[name], where, context) : []
   })
-  const additional = at(pointer, 'additionalProperties')
-  const closed = after.additionalProperties === false && before.additionalProperties !== false
-  const opened = isSchema(after.additionalProperties)
-  return [
-    ...added.map(name => problem(at(pointer, 'properties', name), 'newly required')),
-    ...properties,
-    ...(closed ? [problem(additional, 'additionalProperties turned false')] : []),
-    ...(opened ? compareSchemas(before.additionalProperties, after.additionalProperties, additional, context) : []),
-  ]
 }
 
-function nestedProblems(before, after, pointer, context) {
-  const items = after.items === undefined ? [] : compareSchemas(before.items, after.items, at(pointer, 'items'), context)
+function nestedProblems(before, after, at, context) {
+  const additional = before.additionalProperties !== undefined || after.additionalProperties !== undefined
+  const items = before.items !== undefined || after.items !== undefined
   const definitions = Object.entries(before.$defs ?? {}).flatMap(([name, schema]) => {
-    const where = at(pointer, '$defs', name)
-    if (!Object.hasOwn(after.$defs ?? {}, name)) return [problem(where, 'definition removed')]
-    return compareSchemas(schema, after.$defs[name], where, context)
+    const where = child(at, '$defs', name)
+    if (!Object.hasOwn(after.$defs ?? {}, name)) return [problem(where.now, 'definition removed')]
+    return targetProblems(schema, after.$defs[name], where, context)
   })
-  return [...items, ...definitions]
+  return [
+    ...(additional
+      ? compareSchemas(before.additionalProperties, after.additionalProperties, child(at, 'additionalProperties'), context)
+      : []),
+    ...(items ? compareSchemas(before.items, after.items, child(at, 'items'), context) : []),
+    ...definitions,
+  ]
 }
 
-/** The comparison of two schemas with their references followed. */
-function compareResolved(before, after, pointer, context) {
+/**
+ * `anyOf` branches by position: one removed fails, one changed is compared, one added at the end passes. A `oneOf`
+ * rejects a value two branches accept, so any change to its branches may reject a fact: it passes only unchanged.
+ * A combinator removed only loosens, and one added (or turned into the other) fails.
+ */
+function branchProblems(before, after, at, context) {
+  const problems = []
+  if (after.anyOf !== undefined && before.anyOf === undefined) problems.push(problem(at.now, 'anyOf added'))
+  if (Array.isArray(after.anyOf) && Array.isArray(before.anyOf)) {
+    before.anyOf.forEach((branch, index) => {
+      const where = child(at, 'anyOf', index)
+      if (index >= after.anyOf.length) problems.push(problem(where.now, 'anyOf branch removed'))
+      else problems.push(...compareSchemas(branch, after.anyOf[index], where, context))
+    })
+  }
+  if (after.oneOf !== undefined && !equivalent(before.oneOf, after.oneOf, context)) {
+    const message = before.oneOf === undefined ? 'oneOf added' : "oneOf branches changed: exclusivity can't be proven"
+    problems.push(problem(at.now, message))
+  }
+  return problems
+}
+
+/** How a comparison resolves references on each side (`loadBefore` and `loadAfter` load published schemas by URL). */
+export function comparison(before, after, {loadBefore, loadAfter} = {}) {
+  return {old: resolver(before, loadBefore), now: resolver(after, loadAfter), seen: new Set()}
+}
+
+/**
+ * What the schema `after` may reject that `before` accepted, each `{at, message}` with the location (a URL whose
+ * fragment is a JSON pointer) of the schema it is in. `at` locates the two schemas, and `context` (`comparison`)
+ * resolves their references. Loosening and additions the comparator can prove pass; anything else is reported.
+ */
+export function compareSchemas(before, after, at = {old: '#', now: '#'}, context = comparison(before, after)) {
   if (before === false) return []
-  if (after === false) return [problem(pointer, 'now rejects every value')]
+  if (after === false) return [problem(at.now, 'now rejects every value')]
   const old = accepting(before)
   const now = accepting(after)
-  if (combinatorOf(old) || combinatorOf(now)) return branchProblems(old, now, pointer, context)
   return [
-    ...keywordProblems(old, now, pointer),
-    ...objectProblems(old, now, pointer, context),
-    ...nestedProblems(old, now, pointer, context),
+    ...unmodeledProblems(old, now, at, context),
+    ...keywordProblems(old, now, at.now),
+    ...referenceProblems(old, now, at, context),
+    ...propertyProblems(old, now, at, context),
+    ...nestedProblems(old, now, at, context),
+    ...branchProblems(old, now, at, context),
   ]
-}
-
-/**
- * The context of a comparison: how each side resolves references (`load(url)` for the release's documents, `load`
- * for this checkout's), and the pairs of references being compared, so a recursive schema compares each pair once.
- */
-export function comparison(before, after, {loadBefore, loadAfter} = {}) {
-  return {old: resolver(before, loadBefore), now: resolver(after, loadAfter), active: new Set()}
-}
-
-/**
- * What the schema `after` rejects that `before` accepted, each `{pointer, message}` with the JSON pointer (RFC 6901)
- * of the schema it is in: a property removed or retyped (its `type` or `const`, an enum value or null removed, or a
- * `$ref` that can't be followed added or changed), newly required, a constraint added or tightened,
- * `additionalProperties` closed, an `anyOf`/`oneOf` branch removed, or a `oneOf` branch that may overlap another;
- * through `properties`, `items`, `additionalProperties`, branches, local `$defs` and the targets of the references
- * `context` resolves (`comparison`). Loosening and additions, such as a new optional property or a reference
- * removed, pass. Annotations (`description`, `stability`, …) are not compared.
- */
-export function compareSchemas(before, after, pointer = '', context = comparison(before, after)) {
-  const old = dereferenced(before, context.old)
-  const now = dereferenced(after, context.now)
-  if (!old.followed.length && !now.followed.length) return compareResolved(before, after, pointer, context)
-  const pair = json([old.followed, now.followed])
-  if (context.active.has(pair)) return []
-  context.active.add(pair)
-  // A problem in what the reference resolved to says which reference; one in the definitions beside it doesn't.
-  const through = now.followed[0] ?? old.followed[0]
-  const annotated = found => !found.message.includes('(through $ref') && !found.pointer.startsWith(at(pointer, '$defs'))
-  const problems = compareResolved(old.node, now.node, pointer, context).map(found =>
-    annotated(found) ? {...found, message: `${found.message} (through $ref ${through})`} : found,
-  )
-  context.active.delete(pair)
-  return problems
 }
 
 /** Whether a kind's schema makes no promise: `"stability": "experimental"` at its root. */
@@ -172,17 +163,23 @@ export const isDeprecated = schema => schema?.deprecated === true
 
 /**
  * The problems with one kind, given its schema at the last release (`released`) and now (`current`), either undefined
- * where the kind doesn't exist, and loaders for the published schemas their references name in each (`comparison`).
- * A kind that didn't exist or was experimental in the release imposes nothing; a stable one may be dropped or made
- * experimental only once deprecated, and otherwise changes only additively.
+ * where the kind doesn't exist, and loaders for the published schemas their references name in each (`comparison`),
+ * each once, located relative to the kind's own schema. A kind that didn't exist or was experimental in the release
+ * imposes nothing; a stable one may be dropped or made experimental only once deprecated, and otherwise changes only
+ * additively.
  */
 export function compareKind(released, current, loaders = {}) {
   if (!released || isExperimental(released)) return []
-  if (!current) return isDeprecated(released) ? [] : [problem('', 'stable kind removed without a deprecation')]
+  if (!current) return isDeprecated(released) ? [] : [problem('#', 'stable kind removed without a deprecation')]
   if (isExperimental(current) && !isDeprecated(released) && !isDeprecated(current)) {
-    return [problem('', 'stable kind turned experimental without a deprecation')]
+    return [problem('#', 'stable kind turned experimental without a deprecation')]
   }
   const before = rooted(released)
   const after = rooted(current)
-  return compareSchemas(before, after, '', comparison(before, after, loaders))
+  const own = after.$id ?? ''
+  const found = targetProblems(before, after, {old: `${before.$id ?? ''}#`, now: `${own}#`}, comparison(before, after, loaders))
+  const lines = new Map(
+    found.map(({at, message}) => [`${at} ${message}`, {at: own && at.startsWith(`${own}#`) ? at.slice(own.length) : at, message}]),
+  )
+  return [...lines.values()]
 }

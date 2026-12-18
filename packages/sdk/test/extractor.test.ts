@@ -264,3 +264,20 @@ test('fail() after result() leaves the whole extraction on stdout', () => {
     },
   )
 })
+
+test('an error whose message or cause getter throws still has a summary', () => {
+  const guarded = new Error('The schema has no tables')
+  Object.defineProperty(guarded, 'cause', {
+    get() {
+      throw new Error('no cause')
+    },
+  })
+  assert.equal(failureSummary(guarded), 'The schema has no tables')
+  const silent = new Error('replaced')
+  Object.defineProperty(silent, 'message', {
+    get() {
+      throw new Error('no message')
+    },
+  })
+  assert.equal(failureSummary(silent), 'The extractor failed')
+})

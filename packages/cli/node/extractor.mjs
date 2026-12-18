@@ -226,9 +226,26 @@ function bounded(text) {
   while (end > 0 && !/\s/u.test(characters[end] ?? ' ')) end--
   return `${characters.slice(0, end).join('').trimEnd()}…`
 }
+/** An error's message, when it's a string: one built by hand can hold anything, or a getter that throws. */
+function errorMessage(error) {
+  try {
+    const message = error.message
+    return typeof message === 'string' ? message : ''
+  } catch {
+    return ''
+  }
+}
+/** An error's cause, or none when it can't be read: the chain ends there. */
+function causeOf(thrown) {
+  try {
+    return isError(thrown) ? thrown.cause : void 0
+  } catch {
+    return
+  }
+}
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
 function messageOf(thrown) {
-  if (isError(thrown)) return typeof thrown.message === 'string' ? thrown.message : ''
+  if (isError(thrown)) return errorMessage(thrown)
   if (typeof thrown === 'string') return thrown
   if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
   if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
@@ -248,7 +265,7 @@ function failureSummary(error) {
   for (let depth = 0; at !== void 0 && at !== null && depth < 16; depth++) {
     const message = messageOf(at).trim()
     if (message && !parts.includes(message)) parts.push(message)
-    at = isError(at) ? at.cause : void 0
+    at = causeOf(at)
   }
   return parts.length ? bounded(parts.join(': ')) : say('extractorFailed')
 }
@@ -383,6 +400,14 @@ function wroteExtraction() {
   extracted = true
 }
 let reporting = false
+/** A thrown value as the log shows it, or nothing when showing it throws. */
+function shown(thrown) {
+  try {
+    return inspect(thrown)
+  } catch {
+    return ''
+  }
+}
 /** Whether an uncaught error is ending the run: the first one's report stands. */
 let ending = false
 /**
@@ -397,6 +422,7 @@ function reportFailures() {
   const end = error => {
     if (ending) return
     ending = true
+    process.exitCode = 1
     const summary = failureSummary(error)
     if (!extracted) {
       const report = {
@@ -407,8 +433,7 @@ function reportFailures() {
       writeAll(1, JSON.stringify(report))
       extracted = true
     }
-    writeAll(2, `error: ${summary}\n${inspect(error)}\n`)
-    process.exitCode = 1
+    writeAll(2, `error: ${summary}\n${shown(error)}\n`)
     process.stdout.write('', () => process.exit(1))
   }
   process.on('uncaughtException', end)

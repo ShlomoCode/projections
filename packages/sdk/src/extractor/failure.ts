@@ -20,10 +20,28 @@ function bounded(text: string): string {
   return `${characters.slice(0, end).join('').trimEnd()}…`
 }
 
+/** An error's message, when it's a string: one built by hand can hold anything, or a getter that throws. */
+function errorMessage(error: Error): string {
+  try {
+    const message: unknown = error.message
+    return typeof message === 'string' ? message : ''
+  } catch {
+    return ''
+  }
+}
+
+/** An error's cause, or none when it can't be read: the chain ends there. */
+function causeOf(thrown: unknown): unknown {
+  try {
+    return isError(thrown) ? thrown.cause : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
 function messageOf(thrown: unknown): string {
-  // An error's message, when it's a string: one built by hand can hold anything.
-  if (isError(thrown)) return typeof thrown.message === 'string' ? thrown.message : ''
+  if (isError(thrown)) return errorMessage(thrown)
   if (typeof thrown === 'string') return thrown
   if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
   if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
@@ -47,7 +65,7 @@ export function failureSummary(error: unknown): string {
   for (let depth = 0; at !== undefined && at !== null && depth < MAX_FAILURE_CAUSES; depth++) {
     const message = messageOf(at).trim()
     if (message && !parts.includes(message)) parts.push(message)
-    at = isError(at) ? at.cause : undefined
+    at = causeOf(at)
   }
   return parts.length ? bounded(parts.join(': ')) : say('extractorFailed')
 }

@@ -125,6 +125,15 @@ export function wroteExtraction(): void {
 
 let reporting = false
 
+/** A thrown value as the log shows it, or nothing when showing it throws. */
+function shown(thrown: unknown): string {
+  try {
+    return inspect(thrown)
+  } catch {
+    return ''
+  }
+}
+
 /** Whether an uncaught error is ending the run: the first one's report stands. */
 let ending = false
 
@@ -140,6 +149,8 @@ export function reportFailures(): void {
   const end = (error: unknown): void => {
     if (ending) return
     ending = true
+    // Failed, whatever happens while it reports.
+    process.exitCode = 1
     const summary = failureSummary(error)
     if (!extracted) {
       const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
@@ -147,9 +158,8 @@ export function reportFailures(): void {
       extracted = true
     }
     // The whole thrown value, an error's causes included, for the log: the summary keeps only so much of it.
-    writeAll(2, `error: ${summary}\n${inspect(error)}\n`)
+    writeAll(2, `error: ${summary}\n${shown(error)}\n`)
     // An extraction `result()` wrote may still be on its way through a pipe: exit once stdout has written it.
-    process.exitCode = 1
     process.stdout.write('', () => process.exit(1))
   }
   process.on('uncaughtException', end)

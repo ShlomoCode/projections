@@ -5,6 +5,7 @@ import {DEFAULT_SCHEMA, PROTOCOL_VERSION} from './constants/contract.generated.t
 import {article, described, isObject, quoted, say} from './messages.ts'
 import {withSubject} from './subject.ts'
 import {stdoutTaken, warnings, wroteExtraction} from './report.ts'
+import {writeAll} from './stdout.ts'
 
 export {DEFAULT_SCHEMA, PROTOCOL_VERSION} from './constants/contract.generated.ts'
 
@@ -136,7 +137,8 @@ export function result(fields: ExtractionFields = {}): Extraction {
   })
   // A failure report holds stdout when an error ended the extractor first: stdout takes one document.
   if (stdoutTaken()) return document
-  process.stdout.write(text)
+  // Whole, before it returns: fail() or an uncaught error may end the process next.
+  writeAll(1, text)
   written = true
   wroteExtraction()
   return document

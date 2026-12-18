@@ -204,6 +204,20 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stderr.decode())
         self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "division by zero")
 
+    def test_fail_in_a_worker_thread_ends_the_extractor_with_status_1(self):
+        script = (
+            "import sys, threading; sys.path.insert(0, sys.argv[1]); import projections\n"
+            "projections.read_request()\n"
+            "worker = threading.Thread(target=lambda: projections.fail('The worker failed')); worker.start(); worker.join()\n"
+            "projections.result()\n"
+        )
+        module = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        run = subprocess.run(
+            [sys.executable, "-c", script, module], input=json.dumps(REQUEST).encode(), capture_output=True, check=False
+        )
+        self.assertEqual(run.returncode, 1, run.stderr.decode())
+        self.assertEqual(json.loads(run.stdout)["failure"]["summary"], "The worker failed")
+
     def test_two_failing_worker_threads_write_one_report(self):
         script = (
             "import sys, threading, time; sys.path.insert(0, sys.argv[1]); import projections\n"

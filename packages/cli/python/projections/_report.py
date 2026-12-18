@@ -184,6 +184,11 @@ def _report_failures():
 
     def thread_hook(uncaught):
         if uncaught.exc_type is SystemExit:
+            # fail() in a worker ends the extractor with its status, as it would on the main thread.
+            code = uncaught.exc_value.code
+            if code not in (None, 0):
+                sys.stderr.flush()
+                os._exit(code if isinstance(code, int) else 1)
             shown_in_thread(uncaught)
             return
         _report_uncaught(uncaught.exc_value)

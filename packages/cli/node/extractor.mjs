@@ -252,6 +252,20 @@ function failureSummary(error) {
   }
   return parts.length ? bounded(parts.join(': ')) : say('extractorFailed')
 }
+// src/extractor/stdout.ts
+/** Whether `error` says the pipe is full for now and the write should be tried again. */
+const busy = error => error instanceof Error && 'code' in error && error.code === 'EAGAIN'
+/** Writes all of `text` to the file descriptor `fd` before it returns, waiting out a pipe that is full for now. */
+function writeAll(fd, text) {
+  const bytes = Buffer.from(text, 'utf8')
+  let offset = 0
+  while (offset < bytes.length)
+    try {
+      offset += writeSync(fd, bytes, offset)
+    } catch (error) {
+      if (!busy(error)) throw error
+    }
+}
 // src/extractor/report.ts
 const reported = []
 /** A diagnostic's optional text field, `name`, checked. */
@@ -355,7 +369,7 @@ function fail(summary, first) {
     ...(reported.length ? {warnings: reported} : {}),
   }
   if (!extracted) {
-    writeSync(1, JSON.stringify(report))
+    writeAll(1, JSON.stringify(report))
     extracted = true
   }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
@@ -390,7 +404,7 @@ function reportFailures() {
         failure: {summary},
         ...(reported.length ? {warnings: reported} : {}),
       }
-      writeSync(1, JSON.stringify(report))
+      writeAll(1, JSON.stringify(report))
       extracted = true
     }
     writeSync(2, `error: ${summary}\n${inspect(error)}\n`)
@@ -564,7 +578,7 @@ function result(fields = {}) {
     return value
   })
   if (stdoutTaken()) return document
-  process.stdout.write(text)
+  writeAll(1, text)
   written = true
   wroteExtraction()
   return document

@@ -7,6 +7,7 @@ import {inspect} from 'node:util'
 import {MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
 import {failureSummary} from './failure.ts'
+import {writeAll} from './stdout.ts'
 import {described, isObject, quoted, say} from './messages.ts'
 
 export {MAX_WARNINGS} from './constants.ts'
@@ -107,7 +108,7 @@ export function fail(summary: string, first?: Diagnostic | string): never {
   }
   // Written at once, unless stdout already holds its one document: the process exits next.
   if (!extracted) {
-    writeSync(1, JSON.stringify(report))
+    writeAll(1, JSON.stringify(report))
     extracted = true
   }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
@@ -143,7 +144,7 @@ export function reportFailures(): void {
     const summary = failureSummary(error)
     if (!extracted) {
       const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
-      writeSync(1, JSON.stringify(report))
+      writeAll(1, JSON.stringify(report))
       extracted = true
     }
     // The whole thrown value, an error's causes included, for the log: the summary keeps only so much of it.

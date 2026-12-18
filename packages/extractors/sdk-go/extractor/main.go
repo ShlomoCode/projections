@@ -3,6 +3,7 @@ package extractor
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"unicode"
@@ -18,10 +19,22 @@ import (
 func Main(extract func(*Request) (Extraction, error)) {
 	request, err := run(extract)
 	if err != nil {
-		_, _ = os.Stdout.Write(FailureReport(failedOf(err), request))
+		reportFailure(os.Stdout, err, request)
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// reportFailure writes err's failure report to stdout, unless stdout already holds its one document: an extraction
+// [Result] wrote, after which a failure is the log's alone.
+func reportFailure(stdout io.Writer, err error, request *Request) {
+	resultOnce.Lock()
+	defer resultOnce.Unlock()
+	if resultWritten {
+		return
+	}
+	_, _ = stdout.Write(FailureReport(failedOf(err), request))
+	resultWritten = true
 }
 
 // bounded is text cut to at most maxSummaryChars characters, with an ellipsis. A cut inside a word keeps none of that

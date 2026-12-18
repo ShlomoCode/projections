@@ -3,11 +3,11 @@ import {useId, type HTMLAttributes} from 'react'
 import type {Entity} from '@githubnext/projections-schemas'
 import {identifier, labelRuns, runsFormat, type LabelRun} from '@githubnext/projections-renderer-sdk/presentation'
 import {BreakableText, HttpMethod, LabelText} from '@githubnext/projections-renderer-kit/react'
-import {runsFrom, shownRuns} from './label-view.js'
+import {alignedRuns, runsFrom} from './label-slices.js'
 
 /**
  * A declaration's name, the button that selects it: its compact row's `qualified` name, else its `label`, cut at its end
- * where its column is too narrow; either keeps its label's declared runs (`shownRuns`), so a label in words is set in
+ * where its column is too narrow; either keeps its label's declared runs (`rowNames`, `alignedRuns`), so a label in words is set in
  * words in a list of any length. A compact row shows `shown` of its name (from its package down, without its section's
  * route prefix: `rowNames`), which wraps onto as many lines as it needs, broken where the kit's
  * `BreakableText` breaks data text (after `.` and `, `, before a camelCase word or an argument list's `(`), unless its
@@ -28,6 +28,7 @@ export function DeclarationName({
   entity,
   qualified,
   shown,
+  runs: shownRuns,
   method,
   change,
   was,
@@ -37,6 +38,11 @@ export function DeclarationName({
   entity: Entity
   qualified: string | undefined
   shown: string | undefined
+  /**
+   * What a compact row shows of its name (`shown`, else `qualified`) as runs, from its qualified name's runs
+   * (`rowNames`); without them, its label's runs where what it shows keeps the label's ends (`alignedRuns`).
+   */
+  runs?: readonly LabelRun[] | undefined
   /** A route's request method, which its name starts with (`GET /pets`): drawn as a pill before the rest. */
   method?: string | undefined
   /** The route's own change in the diff, which its pill takes; none elsewhere. */
@@ -49,7 +55,7 @@ export function DeclarationName({
 }) {
   const id = useId()
   const text = qualified === undefined ? entity.label : (shown ?? qualified)
-  const runs = qualified === undefined ? labelRuns(entity) : shownRuns(entity, text)
+  const runs = qualified === undefined ? labelRuns(entity) : (shownRuns ?? alignedRuns(labelRuns(entity), text))
   if (method !== undefined && text.startsWith(`${method} `)) {
     return (
       <span className="api-route-name">

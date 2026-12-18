@@ -708,6 +708,53 @@ test('declarations sharing a name in either revision are told apart in both', ()
   )
 })
 
+test('an overload named apart keeps its label in words, in a full list and a compact one', async () => {
+  // Three `Run cleanup`s, its label in words: two in one package, told apart by their parameters too.
+  const cleanup = (id, pkgName, type) => ({
+    ...declaration(id, `cleanup(p: ${type}): void`),
+    label: 'Run cleanup',
+    labelFormat: 'text',
+    data: {
+      signature: `cleanup(p: ${type}): void`,
+      package: pkgName,
+      contract: {
+        declaration: 'function',
+        term: 'function',
+        visibility: 'public',
+        signatures: [
+          {parameters: [{name: 'p', type: {text: type}, optional: false, variadic: false, passing: 'value'}], returns: {text: 'void'}},
+        ],
+      },
+    },
+  })
+  const list = count =>
+    api([
+      cleanup('a', 'pkg-a', 'Handle'),
+      cleanup('b', 'pkg-a', 'Token'),
+      cleanup('c', 'pkg-b', 'Handle'),
+      ...Array.from({length: count - 3}, (_, index) => declaration(`other${index}`, `other${index}(): void`)),
+    ])
+  const button = html => /<button[^>]*>.*?<\/button>/u.exec(rowsOf(html).a)?.[0] ?? ''
+  // Thirty rows: the row's label, in words, with its qualified name under it.
+  const full = button(render(props(await comparison(list(compactRows), list(compactRows)), {diff: true})))
+  assert.match(full, /data-projections-label-run="text"[^>]*>Run cleanup</u)
+  // Thirty-one: the row is named by its qualified name alone, its package and parameters in code around its label,
+  // which is still in words.
+  const compact = render(props(await comparison(list(compactRows + 1), list(compactRows + 1)), {diff: true}))
+  assert.match(compact, /data-density="compact"/u)
+  const name = button(compact)
+  assert.equal(plain(name), 'pkg-a · Run cleanup(Handle)')
+  assert.match(name, /<span data-projections-label-run="text">Run cleanup<\/span>/u)
+  assert.equal(name.match(/data-projections-label-run="code"/gu)?.length, 2)
+  // The names carry the runs they are built from.
+  const names = comparisonNames({before: list(compactRows + 1), after: list(compactRows + 1)}, true)
+  assert.deepEqual(names.runs.after.get('a'), [
+    {text: 'pkg-a · ', format: 'code'},
+    {text: 'Run cleanup', format: 'text'},
+    {text: '(Handle)', format: 'code'},
+  ])
+})
+
 test('a long list keeps declared label formats: words stay in words past thirty rows', async () => {
   const tasks = count =>
     api(

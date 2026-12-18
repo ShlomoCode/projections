@@ -159,7 +159,7 @@ function Declaration({
   const classified = compatibility?.changes.get(row.id)
   const relabelled = showsPreviousLabel(previous, entity, pill)
   const shown = previous ? [previous, entity] : [entity]
-  const {ids, qualified, short} = rowNames({entity, previous, side, names, compactNames, compact, routePrefix})
+  const {ids, qualified, short, shortRuns} = rowNames({entity, previous, side, names, compactNames, compact, routePrefix})
   return (
     <section
       className={`api-declaration${selected ? ' selected' : ''}`}
@@ -180,6 +180,7 @@ function Declaration({
           <DeclarationName
             entity={entity}
             qualified={qualified}
+            runs={shortRuns}
             shown={short}
             method={routes ? routeMethod(short ?? qualified ?? entity.label) : undefined}
             change={pill.change}

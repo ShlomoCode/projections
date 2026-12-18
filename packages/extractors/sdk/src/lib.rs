@@ -18,6 +18,7 @@ mod lines;
 pub mod passes;
 mod paths;
 mod process;
+pub mod redaction;
 pub mod relevance;
 mod report;
 mod say;

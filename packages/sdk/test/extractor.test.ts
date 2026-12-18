@@ -187,6 +187,9 @@ test('an error from another realm says its message, and a long summary keeps who
   assert.equal(failureSummary(new Error('ééé '.repeat(300_000))), `${'ééé '.repeat(250).trimEnd()}…`)
   const cut = `${'a'.repeat(980)} https://user:${'t'.repeat(100)}@example.test`
   assert.equal(failureSummary(new Error(cut)), `${'a'.repeat(980)}…`)
+  // U+FEFF isn't whitespace to the runner's redaction: no cut keeps a password without its host.
+  const separated = `${'a'.repeat(980)} https://user:ttt\uFEFF${'t'.repeat(100)}@example.test`
+  assert.equal(failureSummary(new Error(separated)), `${'a'.repeat(980)}…`)
 })
 
 test('an uncaught error shows its causes in the log', () => {

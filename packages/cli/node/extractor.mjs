@@ -211,19 +211,26 @@ function withSubject(document) {
 const MILLI_PER_TOKEN = 1e3
 /** The most characters a summary of an uncaught error keeps, as the Rust SDK's: a reason is one line someone reads. */
 const MAX_SUMMARY_CHARS = 1e3
+/**
+ * Unicode's White_Space characters, where a summary may be cut: what ends a URL in running text for the runner's
+ * credential redaction (Rust's `char::is_whitespace`). JavaScript's `\s` also takes U+FEFF, which can be inside a URL's
+ * password.
+ */
+const WHITE_SPACE = /\p{White_Space}/u
 // src/extractor/failure.ts
 /** Whether `thrown` is an error, made in this realm or another, such as a `node:vm` context's. */
 const isError = thrown => isNativeError(thrown) || thrown instanceof Error
 /**
  * `text` when it has at most `MAX_SUMMARY_CHARS` characters, else at most that many of them followed by an ellipsis, as
  * the Rust SDK cuts a summary, so a failure report stays well inside the runner's bound. A cut inside a word keeps none
- * of that word: a URL cut before its `@host` would keep credentials no redaction can recognise.
+ * of that word: a URL cut before its `@host` would keep credentials no redaction can recognise. A word ends where the
+ * runner's redaction ends a URL ({@link WHITE_SPACE}).
  */
 function bounded(text) {
   const characters = Array.from(text)
   if (characters.length <= 1e3) return text
   let end = MAX_SUMMARY_CHARS
-  while (end > 0 && !/\s/u.test(characters[end] ?? ' ')) end--
+  while (end > 0 && !WHITE_SPACE.test(characters[end] ?? ' ')) end--
   return `${characters.slice(0, end).join('').trimEnd()}…`
 }
 /** An error's message, when it's a string: one built by hand can hold anything, or a getter that throws. */

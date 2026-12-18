@@ -1,7 +1,7 @@
 // A failure's summary (docs/contracts/extractors.md#failures-and-warnings): what an error the extractor didn't catch
 // says, its causes' messages joined as the other SDKs join them, which report.ts writes as the failure report.
 import {isNativeError} from 'node:util/types'
-import {MAX_FAILURE_CAUSES, MAX_SUMMARY_CHARS} from './constants.ts'
+import {MAX_FAILURE_CAUSES, MAX_SUMMARY_CHARS, WHITE_SPACE} from './constants.ts'
 import {say} from './messages.ts'
 
 /** Whether `thrown` is an error, made in this realm or another, such as a `node:vm` context's. */
@@ -10,13 +10,14 @@ export const isError = (thrown: unknown): thrown is Error => isNativeError(throw
 /**
  * `text` when it has at most `MAX_SUMMARY_CHARS` characters, else at most that many of them followed by an ellipsis, as
  * the Rust SDK cuts a summary, so a failure report stays well inside the runner's bound. A cut inside a word keeps none
- * of that word: a URL cut before its `@host` would keep credentials no redaction can recognise.
+ * of that word: a URL cut before its `@host` would keep credentials no redaction can recognise. A word ends where the
+ * runner's redaction ends a URL ({@link WHITE_SPACE}).
  */
 function bounded(text: string): string {
   const characters = Array.from(text)
   if (characters.length <= MAX_SUMMARY_CHARS) return text
   let end = MAX_SUMMARY_CHARS
-  while (end > 0 && !/\s/u.test(characters[end] ?? ' ')) end--
+  while (end > 0 && !WHITE_SPACE.test(characters[end] ?? ' ')) end--
   return `${characters.slice(0, end).join('').trimEnd()}…`
 }
 

@@ -240,6 +240,9 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(summary, ("ééé " * 250).rstrip() + "…")
         cut = "a" * 980 + " https://user:" + "t" * 100 + "@example.test"
         self.assertEqual(projections._report._failure_summary(RuntimeError(cut)), "a" * 980 + "…")
+        # An information separator isn't whitespace to the runner's redaction: no cut keeps a password without its host.
+        separated = "a" * 980 + " https://user:ttt\x1c" + "t" * 100 + "@example.test"
+        self.assertEqual(projections._report._failure_summary(RuntimeError(separated)), "a" * 980 + "…")
 
     def test_a_message_with_an_undecodable_byte_is_escaped(self):
         summary = projections._report._failure_summary(RuntimeError("schema \udcff missing"))

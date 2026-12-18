@@ -99,6 +99,13 @@ def fail(summary, first=None):
 _MAX_CAUSES = 16
 # The most characters a summary of an uncaught exception keeps, as the Rust SDK's: a reason is one line someone reads.
 _MAX_SUMMARY_CHARS = 1000
+# Unicode's White_Space characters, where a summary may be cut: what ends a URL in running text for the runner's
+# credential redaction (Rust's `char::is_whitespace`). `str.isspace` also takes the information separators U+001C to
+# U+001F, which can be inside a URL's password.
+_WHITE_SPACE = frozenset(
+    "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
 # Whether stdout holds its one document, the extraction `result()` wrote or a failure report: a failure after it is the
 # log's alone.
 _extracted = []
@@ -141,9 +148,9 @@ def _bounded(text):
     if len(text) <= _MAX_SUMMARY_CHARS:
         return text
     end = _MAX_SUMMARY_CHARS
-    while end > 0 and not text[end].isspace():
+    while end > 0 and text[end] not in _WHITE_SPACE:
         end -= 1
-    return f"{text[:end].rstrip()}…"
+    return f"{text[:end].rstrip(''.join(_WHITE_SPACE))}…"
 
 
 def _write_stdout(text):

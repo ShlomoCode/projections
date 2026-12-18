@@ -11,3 +11,9 @@ export const FIRST_NON_ASCII = 0x80
 export const MAX_FAILURE_CAUSES = 16
 /** The most characters a summary of an uncaught error keeps, as the Rust SDK's: a reason is one line someone reads. */
 export const MAX_SUMMARY_CHARS = 1000
+/**
+ * Unicode's White_Space characters, where a summary may be cut: what ends a URL in running text for the runner's
+ * credential redaction (Rust's `char::is_whitespace`). JavaScript's `\s` also takes U+FEFF, which can be inside a URL's
+ * password.
+ */
+export const WHITE_SPACE = /\p{White_Space}/u

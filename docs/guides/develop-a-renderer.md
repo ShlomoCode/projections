@@ -168,11 +168,12 @@ with or without React:
   with `rendererConfig({entry: 'src/main.ts', …})`. Nothing on this path imports
   React, keeping it out of your bundle.
 
-### Declare the build in renderer.json
+### Say where the output comes from in renderer.json
 
-A renderer can declare its build as data in its own `renderer.json` instead of
-in `vite.config.ts`, and call `rendererConfig()` with no options: see
-[Declare a renderer's build as data](renderer-source.md).
+A renderer can keep its manifest's fields in its own `renderer.json`, with the
+command that builds it (`build`) or the output that's already there (`output`),
+and name only the view or entry in `vite.config.ts`: see
+[Say where a renderer's output comes from](renderer-source.md).
 
 ## 1. Describe scenarios
 

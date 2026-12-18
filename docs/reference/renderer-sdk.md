@@ -4075,7 +4075,7 @@ A renderer bundle's build. Give exactly one of `view` and `entry`:
 | `comparisonModes` | `comparisonModes?: Array<"animated" \| "diff" \| "side-by-side" \| "swipe">` | Comparison modes the bundle supports, written to `renderer.json` and, with `view`, to the generated entry's capabilities. With `entry`, declare the same list in its `mountRenderer` capabilities. Omit it for the default (`animated`, `side-by-side`, `swipe`). |
 | `entry` | `entry?: string` | Script entry of your own, for example `src/main.tsx`, in place of `view`. |
 | `handles` | `handles?: Array<string>` | Definition renderer names this bundle presents, for example `["graph", "dag"]`. |
-| `jsx` | `jsx?: RendererJsx` | How to compile JSX (see `RendererJsx`); absent, Vite reads `tsconfig.json`. |
+| `jsx` | `jsx?: RendererJsx` | How to compile JSX; absent, Vite reads `tsconfig.json`. |
 | `kit` | `kit?: string` | With `view`: the renderer kit the generated entry mounts with (default `@githubnext/projections-sdk/kit`): it imports `mountRenderer` from its `/react` entry and its styles from `/react.css`. |
 | `name` | `name: string` | Bundle name, a lowercase identifier; the host serves the bundle at `renderers/<name>/`. |
 | `nests` | `nests?: Array<string>` | The built-in renderers this one runs in frames of its own (`embedRenderer`, `document-request`), written to `renderer.json`. Hosts supply a custom renderer only these; absent, it nests none. |
@@ -4112,9 +4112,11 @@ serves the renderer with hot updates instead; see `rendererDevServerPlugin`.
 The capabilities are declared here once: `renderer.json` and, with `view`,
 the generated entry both take them from these options.
 
-Without build options, or with `{source}`, it reads them from the package's
-source `renderer.json` instead (see `RendererSource`), the same data the CLI
-builds from: `export default defineConfig(rendererConfig())`.
+With `{source}`, or without `name`, it reads the manifest's fields from the
+package's source `renderer.json` instead (see `RendererSource`), the file the
+CLI reads too, and takes the rest of the build from these options:
+`rendererConfig({view: 'src/view.tsx'})`. Its default output directory is the
+source's `build.output`.
 
 ```ts
 // vite.config.ts
@@ -4217,30 +4219,39 @@ the build sets its target and transforms with esbuild.
 interface RendererSource extends RendererManifest
 ```
 
-A renderer package's source `renderer.json`: its manifest and its build, declared as data.
+A renderer package's source `renderer.json`: its manifest, and exactly one of `output` and `build`.
 
 | Member | Signature | Description |
 |---|---|---|
 | `accepts` | `accepts?: Array<RendererAccepts>` | The extractions the bundle presents; absent means any. See `RendererAccepts`. |
-| `capabilities` | `capabilities?: Partial<Omit<RendererCapabilities, "comparisonModes" \| "controls">>` | The capabilities the generated entry declares for a `view`. |
+| `build` | `build?: RendererSourceBuild` | A command the team's toolchain runs to build the renderer, and the directory it writes. |
 | `comparisonModes` | `comparisonModes?: Array<"animated" \| "diff" \| "side-by-side" \| "swipe">` | Comparison modes the bundle supports (see `RendererCapabilities.comparisonModes`); absent means `defaultComparisonModes`. |
-| `entry` | `entry?: string` | The module that starts the renderer itself, in any framework or none. |
 | `format` | `format: "projections.renderer"` | Identifies the file as a renderer manifest. |
 | `handles` | `handles: Array<string>` | Definition renderer names this bundle presents, for example `["graph", "dag"]`. |
-| `jsx` | `jsx?: RendererJsx` | How to compile JSX; absent, the build reads `tsconfig.json`. |
 | `name` | `name: string` | Bundle directory name, for example `basic`. |
 | `nests` | `nests?: Array<string>` | The built-in renderers this one runs in frames of its own (`document-request`), by name or a name one handles. Hosts supply a custom renderer only these, and a page that carries a custom renderer carries only these besides the built-in renderer for its schema; absent, it nests none. |
 | `nouns` | `nouns?: Readonly<Record<string, DeclaredNoun \| false>>` | The renderer's words for the kinds it draws; absent means it declares none. See `DeclaredNouns`. |
-| `runtime` | `runtime: "none" \| "react" \| "sdk"` | The shared runtime the host supplies: `react`, `sdk` or `none`. |
-| `styles` | `styles?: Array<string>` | Plain CSS stylesheets to include besides those its modules import. |
+| `output` | `output?: string` | Output that's already there: a built directory, or a single HTML file (a raw HTML renderer). |
 | `title` | `title: string` | The renderer's human-readable name, which hosts show in their messages and menus; 1 to 200 characters. |
 | `version` | `version: 0` | The manifest format version; hosts reject any other. |
-| `view` | `view?: string` | A module exporting the renderer's React component as `View`, mounted with the kit; only with `runtime: "react"`. |
+
+### `RendererSourceBuild`
+
+```ts
+interface RendererSourceBuild
+```
+
+A command the team's own toolchain runs to build the renderer, and the directory it writes.
+
+| Member | Signature | Description |
+|---|---|---|
+| `command` | `command: Array<string>` | The argv the CLI runs in the package's directory, never through a shell, such as `["npm", "run", "build"]`. |
+| `output` | `output: string` | The directory the command writes, relative to the package. |
 
 ### `rendererSourceBuildFields`
 
 ```ts
-rendererSourceBuildFields: readonly ["runtime", "view", "entry", "jsx", "styles", "capabilities"]
+rendererSourceBuildFields: readonly ["output", "build"]
 ```
 
 The fields a source adds to the manifest; the build leaves them out of the manifest it writes.
@@ -4248,32 +4259,21 @@ The fields a source adds to the manifest; the build leaves them out of the manif
 ### `RendererSourceBuildOptions`
 
 ```ts
-interface RendererSourceBuildOptions
+type RendererSourceBuildOptions = Omit<RendererBuildOptions, "accepts" | "comparisonModes" | "handles" | "name" | "nests" | "nouns" | "outDir" | "title"> & { outDir?: string; source?: string }
 ```
 
-A renderer build declared as data: the package's source `renderer.json` (see `RendererSource`).
-
-| Member | Signature | Description |
-|---|---|---|
-| `outDir` | `outDir?: string` | Output directory (default `dist`). |
-| `source` | `source?: string` | The source `renderer.json`, relative to the current directory (default `renderer.json`). |
-
-### `RendererSourceCapabilities`
-
-```ts
-type RendererSourceCapabilities = Partial<Omit<RendererCapabilities, "comparisonModes" | "controls">>
-```
-
-The capabilities a source declares for its view's generated entry: `changeHighlighting` (default `supported`), `pace` and the flags.
+A renderer build whose manifest comes from the package's source `renderer.json` (see `RendererSource`), and whose
+view or entry, JSX settings, stylesheets and capabilities come from code, in the team's Vite config, where its dev
+server reads them too.
 
 ### `rendererSourceOptions`
 
 ```ts
-rendererSourceOptions(source: RendererSource, file: string, outDir?: string): RendererBuildOptions
+rendererSourceOptions(source: RendererSource, file: string, options?: Omit<RendererSourceBuildOptions, "source">): RendererBuildOptions
 ```
 
-The build options a renderer source read from `file` declares. Its paths are relative to its own directory; the
-options' are absolute.
+The build options for the renderer source read from `file`: its manifest's fields, with `options` (the view or
+entry, and the rest of the build) from code.
 
 ### `rendererStyleLintPlugin`
 

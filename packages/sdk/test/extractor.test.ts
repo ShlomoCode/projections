@@ -155,6 +155,17 @@ test('result names the item whose value JSON cannot hold', () => {
 
 test('a thrown value JSON has no text for has the shared summary', () => {
   assert.equal(failureSummary({toJSON: () => undefined}), 'The extractor failed')
+  // A cause that can't be read keeps the messages before it.
+  const revoked = Proxy.revocable({}, {})
+  revoked.revoke()
+  assert.equal(failureSummary(new Error('outer', {cause: revoked.proxy})), 'outer')
+  const unsayable = Object.assign(() => undefined, {
+    toString: () => {
+      throw new Error('no text')
+    },
+  })
+  assert.equal(failureSummary(new Error('outer', {cause: unsayable})), 'outer')
+  assert.equal(failureSummary(revoked.proxy), 'The extractor failed')
   assert.equal(failureSummary(Object.assign(Object.create(null), {reason: 'gone'})), '{"reason":"gone"}')
 })
 

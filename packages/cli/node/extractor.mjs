@@ -250,13 +250,17 @@ function causeOf(thrown) {
     return
   }
 }
-/** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
+/**
+ * What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON;
+ * nothing for a value that can't be read, such as a revoked proxy or a function whose `toString()` throws, so the
+ * messages before it still make the summary.
+ */
 function messageOf(thrown) {
-  if (isError(thrown)) return errorMessage(thrown)
-  if (typeof thrown === 'string') return thrown
-  if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
-  if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
   try {
+    if (isError(thrown)) return errorMessage(thrown)
+    if (typeof thrown === 'string') return thrown
+    if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
+    if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
     return JSON.stringify(thrown) ?? ''
   } catch {
     return ''

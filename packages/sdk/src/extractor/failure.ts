@@ -40,18 +40,22 @@ function causeOf(thrown: unknown): unknown {
   }
 }
 
-/** What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON. */
+/**
+ * What a thrown value says: an error's message, a string itself, a number or the like as written, anything else as JSON;
+ * nothing for a value that can't be read, such as a revoked proxy or a function whose `toString()` throws, so the
+ * messages before it still make the summary.
+ */
 function messageOf(thrown: unknown): string {
-  if (isError(thrown)) return errorMessage(thrown)
-  if (typeof thrown === 'string') return thrown
-  if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
-  if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
   try {
-    // Undefined for a value JSON has no text for, such as an object whose `toJSON()` returns nothing.
+    if (isError(thrown)) return errorMessage(thrown)
+    if (typeof thrown === 'string') return thrown
+    if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
+    if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
+    // Undefined for a value JSON has no text for, such as an object whose `toJSON()` returns nothing; a cyclic object
+    // throws.
     const text = JSON.stringify(thrown) as string | undefined
     return text ?? ''
   } catch {
-    // A cyclic object has no JSON text: the summary then says the extractor failed.
     return ''
   }
 }

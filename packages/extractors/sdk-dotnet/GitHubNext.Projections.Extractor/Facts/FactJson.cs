@@ -7,7 +7,8 @@ namespace GitHubNext.Projections.Extractor;
 /// <summary>
 /// How facts are read: a field set to null fails unless its schema allows null, which a typed class can't say once
 /// read, since an optional field it leaves out reads as null too. A field allows null when it is required and nullable,
-/// a <see cref="Maybe{T}"/> (absent or null), or any JSON value.
+/// a <see cref="Maybe{T}"/> (absent or null), or any JSON value (a <see cref="JsonNode"/> or <see cref="JsonElement"/>;
+/// a <see cref="JsonObject"/> or <see cref="JsonArray"/> is an object or an array, never null).
 /// </summary>
 internal static class FactJson
 {
@@ -49,5 +50,5 @@ internal static class FactJson
         || (property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(Maybe<>))
         || property.PropertyType == typeof(JsonElement)
         || property.PropertyType == typeof(JsonElement?)
-        || typeof(JsonNode).IsAssignableFrom(property.PropertyType);
+        || property.PropertyType == typeof(JsonNode);
 }

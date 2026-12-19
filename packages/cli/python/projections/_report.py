@@ -5,6 +5,7 @@ same shapes."""
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -101,6 +102,8 @@ def fail(summary, first=None):
 _MAX_CAUSES = 16
 # The most characters a summary of an uncaught exception keeps, as the Rust SDK's: a reason is one line someone reads.
 _MAX_SUMMARY_CHARS = 1000
+# A shell command's leading `NAME=value`, which sets the program's environment, perhaps with a token: never its name.
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 # Unicode's White_Space characters, where a summary may be cut: what ends a URL in running text for the runner's
 # credential redaction (Rust's `char::is_whitespace`). `str.isspace` also takes the information separators U+001C to
 # U+001F, which can be inside a URL's password.
@@ -122,6 +125,21 @@ def _message_of(error):
         return ""
 
 
+def _program_of(command):
+    """The program a subprocess's command runs: its first word, past any `NAME=value` a shell command sets first, since
+    that value can be a token. `None` when it names none."""
+    if isinstance(command, (str, bytes)):
+        words = shlex.split(os.fsdecode(command))
+    elif isinstance(command, os.PathLike):
+        words = [os.fsdecode(command)]
+    else:
+        words = [os.fsdecode(word) if isinstance(word, (bytes, os.PathLike)) else str(word) for word in command or []]
+    for word in words:
+        if not _ASSIGNMENT.match(word):
+            return word
+    return None
+
+
 def _tool_failure(error):
     """What a subprocess that failed (`CalledProcessError`, `TimeoutExpired`) says: its program and how it ended, as the
     Rust SDK's `Failure` says, never its command line or what it wrote. Those can hold a token, and the summary is shared
@@ -129,11 +147,10 @@ def _tool_failure(error):
     if not isinstance(error, subprocess.SubprocessError):
         return None
     try:
-        command = getattr(error, "cmd", None)
-        words = shlex.split(command) if isinstance(command, str) else [str(word) for word in command or []]
-        program = os.fspath(words[0]) if words else "A command"
+        program = _program_of(getattr(error, "cmd", None))
     except Exception:  # noqa: BLE001 - a command that can't be read is named as any command
-        program = "A command"
+        program = None
+    program = program or "A command"
     if isinstance(error, subprocess.TimeoutExpired):
         return f"{program} timed out"
     code = getattr(error, "returncode", None)

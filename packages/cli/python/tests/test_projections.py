@@ -293,6 +293,15 @@ class FailureTest(unittest.TestCase):
         timed_out = subprocess.TimeoutExpired("curl -H 'Authorization: Bearer s3cr3t' https://example.test", 5)
         self.assertEqual(projections._report._failure_summary(timed_out), "curl timed out")
 
+    def test_a_failed_shell_command_is_named_by_its_program_not_the_variables_it_sets(self):
+        summary = projections._report._failure_summary
+        self.assertEqual(
+            summary(subprocess.CalledProcessError(2, "TOKEN=s3cr3t GIT_ASKPASS=x git fetch")), "git exited with exit code 2"
+        )
+        self.assertEqual(summary(subprocess.CalledProcessError(-9, b"TOKEN=s3cr3t make")), "make was stopped by signal 9")
+        self.assertEqual(summary(subprocess.CalledProcessError(1, "TOKEN=s3cr3t")), "A command exited with exit code 1")
+        self.assertEqual(summary(subprocess.CalledProcessError(1, "unbalanced 'quote")), "A command exited with exit code 1")
+
     def test_a_message_with_an_undecodable_byte_is_escaped(self):
         summary = projections._report._failure_summary(RuntimeError("schema \udcff missing"))
         self.assertEqual(summary, "schema \\udcff missing")

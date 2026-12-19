@@ -106,8 +106,9 @@ Linux, `ubuntu-latest, checks` (static checks, types, lint and the
 self-projection), `ubuntu-latest, Node` (the Node suites, installed proofs, the
 Action end to end and generated documentation) and `ubuntu-latest, Rust` (the
 Rust, native tool and Docker suites); on macOS, `macos-latest, Rust 1/2` and
-`macos-latest, Rust 2/2` (the Rust suites in two nextest slices) and
-`macos-latest, Node` (everything else). `windows` runs the Rust suites in two
+`macos-latest, Rust 2/2` (the Rust suites in two nextest slices),
+`macos-latest, checks` (static checks, types and lint) and `macos-latest, Node`
+(the Node suites and installed proofs). `windows` runs the Rust suites in two
 nextest slices too. `windows-integration` runs as two parallel jobs too:
 `browser` (the browser suites and the Action) and `VS Code`. This table
 describes what pushes to `main` and the nightly run cover; pull requests run

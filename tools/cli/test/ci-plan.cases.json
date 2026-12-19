@@ -132,6 +132,7 @@
             "ubuntu-latest, Rust",
             "macos-latest, Rust 1/2",
             "macos-latest, Rust 2/2",
+            "macos-latest, checks",
             "macos-latest, Node"
           ],
           "windows": true,
@@ -287,6 +288,7 @@
             "ubuntu-latest, Rust",
             "macos-latest, Rust 1/2",
             "macos-latest, Rust 2/2",
+            "macos-latest, checks",
             "macos-latest, Node"
           ],
           "windows-node": true,
@@ -335,7 +337,7 @@
         "Cargo.lock"
       ],
       "expect": {
-        "productIncludes": ["macos-latest, Rust 1/2", "macos-latest, Rust 2/2", "macos-latest, Node"]
+        "productIncludes": ["macos-latest, Rust 1/2", "macos-latest, Rust 2/2", "macos-latest, checks", "macos-latest, Node"]
       }
     },
     {

@@ -166,7 +166,7 @@
       "when": "docsOnly"
     },
     "public-product": {
-      "description": "The full check: static checks, types and lint, the Node and Rust suites, generated documentation and the self-projection. Each runner's parts run as parallel jobs (three on Linux, three on macOS, where the Rust suites, CPU-bound on its three cores, run in two nextest slices), so none is the run's long pole.",
+      "description": "The full check: static checks, types and lint, the Node and Rust suites, generated documentation and the self-projection. Each runner's parts run as parallel jobs (three on Linux, four on macOS, where the Rust suites, CPU-bound on its three cores, run in two nextest slices), so none is the run's long pole.",
       "matrix": [
         {
           "name": "ubuntu-latest, checks",
@@ -226,14 +226,25 @@
           }
         },
         {
-          "name": "macos-latest, Node",
-          "description": "Rust, the GitHub Action or the CLI's packaging scripts: the checks, the Node suites and the installed CLI",
+          "name": "macos-latest, checks",
+          "description": "Rust, the GitHub Action or the CLI's packaging scripts: the static checks, types, lint and the Storybook build, in a job apart from the Node suites, as on Linux, so neither is the run's long pole",
           "when": {
             "if": "os-specific"
           },
           "with": {
             "os": "macos-latest",
-            "part": "checks node"
+            "part": "checks"
+          }
+        },
+        {
+          "name": "macos-latest, Node",
+          "description": "Rust, the GitHub Action or the CLI's packaging scripts: the Node suites and the installed CLI",
+          "when": {
+            "if": "os-specific"
+          },
+          "with": {
+            "os": "macos-latest",
+            "part": "node"
           }
         }
       ]

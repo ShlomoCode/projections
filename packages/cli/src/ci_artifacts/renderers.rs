@@ -7,7 +7,11 @@ use super::CONTRACT;
 use crate::artifact;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 /// The kinds of a renderer entry's files, and of the runtimes'.
 const FILES: [&str; 4] = ["document", "module", "stylesheet", "notices"];
@@ -18,7 +22,8 @@ pub(super) fn verify(directory: &Path, manifest: &Value, version: u64) -> Result
     if version < layout.since {
         return Ok(());
     }
-    let mut listed = BTreeSet::new();
+    // Each file once, by name, with its size: every entry that lists it is checked against that size.
+    let mut listed = BTreeMap::new();
     let mut check = |kind: &str, file: &Value, what: &str| -> Result<()> {
         let location = &layout.files[kind];
         let digest = file["sha256"].as_str().context("Missing renderer file digest")?;
@@ -27,11 +32,16 @@ pub(super) fn verify(directory: &Path, manifest: &Value, version: u64) -> Result
             "Invalid renderer file digest"
         );
         let name = format!("{}{digest}{}", location.prefix, location.suffix);
-        if listed.insert(name.clone()) {
-            let bytes = artifact::read_artifact(&directory.join(&name), location.max_bytes)?;
-            ensure!(artifact::byte_sha256(&bytes) == digest, "{what} doesn't match its manifest");
-            ensure!(file["bytes"] == bytes.len(), "Wrong size for {what}");
-        }
+        let size = match listed.get(&name) {
+            Some(&size) => size,
+            None => {
+                let bytes = artifact::read_artifact(&directory.join(&name), location.max_bytes)?;
+                ensure!(artifact::byte_sha256(&bytes) == digest, "{what} doesn't match its manifest");
+                listed.insert(name, bytes.len());
+                bytes.len()
+            }
+        };
+        ensure!(file["bytes"] == size, "Wrong size for {what}");
         Ok(())
     };
     let renderers = manifest["renderers"].as_array().context("Missing renderers list")?;
@@ -75,7 +85,7 @@ pub(super) fn verify(directory: &Path, manifest: &Value, version: u64) -> Result
             let file = file?;
             ensure!(file.file_type()?.is_file(), "Expected a regular renderer file in {folder}");
             let name = format!("{folder}/{}", file.file_name().to_string_lossy());
-            ensure!(listed.contains(&name), "Unlisted renderer file {name}");
+            ensure!(listed.contains_key(&name), "Unlisted renderer file {name}");
         }
     }
     Ok(())
@@ -112,6 +122,13 @@ mod tests {
         let mut wrong = manifest.clone();
         wrong["renderers"][0]["document"]["bytes"] = json!(html.len() + 1);
         assert!(format!("{:#}", verify(directory, &wrong, 3).unwrap_err()).contains("Wrong size"));
+        // A second entry that shares the first's document is checked against its size too.
+        let mut shared = manifest.clone();
+        let mut second = manifest["renderers"][0].clone();
+        second["path"] = json!("renderers/other");
+        second["document"]["bytes"] = json!(html.len() + 1);
+        shared["renderers"].as_array_mut().unwrap().push(second);
+        assert!(format!("{:#}", verify(directory, &shared, 3).unwrap_err()).contains("Wrong size for The renderer renderers/other"));
         let mut escaping = manifest.clone();
         escaping["renderers"][0]["path"] = json!("../outside");
         assert!(verify(directory, &escaping, 3).is_err());

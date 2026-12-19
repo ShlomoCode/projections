@@ -37,7 +37,7 @@ import {
   skippedSummary,
 } from './lib.mjs'
 import {missingReason} from './base-state.mjs'
-import {stageRenderers} from './renderers.mjs'
+import {checkRenderers, stageRenderers} from './renderers.mjs'
 import {stackedBase, stackedNote} from './stacked-base.mjs'
 
 const environment = process.env
@@ -88,7 +88,9 @@ async function download(id, directory) {
   writeFiles(directory, entries)
   const file = path.join(directory, artifactManifest)
   const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
-  checkComparators(manifest, new Map(entries))
+  const files = new Map(entries)
+  checkComparators(manifest, files)
+  checkRenderers(manifest, files)
   return manifest
 }
 

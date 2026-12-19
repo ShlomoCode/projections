@@ -35,7 +35,7 @@ import {
   failureText,
   maxFailureText,
 } from '../src/pull-request/lib.mjs'
-import {rendererChoice, rendererStates, stageRenderers} from '../src/pull-request/renderers.mjs'
+import {checkRenderers, rendererChoice, rendererStates, stageRenderers} from '../src/pull-request/renderers.mjs'
 import {rendererCopy} from '../src/artifact.mjs'
 import {checkIndex, comparisonComment, comparisonMarker} from '../src/pull-request/comment.mjs'
 import {runPullRequest} from '../src/run-pull-request.mjs'
@@ -2547,6 +2547,39 @@ test("only the base branch's push run supplies a custom renderer, and only when 
   )
 })
 
+test("an artifact's renderer files are exactly those its manifest lists, as large as it says", () => {
+  const html = Buffer.from('<!doctype html><title>Flags</title>')
+  const name = rendererCopy('document', sha256(html))
+  const entry = at => ({
+    path: at,
+    status: 'built',
+    inputs: 'a'.repeat(64),
+    document: {sha256: sha256(html), bytes: html.length},
+    manifest: {},
+  })
+  const manifest = {version: 3, runtimes: [], renderers: [entry('renderers/flags')]}
+  checkRenderers(manifest, new Map([[name, html]]))
+  assert.throws(
+    () =>
+      checkRenderers(
+        manifest,
+        new Map([
+          [name, html],
+          ['notices/extra.txt', Buffer.from('x')],
+        ]),
+      ),
+    /Unlisted renderer file notices\/extra\.txt/u,
+  )
+  assert.throws(() => checkRenderers(manifest, new Map()), /doesn't match its manifest/u)
+  const shared = {
+    ...manifest,
+    renderers: [entry('renderers/flags'), {...entry('renderers/other'), document: {sha256: sha256(html), bytes: 1}}],
+  }
+  assert.throws(() => checkRenderers(shared, new Map([[name, html]])), /doesn't match its manifest/u, 'each reference is checked')
+  checkRenderers({version: 2}, new Map([['projections/x.json', html]]))
+  assert.throws(() => checkRenderers({version: 2}, new Map([[name, html]])), /Unlisted renderer file/u, 'an earlier version carries none')
+})
+
 test("the base's renderer files are staged only when their digest and size match, within the contract's limits", () => {
   const inputs = mkdtempSync(path.join(tmpdir(), 'projections-stage-renderers-'))
   const html = Buffer.from('<!doctype html><title>Flags</title>')
@@ -2582,6 +2615,32 @@ test("the base's renderer draws a projection, says so, and says when the pull re
   assert.deepEqual(choose(undefined, {renderer: 'tools/new'}).directory, undefined)
   assert.match(choose(undefined, {renderer: 'tools/new'}).notes[0], /adds the custom renderer tools\/new/u)
   assert.deepEqual(choose({}, {}), {notes: []})
+  // The comment says a pull request changes the renderer even when no extraction changes (render.mjs keeps `change`).
+  assert.match(changed.change, /changes the renderer renderers\/flags/u)
+  assert.equal(drawn.change, undefined)
+  assert.match(choose(undefined, {renderer: 'tools/new'}).change, /adds the custom renderer/u)
+  // A base renderer draws only extractions it presents: a pull request can change a projection's schema.
+  const accepting = {'renderers/flags': {...states['renderers/flags'], accepts: [{schema: 'graph/v0'}]}}
+  const refused = rendererChoice({
+    base: {renderer: 'renderers/flags'},
+    head: {renderer: 'renderers/flags'},
+    states: accepting,
+    heads: {},
+    revision,
+    extractions: [{schema: 'graph/v0'}, {schema: 'database/v0'}],
+  })
+  assert.deepEqual(refused, {notes: ["The base's renderer Flags doesn't present database/v0, so the built-in renderer draws."]})
+  assert.equal(
+    rendererChoice({
+      base: {renderer: 'renderers/flags'},
+      head: {},
+      states: accepting,
+      heads: {},
+      revision,
+      extractions: [{schema: 'graph/v0'}],
+    }).directory,
+    'renderers/0',
+  )
   const untrusted = rendererChoice({
     base: {renderer: 'renderers/flags'},
     head: {},

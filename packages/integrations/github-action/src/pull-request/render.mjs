@@ -225,10 +225,23 @@ for (const id of ids) {
   const base = bases.get(id)
   const decision = projectionPlan(base, head, withheld.has(id))
   const projection = {id, status: decision.status, notable: Boolean(decision.notable)}
-  const renderer = rendererChoice({base, head, states: plan.renderers ?? {}, heads: plan.headRenderers ?? {}, revision: plan.base.revision})
-  rendererArguments = renderer.directory ? ['--renderer-bundle', path.join(inputs, renderer.directory)] : []
   const headDocument = head?.status === 'extracted' ? documentFile('head', head) : undefined
-  const titled = headDocument ?? (base?.status === 'extracted' ? documentFile('base', base) : undefined)
+  const baseDocument = base?.status === 'extracted' ? documentFile('base', base) : undefined
+  // The base's renderer draws only extractions it presents: a pull request can change a projection's schema.
+  const extractions = [baseDocument, headDocument]
+    .filter(Boolean)
+    .map(file => savedDocument(file).document?.extraction)
+    .filter(extraction => typeof extraction?.schema === 'string')
+  const renderer = rendererChoice({
+    base,
+    head,
+    states: plan.renderers ?? {},
+    heads: plan.headRenderers ?? {},
+    revision: plan.base.revision,
+    extractions,
+  })
+  rendererArguments = renderer.directory ? ['--renderer-bundle', path.join(inputs, renderer.directory)] : []
+  const titled = headDocument ?? baseDocument
   const saved = titled ? savedDocument(titled) : {}
   if (saved.problem) console.log(annotation('warning', `Projection ${id}`, `Its saved document isn't JSON: ${saved.problem}`))
   const title = saved.document?.projection?.title ?? (head ?? base)?.title
@@ -295,6 +308,10 @@ for (const id of ids) {
     }
     if (exportsPrArtifacts) Object.assign(projection, await exportPrArtifact(id, drawing))
   } else if (drawing) projection.notes = [`Not drawn: at most ${maxDrawn} projections are.`]
+  else if (renderer.change && projection.status === 'unchanged') {
+    // A pull request that changes only the renderer changes no extraction: the comment still says so.
+    Object.assign(projection, {notable: true, notes: [renderer.change]})
+  }
   projections.push(projection)
 }
 

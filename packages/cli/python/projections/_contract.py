@@ -80,10 +80,10 @@ MESSAGES = {
     "diagnostic_field_not_positive": "{label}'s {field} must be a whole number from 1, not {value}",
     # Said when a failure's summary is not a nonempty string.
     "fail_needs_summary": "{function} needs a summary, a nonempty string, not {summary}",
-    # Said when a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have.
-    "pass_missing": "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}",
-    # Said when a composition has two passes with one name.
-    "pass_duplicate": "the composition has two passes named `{name}`; its passes are {passes}",
+    # Said when a pipeline puts a stage before, after or in place of one it doesn't have, or removes one it doesn't have.
+    "stage_missing": "the pipeline was to run a stage {place} `{name}`, which it doesn't have; its stages are {stages}",
+    # Said when a pipeline has two stages with one name.
+    "stage_duplicate": "the pipeline has two stages named `{name}`; its stages are {stages}",
     # Said when an extension's extraction lacks an item the built-in's has.
     "extension_lost_item": "The extension lost built-in item {id}",
     # Said when an extension's extraction has an item of the built-in's, changed.
@@ -92,6 +92,8 @@ MESSAGES = {
     "extension_changed_schema": "The extension changed the built-in schema",
     # Said when an extension draws another extraction when run again on the same input.
     "extension_not_deterministic": "The extension is not deterministic",
+    # Said when an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID.
+    "extension_ambiguous_previous_id": "Ambiguous previous ID {id}",
     # Said when a value to write as JSON holds a number JSON cannot hold.
     "number_not_finite": "JSON numbers are finite, not {value}",
     # Said when a basis has no parts, or too many.

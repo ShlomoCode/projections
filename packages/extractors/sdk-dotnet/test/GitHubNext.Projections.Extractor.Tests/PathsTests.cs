@@ -52,6 +52,24 @@ public sealed class PathsTests : IDisposable
     }
 
     [Fact]
+    public void ANamedPipeIsNotReadAsAFile()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Opened without waiting for a writer, it is refused rather than read as empty.
+        using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", Path.Join(root, "pipe")))
+        {
+            mkfifo.WaitForExit();
+        }
+
+        Assert.Throws<IOException>(() => RepositoryPaths.ReadFile(Path.Join(root, "pipe"), 100));
+        Assert.Throws<IOException>(() => Request("{}").ReadBytes("pipe"));
+    }
+
+    [Fact]
     public void AFileIsReadWithinItsBound()
     {
         Write("big.txt", new string('x', 100));
@@ -96,6 +114,21 @@ public sealed class PathsTests : IDisposable
         Assert.Throws<IOException>(() => NoFollow.OpenRead(Path.Join(root, "swapped.txt")));
         // A directory opens on Unix and is refused as one; Windows refuses to open it at all.
         Assert.Throws<IOException>(() => NoFollow.OpenRead(root));
+    }
+
+    [Fact]
+    public void AFileIsOpenedBeneathTheRootWithoutFollowingASymlinkedDirectory()
+    {
+        Write("real/nested/a.txt", "a");
+        Symlink("swapped", "real");
+
+        using (NoFollow.OpenBeneath(root, "real/nested/a.txt"))
+        {
+        }
+
+        // As if `swapped` had become a symlink after the path was checked: it is never followed.
+        Assert.Throws<IOException>(() => NoFollow.OpenBeneath(root, "swapped/nested/a.txt"));
+        Assert.Throws<IOException>(() => NoFollow.OpenBeneath(root, "real/nested"));
     }
 
     [Fact]

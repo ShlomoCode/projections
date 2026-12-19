@@ -25,9 +25,6 @@ func main() {
 	families := map[string]func(json.RawMessage) (any, error){
 		"protocol":     protocol,
 		"round-trip":   roundTrip,
-		"files":        files,
-		"canonical":    canonical,
-		"generations":  generations,
 		"composition":  composition,
 		"preservation": preservation,
 		"contract":     contract,

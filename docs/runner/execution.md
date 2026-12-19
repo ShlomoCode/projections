@@ -168,9 +168,10 @@ directory holding the revision being examined (with the project at
 `request.repository.project` inside it). Extractors must therefore read
 repository files through `request.repository.root`. When a toolchain runs on a
 temporary copy, it borrows installed dependencies from your checkout via
-`request.repository.checkout`; there are no hidden fixture inputs or automatic
-dependency repairs, and any installed-language executable argv extractor works
-without an SDK.
+`request.repository.checkout`, and Node resolves its imports from your
+checkout's installed packages, linked into the copy; there are no hidden fixture
+inputs or automatic dependency repairs, and any installed-language executable
+argv extractor works without an SDK.
 
 One consequence is worth keeping in mind: **any file read relative to the
 working directory or the extractor's own location comes from the definition
@@ -407,6 +408,27 @@ extracts and compares, more for many small entities than for a few large ones
 graph renderers draw at most 500 entities at once and fold the rest, so drawing
 a large graph costs little more than drawing a small one.
 
+## Extractor memory
+
+A built-in extractor runs as its own process, and that process may hold at most
+4 GiB of memory by default; `PROJECTIONS_EXTRACTOR_MEMORY_BYTES` sets another
+ceiling, in bytes, for every built-in on this machine. The runner measures the
+process as it runs (its physical footprint on macOS, its resident set on Linux,
+its private bytes on Windows) and stops it as soon as it holds more. The
+extraction fails, naming the extractor, the ceiling and how to raise it, and the
+rest of the run continues as it does after any extraction that fails. The
+default is about 100 times the largest any built-in holds on its test fixtures
+(39 MiB, `code-statistics`), with room for large repositories, and below what a
+CI runner or a laptop has, so a runaway extraction fails rather than the
+machine.
+
+The ceiling counts only that process, never the tools it starts, such as the Go,
+.NET or Node helpers some built-ins run, which their timeout bounds instead.
+It's what bounds a built-in's [conventions](../contracts/conventions.md): their
+CEL hooks run in that process, where a cost budget bounds the work they do and
+this ceiling bounds the memory. A custom extractor isn't measured: it relies on
+its own limits.
+
 What an extractor writes to stderr never fails it, however long. The runner
 keeps the last 1 MiB, which errors show, and writes all of it to a log under the
 per-user cache's `logs/` directory, which keeps the latest 32; an error names
@@ -450,7 +472,13 @@ enforced or verified:
   only the scope and compares the results. If they match, the scope is recorded
   as verified for that definition digest in `scopes/<repository>.json` inside
   the per-user cache; if they differ, it warns and lists what changed so you
-  know the extractor read outside its scope. CI runs `check` as well.
+  know the extractor read outside its scope. The copy borrows your installed
+  packages; when one of them links to the repository's own source outside the
+  scope and the extractor's own code (an npm workspace package), the scoped run
+  could read that source from your working tree, so `check` warns and names the
+  package rather than verifying the scope, and drops any earlier verification.
+  Its "Reads through repository.root" step warns the same way when such a
+  package is outside the extractor's own code. CI runs `check` as well.
 
 When a scope is enforced (a built-in reading through the SDK) or verified, the
 [extraction cache](caches.md#extraction-cache) keys the extraction by the

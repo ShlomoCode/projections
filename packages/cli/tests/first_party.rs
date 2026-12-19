@@ -58,6 +58,14 @@ fn python_toolchain() -> bool {
 
 /// Whether the TypeScript extractors' toolchain is present: Node.js on PATH and
 /// the built Node helper.
+/// Whether Node runs, for `mcp-server`'s fixture server.
+fn node() -> bool {
+    Command::new("node")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
 fn node_toolchain() -> bool {
     let helper = extractors().join("typescript-support/dist/extractor.mjs");
     helper.is_file()
@@ -135,6 +143,10 @@ fn cases(root: &Path) -> Vec<(&'static str, Value)> {
     copy(&fixtures("laravel-routes").join("helpdesk/v2"), &root.join("laravel"));
     copy(&fixtures("go-orm-schema").join("forge/v2"), &root.join("go-orm"));
     copy(&fixtures("sql-schema").join("billing/v2"), &root.join("sql"));
+    copy(
+        &fixtures("drizzle-schema").join("library/postgresql/1.0/drizzle"),
+        &root.join("drizzle/migrations"),
+    );
     copy(&fixtures("openapi-spec").join("petstore/after"), &root.join("openapi"));
     copy(&fixtures("graphql-schema").join("storefront/after"), &root.join("graphql"));
     copy(&fixtures("scip-file-references").join("scip-typescript"), &root.join("scip"));
@@ -212,6 +224,7 @@ fn cases(root: &Path) -> Vec<(&'static str, Value)> {
         ("laravel-routes", json!({"application": "laravel"})),
         ("go-orm-schema", json!({"paths": ["go-orm"]})),
         ("sql-schema", json!({"migrations": "sql/db/migrations"})),
+        ("drizzle-schema", json!({"out": "drizzle/migrations"})),
         ("openapi-spec", json!({"document": "openapi/openapi.yaml"})),
         ("graphql-schema", json!({"paths": ["graphql/schema/*.graphql"]})),
         ("renderer-scenarios", json!({"include": ["scenarios/**/scenarios.json"]})),
@@ -255,6 +268,11 @@ fn cases(root: &Path) -> Vec<(&'static str, Value)> {
             "command-output",
             json!({"commands": [{"id": "greeting", "label": "Greeting", "command": ["/bin/sh", "-c", "printf 'hello\\n'"]}]}),
         ));
+    }
+    if node() {
+        // The fixture server, a dependency-free Node script, started by its own command.
+        copy(&fixtures("mcp-server").join("notes/after"), &root.join("mcp"));
+        cases.push(("mcp-server", json!({"command": ["node", "server.mjs"], "directory": "mcp"})));
     }
     if python_toolchain() {
         copy(&fixtures("python-public-api").join("tinyconf"), &root.join("python-api"));
@@ -339,6 +357,7 @@ fn every_built_in_extractor_runs_identically_as_a_custom_extractor_command() {
         .filter(|id| cfg!(unix) || !["go-public-api", "go-request-flows", "command-output"].contains(id))
         .filter(|id| node_toolchain() || !["typescript-public-api", "effect-di"].contains(id))
         .filter(|id| python_toolchain() || *id != "python-public-api")
+        .filter(|id| node() || *id != "mcp-server")
         .collect();
     assert_eq!(covered, expected, "every built-in extractor is compared");
 

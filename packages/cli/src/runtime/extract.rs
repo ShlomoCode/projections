@@ -73,7 +73,10 @@ impl Runner {
         let outside = super::executables::reads_outside_the_tree(definition, |path| examined.is_regular(path));
         // Nor is a run that skips its prepare steps, for want of --trust.
         let skips = self.skips_preparation(program, definition, files_only)?;
-        let key = (self.cache.is_some() && !observed && !outside && !skips && (files_only || examined.is_commit()))
+        // Nor one lent the working tree's installed packages, whatever its determinism: what it loads from them is
+        // nothing the key holds.
+        let cacheable = self.cache.is_some() && !observed && !outside && !skips && (files_only || examined.is_commit());
+        let key = (cacheable && !self.may_lend(examined, program, definition)?)
             .then(|| self.cache_key(examined, program, definition, &definition_digest, files_only))
             .transpose()?;
         // A commit's official extraction is the run its CI published: it comes
@@ -334,10 +337,17 @@ impl Runner {
         // Stdout is the extraction, bounded by the definition; stderr is never a
         // failure, its end kept and the rest written to this run's log.
         let log = super::limits::extraction_log(self, definition);
+        // A built-in extractor's own process, run here, may hold only so much memory: its conventions' hooks run in
+        // it, bounded by their cost budget in work but not in what CEL allocates. A container has its own limits.
+        let memory = match (custom, &self.isolation) {
+            (false, None) => Some(super::limits::extractor_memory()?),
+            _ => None,
+        };
         let bounds = super::process::Bounds {
             stdout: usize::try_from(super::limits::output_bytes(definition)).unwrap_or(usize::MAX),
             drain: usize::try_from(super::limits::MAX_OUTPUT_BYTES).unwrap_or(usize::MAX),
             log: log.as_deref(),
+            memory: memory.as_ref().map(|(ceiling, source)| (*ceiling, source.as_str())),
         };
         let output = if let Some((engine, image)) = &self.isolation {
             self.run_container(

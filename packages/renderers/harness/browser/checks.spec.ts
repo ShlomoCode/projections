@@ -8,10 +8,6 @@ import {everyScenario, stress} from './scenarios.js'
 const canvasBoundaries =
   "The graph canvas routes relationships round cards, not yet round its compound boundaries: some run along a boundary's outline, over its heading or through a boundary that holds neither end. routeBoxEdge keeps to boundaries; the canvas's router doesn't use them yet."
 
-/** Why every database scenario fails `extraction-status`, until its layout drops the status cells outside a comparison. */
-const databaseStatusRoom =
-  "The database renderer's absolute layout measures a status glyph cell into every column row, and a status cell into each table's name bar, in an extraction too: dropping them there changes the widths its layout engine measures and shares, a change of its own."
-
 /**
  * Why the dependency-injection renderer fails `wrap-before-cut`, until its cards wrap: it draws its own SVG cards at a
  * fixed size and cuts a service's contract and implementation to one line each (`truncate` in its card.tsx).
@@ -22,9 +18,6 @@ const diFixedCards =
 /** Why the file-packing renderer fails `wrap-before-cut`, until its labels wrap in cells tall enough to hold them. */
 const filePackingCells =
   "The file-packing renderer sizes each cell by its data, so a label can't grow its cell, and cuts a file or folder's name to one line even in a cell tall enough to hold it on two or three."
-
-/** Every database scenario: each presents an extraction with that room (`databaseStatusRoom`). */
-const databaseScenarios = everyScenario.filter(({directory}) => directory === 'database').map(({key}) => key)
 
 /**
  * A known failure of a scoped part of a check: only the failure details `waives` accepts are waived, so any other
@@ -71,6 +64,20 @@ function wrapsAtBefore(detail: string): boolean {
 const breaksBeforeInsertedComma = (detail: string) =>
   /^In the diff at [a-z ]+ width: pre\.api-signature\.pk-label breaks a line inside a word, at "[^"|]*\|, /u.test(detail)
 
+/** Why the database renderer's links fail `link-shape`: its own corners take the room each leg leaves, not the kit's turn. */
+const databaseCorners =
+  "The database renderer rounds its links' corners itself, as large as each leg allows, rather than with the kit's standard turns (orthogonalSpline)."
+
+/** Why two relationships drawn as one labelled arrow fail `link-shape`: the arrow averages their two routes. */
+const averagedArrow =
+  "Two relationships drawn as one labelled arrow follow the average of their two routes, so where those differ its turns aren't quarter turns."
+
+/**
+ * Advisory checks the built-in renderers are held to here: what they report fails as a failing check's would, so the
+ * routes listed in `knownIssues` are the only ones left to change.
+ */
+const heldAdvice: ReadonlySet<CheckId> = new Set(['link-shape'])
+
 /**
  * Known failures of the built-in checks, each with its cause, or scoped to the details it explains. A listed check
  * must still fail, so fixing the renderer means removing its entry here.
@@ -99,11 +106,9 @@ const knownIssues: Record<string, Partial<Record<CheckId, string | ScopedIssue>>
     'neutral-endpoints':
       "A card's service name is truncated to leave room for its lifetime pill as wide as either revision draws it: ArchiveTaskHandler's lifetime changes from Scoped to Transient, so at Before its IRequestHandler<ArchiveTaskCommand> is cut shorter than Before alone cuts it. (Its wrapped layer's arrows may also share runs, which the renderer's routing test lists.)",
   },
-  ...Object.fromEntries(databaseScenarios.map(key => [key, {'extraction-status': databaseStatusRoom}])),
   'database/prisma-licensing': {
     'neutral-endpoints':
       'Every stage shares one card width, from the ranks of all of them: the arriving Refund table adds a rank, so at Before the cards are narrower than Before alone draws them and User.currentLicenseId wraps.',
-    'extraction-status': databaseStatusRoom,
   },
   'api/laravel-helpdesk': {
     'text-breaks': {
@@ -120,8 +125,40 @@ const knownIssues: Record<string, Partial<Record<CheckId, string | ScopedIssue>>
         'Every stage shares one card width, from the ranks of all of them: the arriving categories and ticket_events tables add a rank, so at Before the cards are narrower than Before alone draws them and a column typed unsignedBigInteger wraps.',
       waives: wrapsAtBefore,
     },
-    'extraction-status': databaseStatusRoom,
   },
+  'database/sql-circulation': {
+    'neutral-endpoints': {
+      cause:
+        'Every stage shares one card width, from the ranks of all of them: the arriving circulation.renewals table adds a rank, so at Before the cards are narrower than Before alone draws them and the longest types (timestamp without time zone, circulation.checkout_state) wrap.',
+      waives: wrapsAtBefore,
+      // Linux's fonts still fit them on one line in the narrower cards; macOS's don't.
+      platforms: ['darwin'],
+    },
+  },
+}
+
+/** Today's routes that `link-shape` advises on, by scenario, apart from `knownIssues` since those scenarios list others. */
+const routeShapeIssues: Readonly<Partial<Record<string, string>>> = {
+  'database/cleanup': databaseCorners,
+  'database/django-library': databaseCorners,
+  'database/django-migrations': databaseCorners,
+  'database/drizzle-library': databaseCorners,
+  'database/ecto-storefront': databaseCorners,
+  'database/go-orm-forge': databaseCorners,
+  'database/invoicing': databaseCorners,
+  'database/laravel-helpdesk': databaseCorners,
+  'database/large-schema': databaseCorners,
+  'database/organizations': databaseCorners,
+  'database/payments': databaseCorners,
+  'database/prisma-licensing': databaseCorners,
+  'database/prisma-lists': databaseCorners,
+  'database/prisma-partners': databaseCorners,
+  'database/prisma-shop': databaseCorners,
+  'database/sql-billing': databaseCorners,
+  // Until database links take the kit's one route primitive (#821, part 2).
+  'database/sql-circulation': databaseCorners,
+  'graph/aspire-branches': averagedArrow,
+  'graph/aspire-ordering': averagedArrow,
 }
 
 /**
@@ -153,10 +190,12 @@ for (const [index, {key}] of everyScenario.entries()) {
       test.slow()
       const checks = checksOf(part, count)
       const known = Object.fromEntries(
-        Object.entries(knownIssues[key] ?? {}).filter(([id, issue]) => checks.some(check => check === id) && applies(issue)),
+        Object.entries({...knownIssues[key], ...(routeShapeIssues[key] ? {'link-shape': routeShapeIssues[key]} : {})}).filter(
+          ([id, issue]) => checks.some(check => check === id) && applies(issue),
+        ),
       )
       const results = await checkScenario(page, harnessInspector(), key, {checks})
-      const failures = results.filter(result => result.status === 'fail')
+      const failures = results.filter(result => result.status === 'fail' || (result.status === 'advice' && heldAdvice.has(result.id)))
       /** Whether a known issue waives `detail` of its check: every detail, or only those it is scoped to. */
       const waived = (issue: string | ScopedIssue | undefined, detail: string) =>
         typeof issue === 'string' || (issue?.waives(detail) ?? false)

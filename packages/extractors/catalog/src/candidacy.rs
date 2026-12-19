@@ -2,11 +2,15 @@
 //! that propose definitions without running it (`projections explore`). They are the extractor's own rules, exposed by
 //! its crate, so a caller calls them rather than restating them and can't drift from the extractor.
 
+pub use projections_extractor_drizzle_schema::{is_config as is_drizzle_config, migration_root as drizzle_migrations};
 /// Whether a GraphQL file defines or extends part of a schema, rather than holding only operations and fragments, which
 /// `graphql-schema` reads.
 pub use projections_extractor_graphql_schema::declares_schema as declares_graphql_schema;
 /// Whether a YAML file declares a Kubernetes object, which `kubernetes-resources` needs one to.
 pub use projections_extractor_kubernetes_resources::declares_object as declares_kubernetes_object;
+/// Which MCP servers `mcp-server` can start without asking anyone: a project that depends on an MCP SDK or publishes a
+/// server manifest, and the stdio entry points that run its own code.
+pub use projections_extractor_mcp::detect as mcp_server;
 /// How `php-public-api` reads a Composer package's sources from `composer.json`, and tells a library from an
 /// application.
 pub use projections_extractor_php_public_api::composer as php_public_api;

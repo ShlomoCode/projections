@@ -103,7 +103,7 @@ pub fn oversize_notice(request: &Request, page: usize) -> Result<String> {
     };
     let mebibytes = |bytes: usize| format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0));
     Ok(format!(
-        "Drawn with the built-in renderer for its schema: with the custom renderer {} ({}), this page would be {}, over GitHub's {} limit for an artifact. Keep the renderer's build under {}, or view this comparison locally with `projections compare --trust`.",
+        "The custom renderer {} ({}) would make this page {}, over GitHub's {} limit for an artifact. Keep the renderer's build under {}, or view this comparison locally with projections compare --trust.",
         custom.title,
         mebibytes(custom.html.len()),
         mebibytes(page),
@@ -148,7 +148,7 @@ mod tests {
         );
         assert_eq!(
             oversize_notice(&request(&document, None), 17_930_000).unwrap(),
-            "Drawn with the built-in renderer for its schema: with the custom renderer Service map (3.0 MiB), this page would be 17.1 MiB, over GitHub's 16 MiB limit for an artifact. Keep the renderer's build under 4 MiB, or view this comparison locally with `projections compare --trust`."
+            "The custom renderer Service map (3.0 MiB) would make this page 17.1 MiB, over GitHub's 16 MiB limit for an artifact. Keep the renderer's build under 4 MiB, or view this comparison locally with projections compare --trust."
         );
     }
 }

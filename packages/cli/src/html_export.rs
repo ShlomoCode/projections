@@ -345,9 +345,14 @@ pub fn export(request: &Request) -> Result<Exported> {
         Some(artifact) => pr_artifact::html(&request.document, artifact, &data, &notices, &script, &style),
         None => file_html(&request.document, &data, &notices, &script, &style),
     };
+    // The page adds what it shows instead (the host's notice); the command's note says it.
+    let notices = match (&request.withhold, withheld) {
+        (Some(_), Some(reason)) => vec![format!("{reason} The page uses the built-in renderer for its schema instead.")],
+        (_, withheld) => withheld.into_iter().collect(),
+    };
     Ok(Exported {
         html: html.into_bytes(),
-        notices: withheld.into_iter().collect(),
+        notices,
     })
 }
 

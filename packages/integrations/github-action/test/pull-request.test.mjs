@@ -35,7 +35,8 @@ import {
   failureText,
   maxFailureText,
 } from '../src/pull-request/lib.mjs'
-import {rendererChoice, rendererStates} from '../src/pull-request/renderers.mjs'
+import {rendererChoice, rendererStates, stageRenderers} from '../src/pull-request/renderers.mjs'
+import {rendererCopy} from '../src/artifact.mjs'
 import {checkIndex, comparisonComment, comparisonMarker} from '../src/pull-request/comment.mjs'
 import {runPullRequest} from '../src/run-pull-request.mjs'
 import {fakeGitHub, zip} from './fake-pull-request-api.mjs'
@@ -2544,6 +2545,29 @@ test("only the base branch's push run supplies a custom renderer, and only when 
     rendererStates({...manifest, renderers: [{...module, module: built.document, runtime: []}]}, true)['renderers/flags'].problem,
     /shared runtimes/u,
   )
+})
+
+test("the base's renderer files are staged only when their digest and size match, within the contract's limits", () => {
+  const inputs = mkdtempSync(path.join(tmpdir(), 'projections-stage-renderers-'))
+  const html = Buffer.from('<!doctype html><title>Flags</title>')
+  const digest = sha256(html)
+  mkdirSync(path.dirname(path.join(inputs, 'base', rendererCopy('document', digest))), {recursive: true})
+  writeFileSync(path.join(inputs, 'base', rendererCopy('document', digest)), html)
+  const manifest = document => ({
+    version: 3,
+    trust: true,
+    subject: {kind: 'push'},
+    renderers: [{path: 'renderers/flags', status: 'built', inputs: 'a'.repeat(64), document, manifest: {title: 'Flags'}}],
+  })
+  const staged = stageRenderers(manifest({sha256: digest, bytes: html.length}), inputs, true)['renderers/flags']
+  assert.equal(staged.directory, path.join('renderers', '0'))
+  assert.deepEqual(readFileSync(path.join(inputs, staged.directory, 'index.html')), html)
+  const oversize = stageRenderers(manifest({sha256: digest, bytes: 9 * 1024 * 1024}), inputs, true)['renderers/flags']
+  assert.equal(oversize.directory, undefined)
+  assert.match(oversize.problem, /larger than the 8388608 bytes an artifact may carry/u)
+  const wrong = stageRenderers(manifest({sha256: 'f'.repeat(64), bytes: html.length}), inputs, true)['renderers/flags']
+  assert.equal(wrong.problem, "its files aren't in the base artifact")
+  rmSync(inputs, {recursive: true, force: true})
 })
 
 test("the base's renderer draws a projection, says so, and says when the pull request changes or adds one", () => {

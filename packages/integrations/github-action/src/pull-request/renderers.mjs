@@ -1,7 +1,7 @@
 // The base's custom renderers in a pull request's comparison (compare/action.yml): which may draw, staged by
 // resolve.mjs from the base artifact, and which draws each projection, with what the comment says about it. Only the
 // base branch's push run supplies a renderer, and only when it granted trust (docs/design/renderers-from-source.md).
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
+import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs'
 import path from 'node:path'
 import {artifactContract} from '../artifact-contract.generated.mjs'
 import {rendererCopy} from '../artifact.mjs'
@@ -92,7 +92,13 @@ export function stageRenderers(manifest, inputs, enabled) {
     }
     delete state.draw
     const read = (kind, file) => {
-      const bytes = readFileSync(path.join(inputs, 'base', rendererCopy(kind, file.sha256)))
+      const location = path.join(inputs, 'base', rendererCopy(kind, file.sha256))
+      // The manifest's size is checked against the contract's before reading, and the file's against both.
+      const maximum = artifactContract.renderer.files[kind].maxBytes
+      if (!(file.bytes <= maximum) || statSync(location).size !== file.bytes) {
+        throw new Error(`its ${kind} is larger than the ${maximum} bytes an artifact may carry, or than its manifest says`)
+      }
+      const bytes = readFileSync(location)
       if (sha256(bytes) !== file.sha256 || bytes.length !== file.bytes) {
         throw new Error(`its ${kind} doesn't match the base artifact's manifest`)
       }

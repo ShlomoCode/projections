@@ -96,8 +96,8 @@ export function parameterSegments(
   const steps = alignSequences(beforeKeys, afterKeys, String, unlimited).steps
   // A key both revisions have, its text the same: a parameter that, outside their common order, moved. One that also
   // changed is removed from its old place and added at its new one, so neither version is hidden.
-  const texts = (text: string, list: WrittenParameters, keys: readonly string[]) =>
-    new Map(list.parameters.map((written, index) => [keys[index], text.slice(written.start, written.end)]))
+  const texts = (text: string, list: WrittenParameters, keyed: readonly string[]) =>
+    new Map(list.parameters.map((written, index) => [keyed[index], text.slice(written.start, written.end)]))
   const wasText = texts(before, was, beforeKeys),
     nowText = texts(after, now, afterKeys)
   const shared = new Set(beforeKeys.filter(key => wasText.get(key) !== undefined && wasText.get(key) === nowText.get(key)))

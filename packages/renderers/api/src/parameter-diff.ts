@@ -5,7 +5,7 @@ import {alignSequences} from '@githubnext/projections-renderer-sdk/presentation'
 import type {Signature} from './contract-shapes.js'
 import {writtenParameters, type WrittenParameter, type WrittenParameters} from './parameters.js'
 import type {Side} from './signature.js'
-import {pushSeparator, tokenSegments, type Push} from './token-segments.js'
+import {pushMovedSeparator, pushSeparator, tokenSegments, type Push} from './token-segments.js'
 import {unlimited} from './tokens.js'
 
 /** One revision's overload: its text and where its parameters are written in it. */
@@ -62,13 +62,12 @@ function gapParts(text: string, from: number, to: number, items: readonly GapIte
 function pushItems(parts: ReturnType<typeof gapParts>['parts'], side: Side, leading: boolean, push: Push): void {
   const own = side === 'before' ? 'removed' : 'added'
   for (const {item, text, separator} of parts) {
-    const kind = item.moved ? 'moved' : own
     // A moved parameter's Before place is left out of the merged line with its separator; its After place's separator is
     // After's text alone, drawn plain like an added one's.
-    const separatorKind = item.moved && side === 'before' ? 'moved' : own
-    const pushOwn = () => pushSeparator(separator, separatorKind, push, separatorKind === 'moved' ? side : undefined)
+    const pushOwn = () =>
+      item.moved && side === 'before' ? pushMovedSeparator(separator, leading, push) : pushSeparator(separator, own, push)
     if (leading) pushOwn()
-    push(text, kind, item.moved ? {side} : {})
+    push(text, item.moved ? 'moved' : own, item.moved ? {side} : {})
     if (!leading) pushOwn()
   }
 }
@@ -95,8 +94,13 @@ export function parameterSegments(
   if (!keys) return false
   const [beforeKeys, afterKeys] = keys
   const steps = alignSequences(beforeKeys, afterKeys, String, unlimited).steps
-  // A key both revisions have: a parameter that, outside their common order, moved.
-  const shared = new Set(beforeKeys.filter(key => afterKeys.includes(key)))
+  // A key both revisions have, its text the same: a parameter that, outside their common order, moved. One that also
+  // changed is removed from its old place and added at its new one, so neither version is hidden.
+  const texts = (text: string, list: WrittenParameters, keys: readonly string[]) =>
+    new Map(list.parameters.map((written, index) => [keys[index], text.slice(written.start, written.end)]))
+  const wasText = texts(before, was, beforeKeys),
+    nowText = texts(after, now, afterKeys)
+  const shared = new Set(beforeKeys.filter(key => wasText.get(key) !== undefined && wasText.get(key) === nowText.get(key)))
   const a: Written = {text: before, list: was},
     b: Written = {text: after, list: now}
 
@@ -111,10 +115,12 @@ export function parameterSegments(
       gapParts(written.text, previous?.[at].end ?? written.list.open, next?.[at].start ?? written.list.close, items, leading)
     const one = side(a, gapBefore, 'before'),
       other = side(b, gapAfter, 'after')
-    if (!leading) tokenSegments(one.joint, other.joint, push)
+    // Beside a parameter added or removed, the joint changes only because it was (`self` gaining `, timeout`).
+    const joint = () => tokenSegments(one.joint, other.joint, push, gapBefore.length + gapAfter.length > 0)
+    if (!leading) joint()
     pushItems(one.parts, 'before', leading, push)
     pushItems(other.parts, 'after', leading, push)
-    if (leading) tokenSegments(one.joint, other.joint, push)
+    if (leading) joint()
     gapBefore = []
     gapAfter = []
   }

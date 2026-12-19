@@ -289,3 +289,27 @@ test('a run of changes split only by quiet separators still counts once for the 
   assert.ok(segments.some(segment => segment.quiet))
   assert.equal(signatureLayout(segments), 'inline')
 })
+
+test('a parameter both moved and changed is removed and added, so neither version is hidden', () => {
+  assert.deepEqual(marks(merged('f(a: A, b: B, c: C): void', ['a', 'b', 'c'], 'f(c: D, a: A, b: B): void', ['c', 'a', 'b'])), [
+    '+c: D',
+    '-c: C',
+  ])
+})
+
+test("a receiver the contract leaves out doesn't make the separator after it a change", () => {
+  assert.deepEqual(marks(merged('def close(self) -> None', [], 'def close(self, timeout: int) -> None', ['timeout'])), ['+timeout: int'])
+  assert.deepEqual(marks(merged('def close(self, timeout: int) -> None', ['timeout'], 'def close(self) -> None', [])), ['-timeout: int'])
+})
+
+test('punctuation inside a single-quoted value is value, not a separator', () => {
+  assert.deepEqual(marks(signatureSegments("def f(sep: str = 'a,b') -> None", "def f(sep: str = 'c;d') -> None")), ['-a,b', '+c;d'])
+})
+
+test('a keyword-only marker lost with a move still shows as removed', () => {
+  const segments = merged('def f(a: A, b: B, *, c: C) -> None', ['a', 'b', 'c'], 'def f(c: C, a: A, b: B) -> None', ['c', 'a', 'b'])
+  assert.deepEqual(marks(segments), ['~c: C', '-*'])
+  // The merged line reads `f(c: C, a: A, b: B, ~~*~~)`.
+  const markup = renderToStaticMarkup(createElement(Segments, {segments}))
+  assert.equal(plain(markup), 'def f(c: C, a: A, b: B, *) -&gt; None')
+})

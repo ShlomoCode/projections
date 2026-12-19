@@ -6,8 +6,15 @@
  */
 const beforeString = /[=([{,:]/u
 
+/** What can come right before a generic's `<` (`Array<T>`, `f<T>`): an operator (`a < b`) follows a space. */
+const generic = /[\p{L}\p{N}_$]/u
+
 /** The last non-space character before `at`. */
-const previousCharacter = (text: string, at: number): string => text.slice(0, at).trimEnd().at(-1) ?? ''
+function previousCharacter(text: string, at: number): string {
+  let index = at - 1
+  while (index >= 0 && /\s/u.test(text.charAt(index))) index--
+  return text.charAt(index)
+}
 
 /**
  * Whether a `'` at `at` opens a string: after `=`, an opening bracket, or a `,` or `:` outside a generic, with a `'` after
@@ -18,4 +25,25 @@ export function opensString(text: string, at: number, innermost: string | undefi
   if (!beforeString.test(previous) || ((previous === ',' || previous === ':') && innermost === '<')) return false
   const end = text.indexOf("'", at + 1)
   return end > at && !text.slice(at + 1, end).includes('\n')
+}
+
+/**
+ * Which of a text's characters are in a single-quoted string, its quotes too (`opensString`): a `,` or `;` there is part
+ * of a value (`'a,b'`), not a separator. Brackets are followed only to tell a generic's lifetimes (`<'a, 'b>`) apart.
+ */
+export function singleQuoted(text: string): boolean[] {
+  const inside = Array.from({length: text.length}, () => false)
+  const open: string[] = []
+  for (let at = 0; at < text.length; at++) {
+    const character = text.charAt(at)
+    if (character === "'" && opensString(text, at, open.at(-1))) {
+      const end = text.indexOf("'", at + 1)
+      inside.fill(true, at, end + 1)
+      at = end
+    } else if (character === '<') {
+      if (generic.test(text.charAt(at - 1))) open.push(character)
+    } else if ('([{'.includes(character)) open.push(character)
+    else if (')]}'.includes(character) || (character === '>' && !'-='.includes(text.charAt(at - 1)))) open.pop()
+  }
+  return inside
 }

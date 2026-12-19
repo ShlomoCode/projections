@@ -5,6 +5,7 @@ import {cliBinary, unmet} from './needs.ts'
 import {linkProblems} from './links.ts'
 import {decisionProblems} from './decisions.ts'
 import {dotnetPlan} from './dotnet.ts'
+import {factsPlan} from './facts-gate.ts'
 import {crateName, inDependencyOrder, npmName, readmeProblems, type Unit, unitsAt} from './packages.ts'
 import {parseConsidered, parseFormatCheck, parseProblems, parseStalePages, tail, type Problem} from './problems.ts'
 import {display, onPath, posix, run, type Command} from './repo.ts'
@@ -93,10 +94,6 @@ function releaseFragmentsPlan(context: GateContext): Plan {
       })),
   }
 }
-
-/** Whether a change reaches the facts compatibility gate: a published schema (the schemas workspace) or the gate. */
-const touchesFacts = (affected: Affected) =>
-  affected.changed.includes('packages/schemas') || affected.unowned.some(path => path.startsWith('tools/scripts/check-facts-compatibility'))
 
 /** gofmt and go vet over each Go module, as problems; without Go, a problem in CI and a skip elsewhere. */
 function goPlan(context: GateContext): Plan {
@@ -269,12 +266,8 @@ export const gates: Gate[] = [
   {
     name: 'facts',
     fast: true,
-    description:
-      'Every fact kind stable in the last release changes only additively: its schema compared with the release tag’s (npm run check:facts)',
-    plan: context =>
-      context.affected && !touchesFacts(context.affected)
-        ? {skip: 'no facts schema or the gate changed'}
-        : {commands: [npm('run', '--silent', 'check:facts')]},
+    description: 'Fact kinds stable in the last release change only additively (npm run check:facts)',
+    plan: factsPlan,
   },
   {
     name: 'changelog',

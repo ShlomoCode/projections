@@ -148,9 +148,10 @@ internal static class BuildFailure
     /// <summary>
     /// The project MSBuild names at the end of a line (<c>… [/w/src/App [test]/App.csproj]</c>), and the line before it:
     /// the first <c> [</c> opening an absolute path to a project or solution file that runs to the line's closing
-    /// <c>]</c> without closing a field before it (<c>] [</c>), so a bracketed path the message ends with
-    /// (<c>[/w/lib/A.dll]</c>) stays the message's, and brackets in the project's own path
-    /// (<c>[/w/App [test]/App.csproj]</c>, <c>[/w/App [/src/App.csproj]</c>) don't cut it short. A multi-targeted
+    /// <c>]</c> without closing a field before it (<c>] [</c> and another absolute path), so a bracketed path the message
+    /// ends with (<c>[/w/lib/A.dll]</c>) stays the message's, and brackets in the project's own path
+    /// (<c>[/w/App [test]/App.csproj]</c>, <c>[/w/App [/src/App.csproj]</c>, <c>[/w/Lib [test] [net8]/Lib.csproj]</c>)
+    /// don't cut it short. A multi-targeted
     /// project's build context after it (<c>App.csproj::TargetFramework=net8.0</c>) isn't its path.
     /// </summary>
     private static (string Before, string Project)? ProjectSuffix(string line)
@@ -169,7 +170,7 @@ internal static class BuildFailure
             }
 
             var suffix = line[(at + 2)..innerEnd];
-            if (suffix.Contains("] [", StringComparison.Ordinal))
+            if (ClosesAField(suffix))
             {
                 continue;
             }
@@ -183,6 +184,20 @@ internal static class BuildFailure
         }
 
         return null;
+    }
+
+    /// <summary>Whether <paramref name="suffix" /> closes a bracketed field and opens another absolute path (<c>] [/…</c>).</summary>
+    private static bool ClosesAField(string suffix)
+    {
+        for (var end = suffix.IndexOf("] [", StringComparison.Ordinal); end >= 0; end = suffix.IndexOf("] [", end + 1, StringComparison.Ordinal))
+        {
+            if (Absolute(suffix[(end + 3)..]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether <paramref name="path" /> is absolute on any platform MSBuild runs on: <c>/…</c>, <c>\\server\…</c> or <c>C:\…</c>.</summary>

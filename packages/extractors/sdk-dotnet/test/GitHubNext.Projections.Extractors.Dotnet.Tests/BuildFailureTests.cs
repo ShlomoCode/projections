@@ -47,6 +47,9 @@ public sealed class BuildFailureTests
         Assert.Equal("/work/App [/src/App.csproj", opened.Project);
         Assert.Equal("Failed", opened.Message);
 
+        // Adjacent bracketed folders are the path's too.
+        Assert.Equal("/w/Lib [test] [net8]/Lib.csproj", BuildFailure.Parse("error MSB4018: Failed [/w/Lib [test] [net8]/Lib.csproj]")!.Project);
+
         // A multi-targeted dependency's suffix names it with the target framework it was built for.
         var targeted = BuildFailure.Parse(
             "Lib.cs(3,1): error CS0246: The type 'Gen' could not be found [/w/src/Dependency/Dependency.csproj::TargetFramework=net8.0]")!;

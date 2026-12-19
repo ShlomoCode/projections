@@ -141,13 +141,15 @@ fn parse(line: &str) -> Option<Error> {
 
 /// The project MSBuild names at the end of a line (`… [/w/src/App [test]/App.csproj]`), and the line before it: the
 /// first ` [` opening an absolute path to a project or solution file that runs to the line's closing `]` without
-/// closing a field before it (`] [`), so a bracketed path the message ends with (`[/w/lib/A.dll]`) stays the message's,
-/// and brackets in the project's own path (`[/w/App [test]/App.csproj]`, `[/w/App [/src/App.csproj]`) don't cut it
-/// short. A multi-targeted project's build context after it (`App.csproj::TargetFramework=net8.0`) isn't its path.
+/// closing a field before it (`] [` and another absolute path), so a bracketed path the message ends with
+/// (`[/w/lib/A.dll]`) stays the message's, and brackets in the project's own path (`[/w/App [test]/App.csproj]`,
+/// `[/w/App [/src/App.csproj]`, `[/w/Lib [test] [net8]/Lib.csproj]`) don't cut it short. A multi-targeted project's build context after it (`App.csproj::TargetFramework=net8.0`) isn't its path.
 fn project_suffix(line: &str) -> Option<(&str, &str)> {
     let inner_end = line.strip_suffix(']')?.len();
     line.match_indices(" [").find_map(|(at, _)| {
-        let suffix = line.get(at + 2..inner_end).filter(|suffix| !suffix.contains("] ["))?;
+        let suffix = line
+            .get(at + 2..inner_end)
+            .filter(|suffix| !suffix.match_indices("] [").any(|(end, _)| absolute(&suffix[end + 3..])))?;
         let project = suffix.split_once(BUILD_CONTEXT).map_or(suffix, |(project, _)| project);
         (absolute(project) && project_file(project)).then(|| (&line[..at], project))
     })
@@ -270,6 +272,9 @@ error MSB1009: Project file does not exist.
         let opened = parse("error MSB4018: Failed [/work/App [/src/App.csproj]").unwrap();
         assert_eq!(opened.project.as_deref(), Some("/work/App [/src/App.csproj"));
         assert_eq!(opened.message, "Failed");
+        // Adjacent bracketed folders are the path's too.
+        let adjacent = parse("error MSB4018: Failed [/w/Lib [test] [net8]/Lib.csproj]").unwrap();
+        assert_eq!(adjacent.project.as_deref(), Some("/w/Lib [test] [net8]/Lib.csproj"));
         // A multi-targeted dependency's suffix names it with the target framework it was built for.
         let targeted = parse(
             "Lib.cs(3,1): error CS0246: The type 'Gen' could not be found [/w/src/Dependency/Dependency.csproj::TargetFramework=net8.0]",

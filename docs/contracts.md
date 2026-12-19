@@ -187,9 +187,9 @@ rules shared across all of them.
   work.
 - [Projection definitions](contracts/definitions.md) documents the definition
   file format.
-- [Conventions](contracts/conventions.md) specifies `inputs.conventions`, a
-  built-in's conventions as data and CEL hooks, and the extractor CEL
-  environment.
+- [Conventions](contracts/conventions.md) specifies `inputs.conventions`, the
+  convention options built-ins share: data and, where a built-in offers them,
+  CEL hooks, with the CEL environment those hooks see.
 - [Saved extractions and CI artifacts](contracts/saved-documents.md) covers
   saved extraction documents and CI artifact manifests.
 - [Comparisons](contracts/comparisons.md) specifies the comparison document, the
@@ -201,6 +201,9 @@ rules shared across all of them.
   exceptions and tests, outcomes and enforcement, and the verification document.
 - [Renderer frame protocol](contracts/renderer-frames.md) defines the message
   protocol between a host and a renderer iframe.
+- [Embedding bridge](contracts/embedding-bridge.md) defines the messages a page
+  that frames a self-contained Projections page exchanges with it: comment
+  markers, focus, selection and theme.
 - [Facts](contracts/facts.md) specifies the facts a gatherer collects for an
   extractor library to read, their kinds and how kinds change.
 

@@ -427,10 +427,21 @@ del.api-attribute-change .api-attribute-value,
   text-underline-offset: 0.2em;
 }
 /*
+ * A changed run that is one token of several segments, kept whole on its line as the kit keeps such a token in longer
+ * text (`pk-token`): an inline block, starting its own line at its start and drawing its run's strike or underline.
+ */
+.api-view .api-token {
+  display: inline-block;
+  max-width: 100%;
+  text-indent: 0;
+  text-decoration: var(--pk-text-decoration, none);
+}
+/*
  * A parameter that moved, in the merged line (in the moved hue) or a pane (in the line's own, since hues never stack):
  * underlined dotted, not solid, so it reads as the same parameter in another place rather than added or changed.
  */
-.api-signature mark.api-moved {
+.api-signature mark.api-moved,
+.api-signature mark.api-moved :is(.api-token, .pk-token, .pk-unbreakable-text) {
   text-decoration-style: dotted;
 }
 

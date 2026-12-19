@@ -94,6 +94,9 @@ test('parameters are found where each language writes them', () => {
     'first: Int = 20',
     'after: String',
   ])
+  // A single-quoted literal type holding a comma is one parameter; a lifetime in a generic opens no string.
+  assert.deepEqual(written("f(value: 'a,b', other: T): void", 'value', 'other'), ["value: 'a,b'", 'other: T'])
+  assert.deepEqual(written("fn f<T: 'static>(x: &'a T, y: u8)", 'x', 'y'), ["x: &'a T", 'y: u8'])
   // No parameters: the first empty list.
   assert.deepEqual(written('now(): () => Date'), [])
   // A parameter the text doesn't name, or more parameters than pieces: not found.
@@ -220,6 +223,8 @@ test('overloads are merged parameter by parameter when each has its contract', (
   })
   assert.deepEqual(texts(segments), {before, after})
   assert.deepEqual(marks(segments), ['+memo: str = ...'])
+  // A separator between two overloads both keep that changes only its text keeps its mark, or the change wouldn't show.
+  assert.deepEqual(marks(signatureSegments('f(); g()', 'f()\ng()')), ['-; ', '+\n'])
   // A contract with another count of signatures than the text has overloads is not used.
   assert.deepEqual(marks(signatureSegments(before, after, {before: [signature('entry')], after: [signature('entry')]})), [
     '+memo: str = ...',

@@ -466,7 +466,7 @@ test('a renamed declaration shows its previous label and its renamed signature',
   )
   assert.match(
     rows.getJson,
-    /<del data-change-hue="removed"><span class="pk-breakable">fetch<span class="pk-wbr"><\/span>Json<\/span><\/del><ins data-change-hue="added"><span class="pk-breakable">get<span class="pk-wbr"><\/span>Json<span class="pk-wbr"><\/span><\/span><\/ins>/u,
+    /<del data-change-hue="removed"><span class="api-token"><span class="pk-breakable">fetch<span class="pk-wbr"><\/span>Json<\/span><\/span><\/del><ins data-change-hue="added"><span class="api-token"><span class="pk-breakable">get<span class="pk-wbr"><\/span>Json<span class="pk-wbr"><\/span><\/span><\/span><\/ins>/u,
   )
   // Side-by-side, the before pane names it as the before revision did, under its row ID.
   assert.match(rowsOf(render(props(model, {progress: 0, highlighting: 0}))).getJson, />fetchJson<\/button>/u)
@@ -1543,7 +1543,7 @@ test('attributes follow the signature; a changed one marks its change in place, 
   assert.doesNotMatch(signature, /<(ins|del|mark)/u)
   assert.match(
     row,
-    /<span class="api-attribute-name">security<\/span> <code class="api-attribute-value">.*<span class="pk-breakable">, <span class="pk-wbr"><\/span><\/span><\/span><ins data-change-hue="added"><span class="pk-breakable">items:<span class="pk-wbr"><\/span>write<\/span><\/ins>/u,
+    /<span class="api-attribute-name">security<\/span> <code class="api-attribute-value">.*<span class="pk-breakable">, <span class="pk-wbr"><\/span><\/span><\/span><ins data-change-hue="added"><span class="api-token"><span class="pk-breakable">items:<span class="pk-wbr"><\/span>write<\/span><\/span><\/ins>/u,
   )
   assert.match(row, /<ins class="api-attribute-change" data-change-hue="added">.*x-lifecycle/u)
   assert.match(row, /<del class="api-attribute-change" data-change-hue="removed">.*x-acme-permission/u)

@@ -66,7 +66,9 @@ export function signatureSegments(before: string, after: string, contracts: Sign
     // Each revision's separator before its overload, when an overload came before it in that revision.
     const was = step.before && anyBefore ? step.before.separator : undefined,
       now = step.after && anyAfter ? step.after.separator : undefined
-    if (was !== undefined && was === now) push(was, 'same')
+    // Between two overloads both revisions have, the separator changed only if its text did; beside an overload added
+    // or removed, it is there only because that overload is, so it is quiet.
+    if (was !== undefined && now !== undefined) tokenSegments(was, now, push)
     else {
       if (was !== undefined) push(was, 'removed', {quiet: true})
       if (now !== undefined) push(now, 'added', {quiet: true})

@@ -1,5 +1,6 @@
 import {Fragment, type ReactNode} from 'react'
 import {keyed} from '@githubnext/projections-renderer-sdk/presentation'
+import {textSegments} from '@githubnext/projections-renderer-kit'
 import {BreakableText} from '@githubnext/projections-renderer-kit/react'
 import {parameterBreaks, partsAt} from './parts.js'
 import {drawnInline, type Segment, type Token} from './signature.js'
@@ -23,6 +24,13 @@ function markedSpan(text: string): {before: string; marked: string; after: strin
   return {before: text.slice(0, start), marked, after: text.slice(start + marked.length)}
 }
 
+/**
+ * Whether a changed run's text is one token of several segments (`"trunk-3c8p"`, `categoryId`): the kit keeps such a
+ * token whole on its line in text of several tokens (`pk-token`), but alone in its run it would break inside, so the
+ * run keeps it whole itself (`api-token`).
+ */
+const oneToken = (text: string) => !/\s/u.test(text) && textSegments(text).length > 1
+
 /** A changed run, its text in its mark and the white space at its edges outside it (`markedSpan`), breaking as one run. */
 function Changed({text, next, mark}: {text: string; next: string; mark: (children: ReactNode) => ReactNode}) {
   const {before, marked, after} = markedSpan(text)
@@ -33,7 +41,15 @@ function Changed({text, next, mark}: {text: string; next: string; mark: (childre
           <BreakableText text={before} next={`${marked}${after}${next}`} />
         </span>
       )}
-      {mark(<BreakableText text={marked} next={`${after}${next}`} />)}
+      {mark(
+        oneToken(marked) ? (
+          <span className="api-token">
+            <BreakableText text={marked} next={`${after}${next}`} />
+          </span>
+        ) : (
+          <BreakableText text={marked} next={`${after}${next}`} />
+        ),
+      )}
       {after && (
         <span>
           <BreakableText text={after} next={next} />

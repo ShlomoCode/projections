@@ -35,6 +35,7 @@ import {
   failureText,
   maxFailureText,
 } from '../src/pull-request/lib.mjs'
+import {rendererChoice, rendererStates} from '../src/pull-request/renderers.mjs'
 import {checkIndex, comparisonComment, comparisonMarker} from '../src/pull-request/comment.mjs'
 import {runPullRequest} from '../src/run-pull-request.mjs'
 import {fakeGitHub, zip} from './fake-pull-request-api.mjs'
@@ -100,7 +101,7 @@ test('the comparison joins the base branch run of the commit the merge commit me
     undefined,
   )
   assert.match(
-    manifestProblem({...manifest('projections 0.4.0'), version: 3}, {kind: 'push', repository, run: 5}),
+    manifestProblem({...manifest('projections 0.4.0'), version: 4}, {kind: 'push', repository, run: 5}),
     /not a projections\.artifact manifest/u,
   )
 
@@ -2518,4 +2519,52 @@ classify:
   assert.equal(missingComment.status, 0, missingComment.stderr)
   assert.match(api.state.comments[0].body, /couldn't be compared: its comparator file/u)
   rmSync(directory, {recursive: true, force: true})
+})
+
+test("only the base branch's push run supplies a custom renderer, and only when it granted trust", () => {
+  const built = {
+    path: 'renderers/flags',
+    status: 'built',
+    inputs: 'a'.repeat(64),
+    document: {sha256: 'b'.repeat(64), bytes: 10},
+    manifest: {title: 'Flags'},
+  }
+  const unbuilt = {path: 'tools/notes', status: 'not-produced', diagnostics: [{message: "Its output dist isn't there"}]}
+  const manifest = {version: 3, trust: true, subject: {kind: 'push'}, renderers: [built, unbuilt]}
+  assert.deepEqual(rendererStates(manifest, true), {
+    'renderers/flags': {inputs: 'a'.repeat(64), title: 'Flags', draw: true},
+    'tools/notes': {problem: "Its output dist isn't there"},
+  })
+  assert.equal(rendererStates({...manifest, trust: false}, true)['renderers/flags'].untrusted, true)
+  assert.match(rendererStates({...manifest, subject: {kind: 'pull-request'}}, true)['renderers/flags'].problem, /pull request's run/u)
+  assert.equal(rendererStates(manifest, false)['renderers/flags'].off, true)
+  assert.deepEqual(rendererStates({...manifest, version: 2}, true), {}, 'an earlier version carries none')
+  const {document: _, ...module} = built
+  assert.match(
+    rendererStates({...manifest, renderers: [{...module, module: built.document, runtime: []}]}, true)['renderers/flags'].problem,
+    /shared runtimes/u,
+  )
+})
+
+test("the base's renderer draws a projection, says so, and says when the pull request changes or adds one", () => {
+  const revision = 'c'.repeat(40)
+  const states = {'renderers/flags': {title: 'Flags', inputs: 'a'.repeat(64), directory: 'renderers/0'}}
+  const choose = (base, head, heads = {}) => rendererChoice({base, head, states, heads, revision})
+  const drawn = choose({renderer: 'renderers/flags'}, {renderer: 'renderers/flags'}, {'renderers/flags': {inputs: 'a'.repeat(64)}})
+  assert.deepEqual(drawn, {directory: 'renderers/0', notes: ["Drawn by this repository's renderer, Flags, as merged at ccccccc."]})
+  const changed = choose({renderer: 'renderers/flags'}, {renderer: 'renderers/flags'}, {'renderers/flags': {inputs: 'd'.repeat(64)}})
+  assert.equal(changed.directory, 'renderers/0', "the base's renderer draws the pull request's changes, never the pull request's renderer")
+  assert.match(changed.notes[1], /changes the renderer renderers\/flags; its changes draw once it's merged/u)
+  assert.deepEqual(choose(undefined, {renderer: 'tools/new'}).directory, undefined)
+  assert.match(choose(undefined, {renderer: 'tools/new'}).notes[0], /adds the custom renderer tools\/new/u)
+  assert.deepEqual(choose({}, {}), {notes: []})
+  const untrusted = rendererChoice({
+    base: {renderer: 'renderers/flags'},
+    head: {},
+    states: {'renderers/flags': {untrusted: true, title: 'Flags'}},
+    heads: {},
+    revision,
+  })
+  assert.equal(untrusted.directory, undefined)
+  assert.match(untrusted.notes[0], /didn't grant trust \(trust: true\)/u)
 })

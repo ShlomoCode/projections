@@ -60,7 +60,14 @@ const checks = [
   ['pattern', 'CheckPattern', JSON.stringify],
   ['minimum', 'CheckMinimum', String],
   ['maximum', 'CheckMaximum', String],
+  ['enum', 'CheckEnum', values => enumValues(values)],
 ]
+
+/** An enum's values as C# string literals: the model types every enum as a string, so each value must be one. */
+function enumValues(values) {
+  if (!values.every(value => typeof value === 'string')) throw new Error(`An enum of ${JSON.stringify(values)} isn't one of strings`)
+  return values.map(value => JSON.stringify(value)).join(', ')
+}
 
 /** The schema at `node`, its `$ref` followed, and the document it is in (`#/$defs/id` in the kind's own, or another's). */
 function resolved(node, document, schemaAt) {
@@ -104,7 +111,9 @@ function valueChecks(type, node, document, context, expression, path, indent, de
   const {node: resolvedNode, document: at} = resolved(node, document, schemaAt)
   const branches = (resolvedNode.anyOf ?? resolvedNode.oneOf ?? []).filter(branch => branch.type !== 'null')
   const schema = branches.length === 1 ? resolved(branches[0], at, schemaAt).node : resolvedNode
-  const record = type.kind === 'named' ? types.get(type.name) : undefined
+  // A named enum is a string, checked as one; a named record's checks are its fields'.
+  const named = type.kind === 'named' ? types.get(type.name) : undefined
+  const record = named?.kind === 'enum' ? undefined : named
   if (type.kind === 'json' || type.kind === 'opaque' || (type.kind === 'map' && type.values.kind === 'json')) return []
   const lines = record
     ? []

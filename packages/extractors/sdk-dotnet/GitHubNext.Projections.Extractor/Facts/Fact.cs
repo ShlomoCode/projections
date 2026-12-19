@@ -96,6 +96,15 @@ public abstract class Fact
         }
     }
 
+    /// <summary><paramref name="value"/>, the field <paramref name="field"/>, is one of <paramref name="values"/>, when it is there.</summary>
+    protected static void CheckEnum(string field, string? value, params string[] values)
+    {
+        if (value is not null && !values.Contains(value, StringComparer.Ordinal))
+        {
+            throw new ArgumentException($"its {field} must be one of {string.Join(", ", values.Select(each => JsonSerializer.Serialize(each)))}, not {JsonSerializer.Serialize(value)}");
+        }
+    }
+
     /// <summary>How many characters JSON Schema counts in <paramref name="value"/>: Unicode code points.</summary>
     private static int Characters(string value) => value.EnumerateRunes().Count();
 }

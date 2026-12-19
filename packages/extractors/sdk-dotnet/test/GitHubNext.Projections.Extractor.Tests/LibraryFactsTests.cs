@@ -117,6 +117,14 @@ public class LibraryFactsTests
         {"kind": "api.symbol", "id": "api:A:T:A.T", "symbol": "type", "name": "T", "parent": "api:A", "signature": "public class A.T",
          "contract": null}
         """, "Fact 0, a api.symbol, isn't one: contract is null")]
+    [InlineData("""
+        {"kind": "di.registration", "id": "registration:0", "index": 0, "service": "s", "lifetime": "Scoped", "keyed": false,
+         "binding": "bogus"}
+        """, "Fact 0, a di.registration, isn't one: its binding must be one of \"type\", \"instance\", \"factory\", not \"bogus\"")]
+    [InlineData("""
+        {"kind": "api.symbol", "id": "api:A:T:A.T", "symbol": "bogus", "name": "T", "parent": "api:A", "signature": "public class A.T",
+         "contract": {}}
+        """, "Fact 0, a api.symbol, isn't one: its symbol must be one of \"type\", \"method\", \"property\", \"field\", \"event\", not \"bogus\"")]
     [InlineData("""{"kind": "efcore.key", "id": "k", "table": "t", "name": "PK", "primary": true, "columns": ["Id", null]}""",
         "Fact 0, a efcore.key, isn't one: its columns[1] is null, which its schema doesn't allow")]
     [InlineData("""

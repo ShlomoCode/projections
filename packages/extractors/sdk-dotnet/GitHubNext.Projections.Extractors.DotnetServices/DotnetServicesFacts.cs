@@ -247,6 +247,7 @@ public sealed class DiRegistration : Fact
         CheckMinLength("key", Key, 1);
         CheckMinLength("keyLabel", KeyLabel, 1);
         CheckMinLength("keyType", KeyType, 1);
+        CheckEnum("binding", Binding, "type", "instance", "factory");
         CheckMinLength("implementation", Implementation, 1);
         if (Factory is { } value0)
         {

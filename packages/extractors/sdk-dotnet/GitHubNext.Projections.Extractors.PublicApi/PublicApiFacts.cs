@@ -100,6 +100,7 @@ public sealed class ApiSymbol : Fact
     protected override void Check()
     {
         base.Check();
+        CheckEnum("symbol", Symbol, "type", "method", "property", "field", "event");
         CheckMinLength("name", Name, 1);
         CheckMinLength("parent", Parent, 1);
         CheckMinLength("signature", Signature, 1);

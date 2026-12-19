@@ -62,9 +62,10 @@ fn helper_failed(first: &str) -> String {
 /// the end of a long output; a trace long enough to cut its own marker from
 /// that end leaves only trace before the summary.
 pub(crate) fn summary_first(stderr: &str) -> Option<String> {
-    let stderr = stderr.replace("\r\n", "\n");
-    let (before, summary) = stderr.rsplit_once(FAILURE_MARKER)?;
-    let (application, trace) = before.rsplit_once(TRACE_MARKER).unwrap_or(("", before));
+    // Each marker is a line of its own: one quoted inside a message is the message's.
+    let stderr = format!("\n{}", stderr.replace("\r\n", "\n"));
+    let (before, summary) = stderr.rsplit_once(&format!("\n{FAILURE_MARKER}\n"))?;
+    let (application, trace) = before.rsplit_once(&format!("\n{TRACE_MARKER}\n")).unwrap_or(("", before));
     let mut text = String::new();
     let mut shown = 0;
     let lines = written(summary).chain(written(trace)).collect::<Vec<_>>();
@@ -290,6 +291,14 @@ mod tests {
         assert_eq!(failed.summary, "The .NET helper failed with System.InvalidOperationException");
         assert!(!failed.envelope().contains("pj-canary"), "{}", failed.envelope());
         assert!(format!("{error:#}").contains("pj-canary-dotnet"), "the run's log keeps it");
+    }
+
+    #[test]
+    fn a_marker_quoted_in_a_message_is_the_messages() {
+        let shown =
+            summary_first("Projections.Dotnet failure:\nSystem.InvalidOperationException: it said Projections.Dotnet failure: inline\n")
+                .unwrap();
+        assert!(shown.starts_with("System.InvalidOperationException: it said"), "{shown}");
     }
 
     #[test]

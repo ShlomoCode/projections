@@ -146,10 +146,14 @@ fn parse(line: &str) -> Option<Error> {
 /// `[/w/App [/src/App.csproj]`, `[/w/Lib [test] [net8]/Lib.csproj]`) don't cut it short. A multi-targeted project's build context after it (`App.csproj::TargetFramework=net8.0`) isn't its path.
 fn project_suffix(line: &str) -> Option<(&str, &str)> {
     let inner_end = line.strip_suffix(']')?.len();
-    line.match_indices(" [").find_map(|(at, _)| {
-        let suffix = line
-            .get(at + 2..inner_end)
-            .filter(|suffix| !suffix.match_indices("] [").any(|(end, _)| absolute(&suffix[end + 3..])))?;
+    // The project's field opens at or after the last place a field closes and another absolute path opens (`] [/…`).
+    let from = line[..inner_end]
+        .rmatch_indices("] [")
+        .find(|(end, _)| absolute(&line[end + 3..inner_end]))
+        .map_or(0, |(end, _)| end + 1);
+    line[from..].match_indices(" [").find_map(|(at, _)| {
+        let at = from + at;
+        let suffix = line.get(at + 2..inner_end)?;
         let project = suffix.split_once(BUILD_CONTEXT).map_or(suffix, |(project, _)| project);
         (absolute(project) && project_file(project)).then(|| (&line[..at], project))
     })

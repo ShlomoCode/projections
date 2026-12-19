@@ -201,14 +201,28 @@ pub(crate) const HTTP_CACHE: &str = ".projections-http-cache";
 /// once says so, since a folder an earlier extraction made can be on what is now a read-only mount.
 fn can_write(path: &Path) -> bool {
     static PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let probe = path.join(format!(
-        "{WRITE_PROBE}{}-{}",
-        std::process::id(),
-        PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    let made = std::fs::create_dir_all(path).and_then(|()| std::fs::File::create_new(&probe));
-    made.is_ok() && std::fs::remove_file(&probe).is_ok()
+    if std::fs::create_dir_all(path).is_err() {
+        return false;
+    }
+    // Another process's probe can have the same name (one in another container, with the same process ID): another name
+    // is tried then, since a name taken says nothing about writing.
+    for _ in 0..MAX_WRITE_PROBES {
+        let probe = path.join(format!(
+            "{WRITE_PROBE}{}-{}",
+            std::process::id(),
+            PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        match std::fs::File::create_new(&probe) {
+            Ok(_) => return std::fs::remove_file(&probe).is_ok(),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(_) => return false,
+        }
+    }
+    false
 }
+
+/// How many names [`can_write`] tries before it takes a folder whose every name is taken as one it can't write.
+const MAX_WRITE_PROBES: usize = 16;
 
 /// The start of the name of the file [`can_write`] makes and removes.
 const WRITE_PROBE: &str = ".projections-write-probe-";
@@ -237,15 +251,20 @@ fn repository_packages(cx: &Context, directory: &Path, executable: &str, env: &B
         true,
     )
     .map_err(|error| sdk_not_found(unavailable(error, executable)))?;
-    let folder = output
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("global-packages:"))
-        .map(|folder| PathBuf::from(folder.trim()))
-        .context("`dotnet nuget locals global-packages --list` did not report a folder")?;
+    let folder = reported_folder(&output).context("`dotnet nuget locals global-packages --list` did not report a folder")?;
     let home = env
         .get("DOTNET_CLI_HOME")
         .context("DOTNET_CLI_HOME is always set for .NET extraction")?;
     Ok((folder != Path::new(home).join(".nuget").join("packages")).then_some(folder))
+}
+
+/// The global packages folder `dotnet nuget locals global-packages --list` reports in `output`, as it reports it: a
+/// root such as `/` or `D:\\` keeps its separator, so the folders inside it stay inside it.
+pub(crate) fn reported_folder(output: &str) -> Option<PathBuf> {
+    output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("global-packages:"))
+        .map(|folder| PathBuf::from(folder.trim()))
 }
 
 /// Leads a failure of `dotnet` to find the SDK the repository selects (its

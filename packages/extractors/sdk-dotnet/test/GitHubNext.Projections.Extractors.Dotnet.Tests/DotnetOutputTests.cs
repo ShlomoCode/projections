@@ -6,6 +6,18 @@ public sealed class DotnetOutputTests
     public void OutputWithoutTheHelpersSummaryIsLeftAsItIs() =>
         Assert.Null(DotnetOutput.SummaryFirst("Unhandled exception. System.Exception: crashed before Main caught it"));
 
+    [Fact]
+    public void AMarkerQuotedInAMessageIsTheMessages() =>
+        Assert.StartsWith(
+            "System.InvalidOperationException: it said",
+            DotnetOutput.SummaryFirst($"{DotnetOutput.FailureMarker}\nSystem.InvalidOperationException: it said {DotnetOutput.FailureMarker} inline\n"),
+            StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("https://feed.example?owner=a@b.example")]
+    [InlineData("https://feed.example#a@b")]
+    public void AnAtSignAfterTheAuthorityIsNoCredential(string url) => Assert.Equal(url, DotnetOutput.WithoutCredentials(url));
+
     [Theory]
     [InlineData("/r/A.cs(3,9): error CS0103: The name 'x' does not exist [/r/A.csproj]", "Error")]
     [InlineData("/r/A.csproj : error NU1301: Unable to load the service index", "Error")]

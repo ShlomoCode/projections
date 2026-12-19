@@ -9,9 +9,6 @@ public sealed class DotnetHelperTests
     /// <summary>A package feed's credential, which no output may show.</summary>
     private const string FeedSecret = "s3cr3t-token";
 
-    /// <summary>The NuGet folders extraction chooses with the packages folder.</summary>
-    private static readonly string[] DerivedNugetFolders = ["NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH"];
-
     private const string CredentialedFeed = $"http://user:{FeedSecret}@feed.example/v3/index.json";
 
     private static readonly HelperContract Api = new("dotnet-public-api", "api/v0", Composition: false, _ => { });
@@ -415,19 +412,12 @@ public sealed class DotnetHelperTests
         Assert.Contains("'http://feed.example/v3/index.json'", diagnostics, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ARepositoryPackagesFolderAtARootKeepsItsLocksInsideIt()
-    {
-        // NuGet reports `/`: its folders are never a relative `.projections-scratch` (`/`, which isn't writable here, has none).
-        using var fake = new FakeDotnet("root-packages") { RepositoryPackages = "" };
-
-        fake.Collect(Api);
-
-        var build = fake.Runs().FindIndex(argv => argv[1] == "build");
-        Assert.All(
-            DerivedNugetFolders.Select(variable => fake.Environments()[build].GetValueOrDefault(variable)),
-            derived => Assert.True(derived is null || Path.IsPathRooted(derived), derived));
-    }
+    [Theory]
+    [InlineData("/")]
+    [InlineData("D:\\")]
+    public void AReportedPackagesFolderAtARootKeepsItsSeparator(string root) =>
+        // `/` isn't an empty, relative path, nor `D:\` a drive-relative one: the folders inside a root stay inside it.
+        Assert.Equal(root, Dotnet.ReportedFolder($"info : ignored\nglobal-packages: {root}\n"));
 
     [Fact]
     public void AReadOnlyPackagesFolderLeavesNugetsLocksAndHttpCacheToIt()

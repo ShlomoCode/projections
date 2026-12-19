@@ -329,6 +329,19 @@ internal sealed class Dotnet
         request.ToolEnvironment([name]).TryGetValue(name, out var value) && value.Length > 0;
 
     /// <summary>
+    /// The global packages folder <c>dotnet nuget locals global-packages --list</c> reports in <paramref name="output" />,
+    /// as it reports it: a root such as <c>/</c> or <c>D:\</c> keeps its separator, so the folders inside it stay inside it.
+    /// </summary>
+    internal static string? ReportedFolder(string output)
+    {
+        const string prefix = "global-packages:";
+        return Text.Lines(output)
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
+            .Trim();
+    }
+
+    /// <summary>
     /// Asks NuGet, from the project directory and without user-level configuration, which <c>globalPackagesFolder</c> the
     /// repository's configuration sets, if any; NuGet applies its own rules for <c>nuget.config</c> discovery,
     /// <c>&lt;clear /&gt;</c> and relative paths.
@@ -337,11 +350,7 @@ internal sealed class Dotnet
     {
         var output = Run(request, directory, ["nuget", "locals", "global-packages", "--list"], null);
 
-        const string prefix = "global-packages:";
-        var folder = Text.Lines(output)
-            .Select(line => line.Trim())
-            .FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
-            .Trim()
+        var folder = ReportedFolder(output)
             ?? throw new InvalidOperationException("`dotnet nuget locals global-packages --list` did not report a folder");
         if (!Environment.TryGetValue("DOTNET_CLI_HOME", out var home))
         {

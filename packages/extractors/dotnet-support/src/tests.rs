@@ -549,22 +549,15 @@ fn each_project_a_dotnet_restores_chooses_its_own_packages_and_locks() {
 }
 
 #[test]
-fn a_repository_packages_folder_at_a_root_keeps_its_locks_inside_it() {
-    // NuGet reports `/`: its folders are never a relative `.projections-scratch` (`/`, which isn't writable here, has none).
-    let fixture = installed("root-packages");
-    let mut fake = Fake::new(Some(fixture.0.join("collectors")), false);
-    fake.repository_packages = Some(String::new());
-    fixture.collect(&fake).unwrap();
-    let runs = fake.runs();
-    let build = runs.iter().position(|argv| argv[1] == "build").unwrap();
-    for variable in ["NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH"] {
-        let derived = fake.environments()[build].get(variable).cloned();
-        // Rooted, not relative: on Windows `/` has a root but no drive, so it isn't absolute.
-        assert!(
-            derived.as_deref().is_none_or(|folder| Path::new(folder).has_root()),
-            "{variable}: {derived:?}"
+fn a_reported_packages_folder_at_a_root_keeps_its_separator() {
+    // `/` isn't an empty, relative path, nor `D:\` a drive-relative one: the folders inside a root stay inside it.
+    for root in ["/", r"D:\"] {
+        assert_eq!(
+            toolchain::reported_folder(&format!("info : ignored\nglobal-packages: {root}\n")),
+            Some(PathBuf::from(root))
         );
     }
+    assert_eq!(toolchain::reported_folder("nothing to report\n"), None);
 }
 
 #[cfg(unix)]

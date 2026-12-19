@@ -59,17 +59,20 @@ internal static class DotnetOutput
     /// </summary>
     internal static string? SummaryFirst(string stderr)
     {
-        stderr = stderr.Replace("\r\n", "\n", StringComparison.Ordinal);
-        var marker = stderr.LastIndexOf(FailureMarker, StringComparison.Ordinal);
+        // Each marker is a line of its own: one quoted inside a message is the message's.
+        stderr = "\n" + stderr.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var failureLine = $"\n{FailureMarker}\n";
+        var marker = stderr.LastIndexOf(failureLine, StringComparison.Ordinal);
         if (marker < 0)
         {
             return null;
         }
 
         var before = stderr[..marker];
-        var summary = stderr[(marker + FailureMarker.Length)..];
-        var traced = before.LastIndexOf(TraceMarker, StringComparison.Ordinal);
-        var (application, trace) = traced < 0 ? ("", before) : (before[..traced], before[(traced + TraceMarker.Length)..]);
+        var summary = stderr[(marker + failureLine.Length)..];
+        var traceLine = $"\n{TraceMarker}\n";
+        var traced = before.LastIndexOf(traceLine, StringComparison.Ordinal);
+        var (application, trace) = traced < 0 ? ("", before) : (before[..traced], before[(traced + traceLine.Length)..]);
         var lines = Written(summary).Concat(Written(trace)).ToList();
         var summarized = Written(summary).Count();
         var text = new StringBuilder();
@@ -282,7 +285,8 @@ internal static class DotnetOutput
 
             var host = found + 3;
             var end = host;
-            while (end < text.Length && text[end] != '/' && !char.IsWhiteSpace(text[end]))
+            // The authority ends at its path, query or fragment, as a URL parser ends it.
+            while (end < text.Length && text[end] is not ('/' or '?' or '#') && !char.IsWhiteSpace(text[end]))
             {
                 end++;
             }

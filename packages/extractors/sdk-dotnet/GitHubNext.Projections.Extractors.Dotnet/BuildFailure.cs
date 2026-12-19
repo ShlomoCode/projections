@@ -162,7 +162,19 @@ internal static class BuildFailure
         }
 
         var innerEnd = line.Length - 1;
-        for (var at = line.IndexOf(" [", StringComparison.Ordinal); at >= 0; at = line.IndexOf(" [", at + 2, StringComparison.Ordinal))
+        // The project's field opens at or after the last place a field closes and another absolute path opens (`] [/…`),
+        // found once rather than for each place a field could open.
+        var from = 0;
+        for (var end = line.LastIndexOf("] [", innerEnd, StringComparison.Ordinal); end >= 0; end = end == 0 ? -1 : line.LastIndexOf("] [", end - 1, StringComparison.Ordinal))
+        {
+            if (end + 3 <= innerEnd && Absolute(line.AsSpan(end + 3, innerEnd - end - 3)))
+            {
+                from = end + 1;
+                break;
+            }
+        }
+
+        for (var at = line.IndexOf(" [", from, StringComparison.Ordinal); at >= 0; at = line.IndexOf(" [", at + 2, StringComparison.Ordinal))
         {
             if (at + 2 > innerEnd)
             {
@@ -170,11 +182,6 @@ internal static class BuildFailure
             }
 
             var suffix = line[(at + 2)..innerEnd];
-            if (ClosesAField(suffix))
-            {
-                continue;
-            }
-
             var context = suffix.IndexOf(BuildContext, StringComparison.Ordinal);
             var project = context < 0 ? suffix : suffix[..context];
             if (Absolute(project) && ProjectFile(project))
@@ -186,22 +193,8 @@ internal static class BuildFailure
         return null;
     }
 
-    /// <summary>Whether <paramref name="suffix" /> closes a bracketed field and opens another absolute path (<c>] [/…</c>).</summary>
-    private static bool ClosesAField(string suffix)
-    {
-        for (var end = suffix.IndexOf("] [", StringComparison.Ordinal); end >= 0; end = suffix.IndexOf("] [", end + 1, StringComparison.Ordinal))
-        {
-            if (Absolute(suffix[(end + 3)..]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Whether <paramref name="path" /> is absolute on any platform MSBuild runs on: <c>/…</c>, <c>\\server\…</c> or <c>C:\…</c>.</summary>
-    private static bool Absolute(string path) =>
+    private static bool Absolute(ReadOnlySpan<char> path) =>
         path.StartsWith('/')
         || path.StartsWith(@"\\", StringComparison.Ordinal)
         || (path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/');

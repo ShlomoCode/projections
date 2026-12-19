@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace GitHubNext.Projections.Extractor;
@@ -58,7 +59,9 @@ public static class Extractor
     /// <summary>
     /// A failure's summary for <paramref name="error"/>: its message, then each inner exception's, outermost first, each
     /// once, joined with <c>: </c> as the other SDKs join an error's chain, and cut as <see cref="Bounded"/> cuts it; the
-    /// shared words when they say nothing.
+    /// shared words when they say nothing. A failed tool says only which tool it was and its exit code, as the Rust SDK's
+    /// <c>Failure</c> does, and ends the chain there: what it wrote can hold a token, and the summary is shared beyond the
+    /// run's log, which keeps it.
     /// </summary>
     internal static string Summary(Exception error)
     {
@@ -66,6 +69,17 @@ public static class Extractor
         var at = error;
         for (var depth = 0; at is not null && depth < Limits.MaxFailureCauses; depth++, at = at.InnerException)
         {
+            if (at is ToolFailedException failed)
+            {
+                var tool = string.Create(CultureInfo.InvariantCulture, $"{failed.Tool} exited with exit code {failed.ExitCode}");
+                if (!parts.Contains(tool, StringComparer.Ordinal))
+                {
+                    parts.Add(tool);
+                }
+
+                break;
+            }
+
             var message = MessageOf(at).Trim();
             if (message.Length > 0 && !parts.Contains(message, StringComparer.Ordinal))
             {

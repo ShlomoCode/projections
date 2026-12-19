@@ -276,6 +276,23 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(report["failure"]["summary"], "Broken")
         self.assertEqual(report["warnings"][0]["message"], "slow on \\udcff")
 
+    def test_a_failed_subprocess_says_its_program_and_how_it_ended_not_what_it_wrote(self):
+        # Its command line and output can hold a token; the summary is shared beyond the run's log.
+        try:
+            subprocess.run(
+                [sys.executable, "-c", "import sys; print('Authorization: Bearer s3cr3t', file=sys.stderr); sys.exit(3)"],
+                capture_output=True,
+                check=True,
+            )
+        except subprocess.CalledProcessError as failed:
+            try:
+                raise RuntimeError("Cannot read the schema") from failed
+            except RuntimeError as error:
+                summary = projections._report._failure_summary(error)
+        self.assertEqual(summary, f"Cannot read the schema: {sys.executable} exited with exit code 3")
+        timed_out = subprocess.TimeoutExpired("curl -H 'Authorization: Bearer s3cr3t' https://example.test", 5)
+        self.assertEqual(projections._report._failure_summary(timed_out), "curl timed out")
+
     def test_a_message_with_an_undecodable_byte_is_escaped(self):
         summary = projections._report._failure_summary(RuntimeError("schema \udcff missing"))
         self.assertEqual(summary, "schema \\udcff missing")

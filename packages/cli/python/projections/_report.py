@@ -5,6 +5,8 @@ same shapes."""
 
 import json
 import os
+import shlex
+import subprocess
 import sys
 import threading
 from collections.abc import Mapping
@@ -120,14 +122,41 @@ def _message_of(error):
         return ""
 
 
+def _tool_failure(error):
+    """What a subprocess that failed (`CalledProcessError`, `TimeoutExpired`) says: its program and how it ended, as the
+    Rust SDK's `Failure` says, never its command line or what it wrote. Those can hold a token, and the summary is shared
+    beyond the run's log, which keeps the whole error. `None` for any other exception."""
+    if not isinstance(error, subprocess.SubprocessError):
+        return None
+    try:
+        command = getattr(error, "cmd", None)
+        words = shlex.split(command) if isinstance(command, str) else [str(word) for word in command or []]
+        program = os.fspath(words[0]) if words else "A command"
+    except Exception:  # noqa: BLE001 - a command that can't be read is named as any command
+        program = "A command"
+    if isinstance(error, subprocess.TimeoutExpired):
+        return f"{program} timed out"
+    code = getattr(error, "returncode", None)
+    if isinstance(code, int) and code < 0:
+        return f"{program} was stopped by signal {-code}"
+    if isinstance(code, int):
+        return f"{program} exited with exit code {code}"
+    return f"{program} failed"
+
+
 def _failure_summary(error):
     """A failure's summary: the exception's message, then each of its causes' (`raise … from …`), outermost first and
     joined with `: `, as the Rust SDK joins an error's chain, cut as `_bounded` cuts it; the shared words when they say
-    nothing."""
+    nothing. A failed subprocess says only its program and how it ended (`_tool_failure`), and ends the chain there."""
     parts = []
     at = error
     for _ in range(_MAX_CAUSES):
         if at is None:
+            break
+        tool = _tool_failure(at)
+        if tool is not None:
+            if tool not in parts:
+                parts.append(_message_of(tool))
             break
         message = _message_of(at)
         if message and message not in parts:

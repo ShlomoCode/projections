@@ -82,6 +82,15 @@ public class RequestTests
         Assert.Contains("xxx", stderr.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AFailedToolSaysWhichToolAndItsExitCodeNotWhatItWrote()
+    {
+        // What it wrote can hold a token; the summary is shared beyond the run's log.
+        var failed = new ToolFailedException("dotnet", 1, ReadOnlyMemory<byte>.Empty, System.Text.Encoding.UTF8.GetBytes("Authorization: Bearer s3cr3t\n"));
+
+        Assert.Equal("Cannot restore: dotnet exited with exit code 1", Extractor.Summary(new InvalidOperationException("Cannot restore", failed)));
+    }
+
     /// <summary>An exception whose message throws when read.</summary>
     private sealed class Unreadable(Exception inner) : Exception("", inner)
     {

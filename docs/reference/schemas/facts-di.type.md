@@ -32,8 +32,6 @@ A typed constant: an attribute argument as its type and its value, so a conventi
 | `type` | string | Yes | The constant's type, by its ID (`System.Private.CoreLib:System.String`), as the argument declares it. At least 1 character. |
 | `value` | any | Yes | The constant's value: a string, number or boolean as it is; an enum by its member's name (`Scoped`); a `System.Type` by its ID; an array as its items, each a constant; `NaN` and the infinities of a floating-point type as .NET writes them (`NaN`, `Infinity`, `-Infinity`); null for null. |
 
-No other properties are allowed.
-
 ### `parameter`
 
 What a constructor parameter asks the container for.
@@ -48,8 +46,6 @@ What a constructor parameter asks the container for.
 | `definition` | string |  | The generic type definition of a closed generic `type`, which an open generic registration serves. At least 1 character. |
 | `collection` | boolean | Yes | Whether it is an `IEnumerable<T>`, which every registration of `T` serves. |
 
-No other properties are allowed.
-
 ### `attributeData`
 
 An attribute declared on the type, as its data: reading it never runs its constructor.
@@ -59,5 +55,3 @@ An attribute declared on the type, as its data: reading it never runs its constr
 | `type` | string | Yes | The attribute's type, by its ID. At least 1 character. |
 | `arguments` | array of [`constant`](#constant) | Yes | Its constructor's arguments, in order. |
 | `named` | map of [`constant`](#constant) | Yes | Its named arguments, by name. |
-
-No other properties are allowed.

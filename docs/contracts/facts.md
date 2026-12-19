@@ -49,8 +49,9 @@ its own rules, not by a new major.
    deprecation window, and drops the old one in a release whose changelog says
    so.
 3. **Readers are open-world.** A reader skips kinds and keeps fields it doesn't
-   know, so a newer gatherer works with an older library, and an older extension
-   with a newer built-in.
+   know, in a kind's records (an attribute, a parameter) as in the fact itself,
+   so a newer gatherer works with an older library, and an older extension with
+   a newer built-in. So a kind's records don't close their fields either.
 
 | Kind                                                                                                           | Gathered from                                          | Read by                           | Stability    |
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------- | ------------ |

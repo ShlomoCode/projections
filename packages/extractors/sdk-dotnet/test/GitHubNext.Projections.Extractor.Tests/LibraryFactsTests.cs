@@ -78,6 +78,23 @@ public class LibraryFactsTests
         Assert.Equal([1], Assert.Single(facts.OfKind<ApiSymbol>()).Contract["native"]!["x"]!.AsArray().Select(item => item!.GetValue<int>()));
     }
 
+    [Fact]
+    public void TheRecordsAKindHoldsKeepTheFieldsTheyDontKnow()
+    {
+        var document = Document("""
+            {"kind": "di.registration", "id": "registration:0", "index": 0, "service": "s", "lifetime": "Scoped", "keyed": false,
+             "binding": "factory", "factory": {"binds": "Fixture:Composition::Services:lambda", "shown": "lambda", "async": true}},
+            {"kind": "di.type", "id": "A:A.T", "label": "A.T", "name": "T", "assembly": "A", "openGeneric": false, "baseTypes": [],
+             "interfaces": [], "attributes": [{"type": "A:A.X", "arguments": [{"type": "A:A.Y", "value": 1, "label": "1"}], "named": {},
+             "inherited": false}], "constructors": [[{"position": 0, "optional": false, "type": "A:A.C", "collection": false, "scope": "root"}]]}
+            """);
+
+        var facts = Facts.Read(document, DotnetServicesFacts.Kinds);
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(document)!["facts"], new JsonArray([.. facts.Write()])));
+        Assert.True(Assert.Single(facts.OfKind<DiRegistration>()).Factory!.Unknown!.ContainsKey("async"));
+    }
+
     [Theory]
     [InlineData("""{"kind": "efcore.table", "id": "table:x", "name": ""}""",
         "Fact 0, a efcore.table, isn't one: its name must have at least 1 characters, not 0")]
@@ -100,6 +117,16 @@ public class LibraryFactsTests
         {"kind": "api.symbol", "id": "api:A:T:A.T", "symbol": "type", "name": "T", "parent": "api:A", "signature": "public class A.T",
          "contract": null}
         """, "Fact 0, a api.symbol, isn't one: contract is null")]
+    [InlineData("""{"kind": "efcore.key", "id": "k", "table": "t", "name": "PK", "primary": true, "columns": ["Id", null]}""",
+        "Fact 0, a efcore.key, isn't one: its columns[1] is null, which its schema doesn't allow")]
+    [InlineData("""
+        {"kind": "di.type", "id": "A:A.T", "label": "A.T", "name": "T", "assembly": "A", "openGeneric": false, "baseTypes": [],
+         "interfaces": [], "attributes": [null]}
+        """, "Fact 0, a di.type, isn't one: its attributes[0] is null, which its schema doesn't allow")]
+    [InlineData("""
+        {"kind": "di.type", "id": "A:A.T", "label": "A.T", "name": "T", "assembly": "A", "openGeneric": false, "baseTypes": [],
+         "interfaces": [], "attributes": [{"type": "A:A.X", "arguments": [], "named": {"Name": null}}]}
+        """, "Fact 0, a di.type, isn't one: its attributes[0].named[Name] is null, which its schema doesn't allow")]
     public void AKindsConstraintsAreCheckedThroughEveryRecordListAndMapItHolds(string fact, string message)
     {
         var kinds = DotnetServicesFacts.Kinds.With(EfCoreFacts.Kinds).With(PublicApiFacts.Kinds);

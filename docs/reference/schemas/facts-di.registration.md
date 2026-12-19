@@ -32,5 +32,3 @@ A factory binding's factory, named by its source, never by a name the compiler m
 |---|---|---|---|
 | `binds` | string | Yes | The factory's identity, from its source (`Fixture:Fixture.Composition::Services:lambda`). At least 1 character. |
 | `shown` | string | Yes | How the factory reads (`lambda in Composition.Services`). At least 1 character. |
-
-No other properties are allowed.

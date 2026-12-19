@@ -46,7 +46,6 @@
     "constant": {
       "description": "A typed constant: an attribute argument as its type and its value, so a convention can match on either.",
       "type": "object",
-      "additionalProperties": false,
       "required": ["type", "value"],
       "properties": {
         "type": {
@@ -62,7 +61,6 @@
     "parameter": {
       "description": "What a constructor parameter asks the container for.",
       "type": "object",
-      "additionalProperties": false,
       "required": ["position", "optional", "type", "collection"],
       "properties": {
         "name": {"description": "The parameter's name.", "type": "string", "minLength": 1},
@@ -95,7 +93,6 @@
     "attributeData": {
       "description": "An attribute declared on the type, as its data: reading it never runs its constructor.",
       "type": "object",
-      "additionalProperties": false,
       "required": ["type", "arguments", "named"],
       "properties": {
         "type": {"description": "The attribute's type, by its ID.", "type": "string", "minLength": 1},

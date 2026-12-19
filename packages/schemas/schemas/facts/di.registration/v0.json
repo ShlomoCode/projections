@@ -56,7 +56,6 @@
     "factory": {
       "description": "A factory binding's factory, named by its source, never by a name the compiler makes up.",
       "type": "object",
-      "additionalProperties": false,
       "required": ["binds", "shown"],
       "properties": {
         "binds": {

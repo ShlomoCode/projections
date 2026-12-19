@@ -39,6 +39,18 @@ public abstract class Fact
     /// <exception cref="ArgumentException">A field breaks its kind's schema.</exception>
     protected internal virtual void Check() => CheckMinLength("id", Id, 1);
 
+    /// <summary>
+    /// <paramref name="value"/>, the item or value <paramref name="field"/> of a list or map, isn't null, which its
+    /// schema doesn't allow. Reading rejects a field set to null itself, but not an item or a value set to null.
+    /// </summary>
+    protected static void CheckPresent(string field, object? value)
+    {
+        if (value is null)
+        {
+            throw new ArgumentException($"its {field} is null, which its schema doesn't allow");
+        }
+    }
+
     /// <summary><paramref name="value"/>, the field <paramref name="field"/>, has at least <paramref name="least"/> characters, when it is there.</summary>
     protected static void CheckMinLength(string field, string? value, int least)
     {

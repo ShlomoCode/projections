@@ -282,3 +282,10 @@ test('a GraphQL argument renamed and retyped reads as one removed and one added,
   )
   assert.deepEqual(marks(segments), ['-20', '+25', '-category: String', '+categoryId: ID'])
 })
+
+test('a run of changes split only by quiet separators still counts once for the layout', () => {
+  // `→ Plug, header: "x"` added after a short signature: one added run, so it stays inline.
+  const segments = signatureSegments(':accepts, ["json"]', ':accepts, ["json"] → StorefrontWeb.Plugs.ApiKey, header: "x-api-key"')
+  assert.ok(segments.some(segment => segment.quiet))
+  assert.equal(signatureLayout(segments), 'inline')
+})

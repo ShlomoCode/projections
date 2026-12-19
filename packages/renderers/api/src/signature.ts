@@ -88,7 +88,7 @@ export {drawnInline, signatureTokens} from './signature-tokens.js'
 /**
  * How a changed signature reads best: `inline`, one line with removed and added runs in place, when it mostly survives
  * (or only gains or loses one run); `split`, a removed line above an added line, when most of it is rewritten. A moved
- * parameter survives; a quiet separator is no change of its own.
+ * parameter survives; a quiet separator is no change of its own, and doesn't split the run of changes around it.
  */
 export function signatureLayout(segments: readonly Segment[]): 'inline' | 'split' {
   const length = (kind: Segment['kind']) => segments.reduce((sum, segment) => (segment.kind === kind ? sum + segment.text.length : sum), 0)
@@ -98,7 +98,14 @@ export function signatureLayout(segments: readonly Segment[]): 'inline' | 'split
   )
   const same = length('same') + moved
   if (!same) return 'split'
-  const changes = segments.filter(segment => segment.kind !== 'same' && !segment.quiet && drawnInline(segment)).length
+  // Runs of one kind of change count once, whatever quiet separators split them (`a, b` added is one run).
+  let changes = 0
+  let previous: Segment['kind'] | undefined
+  for (const segment of segments.filter(drawnInline)) {
+    if (segment.quiet) continue
+    if (segment.kind !== 'same' && segment.kind !== previous) changes++
+    previous = segment.kind
+  }
   return changes <= 1 || same >= Math.max(same + length('removed'), same + length('added')) / 2 ? 'inline' : 'split'
 }
 

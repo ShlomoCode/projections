@@ -72,7 +72,7 @@ public static class Extractor
             }
         }
 
-        return parts.Count == 0 ? Messages.ExtractorFailed : Bounded(string.Join(": ", parts));
+        return parts.Count == 0 ? Messages.ExtractorFailed : Bounded(WellFormed(string.Join(": ", parts)));
     }
 
     /// <summary>
@@ -89,6 +89,20 @@ public static class Extractor
         {
             return "";
         }
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with a lone surrogate, which JSON can't write, as U+FFFD, as <see cref="Rune"/> decodes it.
+    /// </summary>
+    private static string WellFormed(string text)
+    {
+        var formed = new StringBuilder(text.Length);
+        foreach (var character in text.EnumerateRunes())
+        {
+            formed.Append(character.ToString());
+        }
+
+        return formed.ToString();
     }
 
     /// <summary>

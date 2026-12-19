@@ -49,6 +49,8 @@ public class RequestTests
         Assert.Equal("The extractor failed", Extractor.Summary(new InvalidOperationException(" ")));
         // A message that can't be read says nothing; the inner exception's still does.
         Assert.Equal("the file is empty", Extractor.Summary(new Unreadable(new IOException("the file is empty"))));
+        // A lone surrogate, which JSON can't write, is U+FFFD; a pair stays.
+        Assert.Equal("schema \uFFFD missing \U0001F600", Extractor.Summary(new InvalidOperationException("schema \ud800 missing \U0001F600")));
     }
 
     /// <summary>An exception whose message throws when read.</summary>

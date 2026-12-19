@@ -3,7 +3,7 @@
 // `warnings`; `fail()` ends the extractor with why it failed, as a failure report on stdout, so the runner names that
 // rather than guessing from stderr. The Python module, Rust SDK and Go SDK report the same shapes.
 import {inspect} from 'node:util'
-import {MAX_WARNINGS} from './constants.ts'
+import {LONE_SURROGATE, MAX_WARNINGS} from './constants.ts'
 import {PROTOCOL_VERSION} from './constants/contract.generated.ts'
 import {failureSummary} from './failure.ts'
 import {writeAll} from './stdout.ts'
@@ -107,12 +107,22 @@ export function fail(summary: string, first?: Diagnostic | string): never {
   }
   // Written at once, unless stdout already holds its one document: the process exits next.
   if (!extracted) {
-    writeAll(1, JSON.stringify(report))
+    writeAll(1, reportJson(report))
     extracted = true
   }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
   writeAll(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
+}
+
+/**
+ * `report` as JSON with every string in it well-formed, a lone surrogate (`'\ud800'`) U+FFFD: JSON writes one as an
+ * escape the runner can't read, so the report would be lost.
+ */
+function reportJson(report: object): string {
+  return JSON.stringify(report, (_key: string, value: unknown) =>
+    typeof value === 'string' ? value.replace(LONE_SURROGATE, '\uFFFD') : value,
+  )
 }
 
 /** Whether stdout holds its one document: the extraction, or a failure report. */
@@ -157,7 +167,7 @@ export function reportFailures(): void {
     const summary = failureSummary(error)
     if (!extracted) {
       const report = {protocolVersion: PROTOCOL_VERSION, failure: {summary}, ...(reported.length ? {warnings: reported} : {})}
-      writeAll(1, JSON.stringify(report))
+      writeAll(1, reportJson(report))
       extracted = true
     }
     // The whole thrown value, an error's causes included, for the log: the summary keeps only so much of it.

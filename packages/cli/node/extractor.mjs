@@ -209,6 +209,11 @@ function withSubject(document) {
 // src/extractor/constants.ts
 /** Token estimates' costs are thousandths of a token, and their ranges per mille of the estimate. */
 const MILLI_PER_TOKEN = 1e3
+/**
+ * A UTF-16 surrogate that isn't half of a pair: in a `u` pattern a pair is one character outside this range. JSON writes
+ * one as an escape the runner's reader refuses.
+ */
+const LONE_SURROGATE = /[\uD800-\uDFFF]/gu
 /** The most characters a summary of an uncaught error keeps, as the Rust SDK's: a reason is one line someone reads. */
 const MAX_SUMMARY_CHARS = 1e3
 /**
@@ -406,12 +411,19 @@ function fail(summary, first) {
     ...(reported.length ? {warnings: reported} : {}),
   }
   if (!extracted) {
-    writeAll(1, JSON.stringify(report))
+    writeAll(1, reportJson(report))
     extracted = true
   }
   const stop = /[.!?:]$/u.test(summary) ? '' : '.'
   writeAll(2, `error: ${located ? `${summary}${stop} First: ${diagnosticText(located)}` : summary}\n`)
   process.exit(1)
+}
+/**
+ * `report` as JSON with every string in it well-formed, a lone surrogate (`'\ud800'`) U+FFFD: JSON writes one as an
+ * escape the runner can't read, so the report would be lost.
+ */
+function reportJson(report) {
+  return JSON.stringify(report, (_key, value) => (typeof value === 'string' ? value.replace(LONE_SURROGATE, '�') : value))
 }
 /** Whether stdout holds its one document: the extraction, or a failure report. */
 const stdoutTaken = () => extracted
@@ -451,12 +463,14 @@ function reportFailures() {
     process.exitCode = 1
     const summary = failureSummary(error)
     if (!extracted) {
-      const report = {
-        protocolVersion: 0,
-        failure: {summary},
-        ...(reported.length ? {warnings: reported} : {}),
-      }
-      writeAll(1, JSON.stringify(report))
+      writeAll(
+        1,
+        reportJson({
+          protocolVersion: 0,
+          failure: {summary},
+          ...(reported.length ? {warnings: reported} : {}),
+        }),
+      )
       extracted = true
     }
     writeAll(2, `error: ${summary}\n${shown(error)}\n`)

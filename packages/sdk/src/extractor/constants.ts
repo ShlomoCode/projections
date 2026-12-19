@@ -13,6 +13,11 @@ export const MAX_FAILURE_CAUSES = 16
 export const FULL_PIPE_FIRST_WAIT_MS = 1
 /** The longest a write to a full pipe waits before it tries again, in milliseconds. */
 export const FULL_PIPE_LONGEST_WAIT_MS = 64
+/**
+ * A UTF-16 surrogate that isn't half of a pair: in a `u` pattern a pair is one character outside this range. JSON writes
+ * one as an escape the runner's reader refuses.
+ */
+export const LONE_SURROGATE = /[\uD800-\uDFFF]/gu
 /** The most characters a summary of an uncaught error keeps, as the Rust SDK's: a reason is one line someone reads. */
 export const MAX_SUMMARY_CHARS = 1000
 /**

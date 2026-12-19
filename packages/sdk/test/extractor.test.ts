@@ -208,6 +208,19 @@ test('an error from another realm says its message, and a long summary keeps who
   assert.equal(failureSummary(new Error(separated)), `${'a'.repeat(980)}…`)
 })
 
+test('a failure report whose summary has a lone surrogate is still one the runner reads', () => {
+  const report = new URL('../src/extractor/report.ts', import.meta.url).href
+  const script = [
+    `import {reportFailures} from ${JSON.stringify(report)}`,
+    `reportFailures()`,
+    `setTimeout(() => { throw new Error('schema \\ud800 missing') })`,
+  ].join('\n')
+  assert.throws(
+    () => execFileSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}),
+    (error: {stdout: string}) => error.stdout.includes('"summary":"schema \uFFFD missing"') && !error.stdout.includes('\\ud800'),
+  )
+})
+
 test('an uncaught error shows its causes in the log', () => {
   const report = new URL('../src/extractor/report.ts', import.meta.url).href
   const script = [

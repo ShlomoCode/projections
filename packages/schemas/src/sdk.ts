@@ -303,7 +303,7 @@ export const sdkMessages: readonly SdkMessage[] = [
     placeholders: {},
   },
   {
-        name: 'stageMissing',
+    name: 'stageMissing',
     when: "a pipeline puts a stage before, after or in place of one it doesn't have, or removes one it doesn't have",
     template: "the pipeline was to run a stage {place} `{name}`, which it doesn't have; its stages are {stages}",
     placeholders: {

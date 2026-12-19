@@ -169,6 +169,8 @@ test('a thrown value JSON has no text for has the shared summary', () => {
   })
   assert.equal(failureSummary(new Error('outer', {cause: unsayable})), 'outer')
   assert.equal(failureSummary(revoked.proxy), 'The extractor failed')
+  // A function's own toString() can return anything: its text is what that converts to.
+  assert.equal(failureSummary(Object.assign(() => undefined, {toString: () => 42})), '42')
   assert.equal(failureSummary(Object.assign(Object.create(null), {reason: 'gone'})), '{"reason":"gone"}')
 })
 

@@ -260,7 +260,7 @@ function messageOf(thrown) {
     if (isError(thrown)) return errorMessage(thrown)
     if (typeof thrown === 'string') return thrown
     if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
-    if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
+    if (typeof thrown === 'symbol' || typeof thrown === 'function') return String(thrown)
     return JSON.stringify(thrown) ?? ''
   } catch {
     return ''

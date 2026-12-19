@@ -50,7 +50,8 @@ function messageOf(thrown: unknown): string {
     if (isError(thrown)) return errorMessage(thrown)
     if (typeof thrown === 'string') return thrown
     if (typeof thrown === 'number' || typeof thrown === 'boolean' || typeof thrown === 'bigint') return `${thrown}`
-    if (typeof thrown === 'symbol' || typeof thrown === 'function') return thrown.toString()
+    // String() rather than toString(): one a function overrides can return anything.
+    if (typeof thrown === 'symbol' || typeof thrown === 'function') return String(thrown)
     // Undefined for a value JSON has no text for, such as an object whose `toJSON()` returns nothing; a cyclic object
     // throws.
     const text = JSON.stringify(thrown) as string | undefined

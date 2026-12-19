@@ -46,7 +46,7 @@ public static class Extractor
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            // A pass's failure arrives wrapped in its pass's; the report is the failure's, stderr says which pass.
+            // A stage's failure arrives wrapped in its stage's; the report is the failure's, stderr says which stage.
             var failure = Failure(error) ?? Fail(Summary(error));
             Request.WriteJson(Request.Report(failure, request?.Warnings ?? []), stdout);
             Error(stderr, MessageOf(error));

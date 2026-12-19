@@ -21,3 +21,5 @@ export const MAX_SUMMARY_CHARS = 1000
  * password.
  */
 export const WHITE_SPACE = /\p{White_Space}/u
+/** Maximum extraction JSON depth, counted from the document root as depth zero. */
+export const MAX_EXTRACTION_DEPTH = 50

@@ -42,6 +42,11 @@ public sealed class BuildFailureTests
         Assert.Equal("/w/app/App.csproj", referenced.Project);
         Assert.Equal("Could not resolve the reference [/w/lib/A.dll]", referenced.Message);
 
+        // A ` [` inside the project's path is the path's.
+        var opened = BuildFailure.Parse("error MSB4018: Failed [/work/App [/src/App.csproj]")!;
+        Assert.Equal("/work/App [/src/App.csproj", opened.Project);
+        Assert.Equal("Failed", opened.Message);
+
         // A multi-targeted dependency's suffix names it with the target framework it was built for.
         var targeted = BuildFailure.Parse(
             "Lib.cs(3,1): error CS0246: The type 'Gen' could not be found [/w/src/Dependency/Dependency.csproj::TargetFramework=net8.0]")!;

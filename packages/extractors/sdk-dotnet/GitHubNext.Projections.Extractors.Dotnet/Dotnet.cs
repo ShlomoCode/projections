@@ -134,26 +134,27 @@ internal sealed class Dotnet
             ? (named, true)
             : Packages(request, directory, scratch);
 
-        // A packages folder this extraction can't write, such as a read-only cache prepared beforehand, can't hold the lock
-        // files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own defaults for both then. One that
-        // doesn't exist yet NuGet makes.
+        // A folder this extraction can't write, such as one in a read-only cache prepared beforehand, can't hold the lock
+        // files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own default for it then. In a packages
+        // folder that doesn't exist yet NuGet makes them. Only a folder extraction chooses, not one the definition grants,
+        // is tried.
         var isPrivate = NativePaths.StartsWith(packages, scratch);
-        var writable = isPrivate
-            || !Directory.Exists(packages)
-            || (CanWrite(Path.Join(packages, Scratch)) && CanWrite(Path.Join(packages, HttpCache)));
+        var exists = Directory.Exists(packages);
+        bool Usable(string folder) => isPrivate || !exists || CanWrite(folder);
+        var (locks, httpCache) = (Path.Join(packages, Scratch), Path.Join(packages, HttpCache));
 
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the Rust
         // extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if (!Granted(request, "NUGET_SCRATCH") && !isPrivate && writable)
+        if (!Granted(request, "NUGET_SCRATCH") && !isPrivate && Usable(locks))
         {
-            Environment["NUGET_SCRATCH"] = Path.Join(packages, Scratch);
+            Environment["NUGET_SCRATCH"] = locks;
         }
 
         // NuGet's HTTP cache, which those locks cover too, goes with the packages folder: by default it is the user's own
         // on Windows, which extractions restoring into other folders, under other locks, would share.
-        if (!Granted(request, "NUGET_HTTP_CACHE_PATH") && writable)
+        if (!Granted(request, "NUGET_HTTP_CACHE_PATH") && Usable(httpCache))
         {
-            Environment["NUGET_HTTP_CACHE_PATH"] = Path.Join(packages, HttpCache);
+            Environment["NUGET_HTTP_CACHE_PATH"] = httpCache;
         }
 
         if (set)

@@ -468,6 +468,35 @@ public sealed class DotnetHelperTests
     }
 
     [Fact]
+    public void OnlyTheFoldersExtractionChoosesAreTried()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // The HTTP cache is granted elsewhere, so a read-only `.projections-http-cache` doesn't cost the shared locks.
+        using var fake = new FakeDotnet("granted-http-cache");
+        var packages = Path.Join(fake.Root, "packages");
+        var unused = Path.Join(packages, ".projections-http-cache");
+        Directory.CreateDirectory(unused);
+        File.SetUnixFileMode(unused, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        fake.User["NUGET_PACKAGES"] = packages;
+        fake.User["NUGET_HTTP_CACHE_PATH"] = "/ci/http";
+        try
+        {
+            fake.Collect(Api);
+        }
+        finally
+        {
+            File.SetUnixFileMode(unused, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var build = fake.Environments()[fake.Runs().FindIndex(argv => argv[1] == "build")];
+        Assert.Equal(Path.Join(packages, ".projections-scratch"), build.GetValueOrDefault("NUGET_SCRATCH"));
+    }
+
+    [Fact]
     public void NugetsHttpCacheGoesWithThePackagesFolder()
     {
         static string? Cache((string Name, string Value)[] user)

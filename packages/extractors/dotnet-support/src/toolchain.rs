@@ -102,24 +102,23 @@ impl Dotnet {
             Some(packages) => (PathBuf::from(packages), true),
             None => packages(cx, directory, &self.executable, &self.env, scratch)?,
         };
-        // A packages folder this extraction can't write, such as a read-only cache prepared beforehand, can't hold the
-        // lock files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own defaults for both then. One that
-        // doesn't exist yet NuGet makes.
+        // A folder this extraction can't write, such as one in a read-only cache prepared beforehand, can't hold the lock
+        // files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own default for it then. In a packages
+        // folder that doesn't exist yet NuGet makes them. Only a folder extraction chooses, not one the definition
+        // grants, is tried.
         let private = packages.starts_with(scratch);
-        let writable = private || !packages.is_dir() || (can_write(&packages.join(SCRATCH)) && can_write(&packages.join(HTTP_CACHE)));
+        let usable = |folder: &Path| private || !packages.is_dir() || can_write(folder);
+        let (locks, http_cache) = (packages.join(SCRATCH), packages.join(HTTP_CACHE));
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the .NET
         // SDK's extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
-        if !granted(cx, "NUGET_SCRATCH") && !private && writable {
-            self.env
-                .insert("NUGET_SCRATCH".into(), packages.join(SCRATCH).to_string_lossy().into_owned());
+        if !granted(cx, "NUGET_SCRATCH") && !private && usable(&locks) {
+            self.env.insert("NUGET_SCRATCH".into(), locks.to_string_lossy().into_owned());
         }
         // NuGet's HTTP cache, which those locks cover too, goes with the packages folder: by default it is the user's
         // own on Windows, which extractions restoring into other folders, under other locks, would share.
-        if !granted(cx, "NUGET_HTTP_CACHE_PATH") && writable {
-            self.env.insert(
-                "NUGET_HTTP_CACHE_PATH".into(),
-                packages.join(HTTP_CACHE).to_string_lossy().into_owned(),
-            );
+        if !granted(cx, "NUGET_HTTP_CACHE_PATH") && usable(&http_cache) {
+            self.env
+                .insert("NUGET_HTTP_CACHE_PATH".into(), http_cache.to_string_lossy().into_owned());
         }
         if set {
             self.env.insert("NUGET_PACKAGES".into(), packages.to_string_lossy().into_owned());

@@ -598,6 +598,32 @@ fn a_read_only_packages_folder_leaves_nugets_locks_and_http_cache_to_it() {
     assert_eq!(build.get("NUGET_PACKAGES"), Some(&packages.to_string_lossy().into_owned()));
 }
 
+#[cfg(unix)]
+#[test]
+fn only_the_folders_extraction_chooses_are_tried() {
+    use std::os::unix::fs::PermissionsExt;
+    // The HTTP cache is granted elsewhere, so a read-only `.projections-http-cache` doesn't cost the shared locks.
+    let fixture = installed("granted-http-cache");
+    let packages = fixture.0.join("packages");
+    let unused = packages.join(toolchain::HTTP_CACHE);
+    fs::create_dir_all(&unused).unwrap();
+    fs::set_permissions(&unused, fs::Permissions::from_mode(0o555)).unwrap();
+    let mut fake = Fake::new(Some(fixture.0.join("collectors")), false);
+    fake.user = BTreeMap::from([
+        ("NUGET_PACKAGES".to_owned(), packages.to_string_lossy().into_owned()),
+        ("NUGET_HTTP_CACHE_PATH".to_owned(), "/ci/http".to_owned()),
+    ]);
+    let collected = fixture.collect(&fake);
+    fs::set_permissions(&unused, fs::Permissions::from_mode(0o755)).unwrap();
+    collected.unwrap();
+    let runs = fake.runs();
+    let build = &fake.environments()[runs.iter().position(|argv| argv[1] == "build").unwrap()];
+    assert_eq!(
+        build.get("NUGET_SCRATCH"),
+        Some(&packages.join(toolchain::SCRATCH).to_string_lossy().into_owned())
+    );
+}
+
 #[test]
 fn nugets_http_cache_goes_with_the_packages_folder() {
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };

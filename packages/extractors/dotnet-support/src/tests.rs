@@ -571,15 +571,25 @@ fn a_repository_packages_folder_at_a_root_keeps_its_locks_inside_it() {
 #[test]
 fn a_read_only_packages_folder_leaves_nugets_locks_and_http_cache_to_it() {
     use std::os::unix::fs::PermissionsExt;
-    // A cache prepared beforehand and mounted read-only can't hold lock files or an HTTP cache.
+    // A cache prepared beforehand and mounted read-only can't hold lock files or an HTTP cache, even when an earlier
+    // extraction made their folders.
     let fixture = installed("read-only-packages");
     let packages = fixture.0.join("read-only-packages");
-    fs::create_dir_all(&packages).unwrap();
-    fs::set_permissions(&packages, fs::Permissions::from_mode(0o555)).unwrap();
+    let folders = [
+        packages.join(toolchain::SCRATCH),
+        packages.join(toolchain::HTTP_CACHE),
+        packages.clone(),
+    ];
+    for folder in &folders {
+        fs::create_dir_all(folder).unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).unwrap();
+    }
     let mut fake = Fake::new(Some(fixture.0.join("collectors")), false);
     fake.user = BTreeMap::from([("NUGET_PACKAGES".to_owned(), packages.to_string_lossy().into_owned())]);
     let collected = fixture.collect(&fake);
-    fs::set_permissions(&packages, fs::Permissions::from_mode(0o755)).unwrap();
+    for folder in folders.iter().rev() {
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+    }
     collected.unwrap();
     let runs = fake.runs();
     let build = &fake.environments()[runs.iter().position(|argv| argv[1] == "build").unwrap()];

@@ -106,7 +106,7 @@ impl Dotnet {
         // lock files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own defaults for both then. One that
         // doesn't exist yet NuGet makes.
         let private = packages.starts_with(scratch);
-        let writable = private || !packages.is_dir() || std::fs::create_dir_all(packages.join(SCRATCH)).is_ok();
+        let writable = private || !packages.is_dir() || (can_write(&packages.join(SCRATCH)) && can_write(&packages.join(HTTP_CACHE)));
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the .NET
         // SDK's extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
         if !granted(cx, "NUGET_SCRATCH") && !private && writable {
@@ -197,6 +197,22 @@ pub(crate) const SCRATCH: &str = ".projections-scratch";
 /// ([`SCRATCH`]) is the packages folder's, so the HTTP cache its locks cover is
 /// too. No package ID can name it.
 pub(crate) const HTTP_CACHE: &str = ".projections-http-cache";
+
+/// Whether this extraction can write in the folder `path`, making it if it must: a file it makes there and removes at
+/// once says so, since a folder an earlier extraction made can be on what is now a read-only mount.
+fn can_write(path: &Path) -> bool {
+    static PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let probe = path.join(format!(
+        "{WRITE_PROBE}{}-{}",
+        std::process::id(),
+        PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let made = std::fs::create_dir_all(path).and_then(|()| std::fs::File::create_new(&probe));
+    made.is_ok() && std::fs::remove_file(&probe).is_ok()
+}
+
+/// The start of the name of the file [`can_write`] makes and removes.
+const WRITE_PROBE: &str = ".projections-write-probe-";
 
 /// Whether the definition grants the variable `name`, which then applies as it is.
 fn granted(cx: &Context, name: &str) -> bool {

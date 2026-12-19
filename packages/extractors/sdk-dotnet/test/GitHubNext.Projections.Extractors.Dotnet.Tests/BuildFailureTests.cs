@@ -37,6 +37,11 @@ public sealed class BuildFailureTests
         Assert.Equal("/w/src/App [test]/App.csproj", bracketed.Project);
         Assert.Equal("The name 'a[0]' does not exist", bracketed.Message);
 
+        // A bracketed path the message ends with stays the message's.
+        var referenced = BuildFailure.Parse("error MSB3245: Could not resolve the reference [/w/lib/A.dll] [/w/app/App.csproj]")!;
+        Assert.Equal("/w/app/App.csproj", referenced.Project);
+        Assert.Equal("Could not resolve the reference [/w/lib/A.dll]", referenced.Message);
+
         // A multi-targeted dependency's suffix names it with the target framework it was built for.
         var targeted = BuildFailure.Parse(
             "Lib.cs(3,1): error CS0246: The type 'Gen' could not be found [/w/src/Dependency/Dependency.csproj::TargetFramework=net8.0]")!;

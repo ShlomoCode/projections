@@ -437,11 +437,17 @@ public sealed class DotnetHelperTests
             return;
         }
 
-        // A cache prepared beforehand and mounted read-only can't hold lock files or an HTTP cache.
+        // A cache prepared beforehand and mounted read-only can't hold lock files or an HTTP cache, even when an earlier
+        // extraction made their folders.
         using var fake = new FakeDotnet("read-only-packages");
         var packages = Path.Join(fake.Root, "read-only-packages");
-        Directory.CreateDirectory(packages);
-        File.SetUnixFileMode(packages, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        string[] folders = [Path.Join(packages, ".projections-scratch"), Path.Join(packages, ".projections-http-cache"), packages];
+        foreach (var folder in folders)
+        {
+            Directory.CreateDirectory(folder);
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
         fake.User["NUGET_PACKAGES"] = packages;
         try
         {
@@ -449,7 +455,10 @@ public sealed class DotnetHelperTests
         }
         finally
         {
-            File.SetUnixFileMode(packages, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var folder in folders.Reverse())
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
         }
 
         var build = fake.Environments()[fake.Runs().FindIndex(argv => argv[1] == "build")];

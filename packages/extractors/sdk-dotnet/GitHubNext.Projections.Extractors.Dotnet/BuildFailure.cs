@@ -147,9 +147,10 @@ internal static class BuildFailure
 
     /// <summary>
     /// The project MSBuild names at the end of a line (<c>… [/w/src/App [test]/App.csproj]</c>), and the line before it:
-    /// the first <c> [</c> opening an absolute path to a project or solution file that runs to the line's closing
-    /// <c>]</c>, so brackets in the message or in the project's own path are neither taken for it nor cut it short. A
-    /// multi-targeted project's build context after it (<c>App.csproj::TargetFramework=net8.0</c>) isn't its path.
+    /// the last <c> [</c> opening an absolute path to a project or solution file that runs to the line's closing
+    /// <c>]</c>, so a bracketed path in the message before it (<c>[/w/lib/A.dll]</c>) stays the message's, and brackets in
+    /// the project's own path don't cut it short. A multi-targeted project's build context after it
+    /// (<c>App.csproj::TargetFramework=net8.0</c>) isn't its path.
     /// </summary>
     private static (string Before, string Project)? ProjectSuffix(string line)
     {
@@ -159,7 +160,13 @@ internal static class BuildFailure
         }
 
         var innerEnd = line.Length - 1;
+        var opens = new List<int>();
         for (var at = line.IndexOf(" [", StringComparison.Ordinal); at >= 0; at = line.IndexOf(" [", at + 2, StringComparison.Ordinal))
+        {
+            opens.Add(at);
+        }
+
+        foreach (var at in Enumerable.Reverse(opens))
         {
             if (at + 2 > innerEnd)
             {

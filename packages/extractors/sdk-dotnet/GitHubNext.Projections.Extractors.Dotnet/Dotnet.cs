@@ -138,7 +138,9 @@ internal sealed class Dotnet
         // files NuGet writes even to read it, or an HTTP cache: NuGet keeps its own defaults for both then. One that
         // doesn't exist yet NuGet makes.
         var isPrivate = NativePaths.StartsWith(packages, scratch);
-        var writable = isPrivate || !Directory.Exists(packages) || CanMake(Path.Join(packages, Scratch));
+        var writable = isPrivate
+            || !Directory.Exists(packages)
+            || (CanWrite(Path.Join(packages, Scratch)) && CanWrite(Path.Join(packages, HttpCache)));
 
         // NuGet's locks for a packages folder are in the scratch folder inside it, whoever restores into it, the Rust
         // extractors too. A private folder has nothing to share; a granted NUGET_SCRATCH applies as it is.
@@ -296,12 +298,23 @@ internal sealed class Dotnet
     /// </summary>
     internal const string HttpCache = ".projections-http-cache";
 
-    /// <summary>Whether the directory <paramref name="path" /> exists or can be made.</summary>
-    private static bool CanMake(string path)
+    /// <summary>
+    /// Whether this extraction can write in the directory <paramref name="path" />, making it if it must: a file it makes
+    /// there, removed when closed, says so, since a directory an earlier extraction made can be on what is now a
+    /// read-only mount.
+    /// </summary>
+    private static bool CanWrite(string path)
     {
         try
         {
             Directory.CreateDirectory(path);
+            using var probe = new FileStream(
+                Path.Join(path, $".projections-write-probe-{Guid.NewGuid():N}"),
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                1,
+                FileOptions.DeleteOnClose);
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

@@ -140,12 +140,13 @@ fn parse(line: &str) -> Option<Error> {
 }
 
 /// The project MSBuild names at the end of a line (`… [/w/src/App [test]/App.csproj]`), and the line before it: the
-/// first ` [` opening an absolute path to a project or solution file that runs to the line's closing `]`, so brackets
-/// in the message or in the project's own path are neither taken for it nor cut it short. A multi-targeted project's
-/// build context after it (`App.csproj::TargetFramework=net8.0`) isn't its path.
+/// last ` [` opening an absolute path to a project or solution file that runs to the line's closing `]`, so a bracketed
+/// path in the message before it (`[/w/lib/A.dll]`) stays the message's, and brackets in the project's own path don't
+/// cut it short. A multi-targeted project's build context after it (`App.csproj::TargetFramework=net8.0`) isn't its
+/// path.
 fn project_suffix(line: &str) -> Option<(&str, &str)> {
     let inner_end = line.strip_suffix(']')?.len();
-    line.match_indices(" [").find_map(|(at, _)| {
+    line.rmatch_indices(" [").find_map(|(at, _)| {
         let suffix = line.get(at + 2..inner_end)?;
         let project = suffix.split_once(BUILD_CONTEXT).map_or(suffix, |(project, _)| project);
         (absolute(project) && project_file(project)).then(|| (&line[..at], project))
@@ -261,6 +262,10 @@ error MSB1009: Project file does not exist.
             parse("/w/src/App [test]/X.cs(1,2): error CS0103: The name 'a[0]' does not exist [/w/src/App [test]/App.csproj]").unwrap();
         assert_eq!(bracketed.project.as_deref(), Some("/w/src/App [test]/App.csproj"));
         assert_eq!(bracketed.message, "The name 'a[0]' does not exist");
+        // A bracketed path the message ends with stays the message's.
+        let referenced = parse("error MSB3245: Could not resolve the reference [/w/lib/A.dll] [/w/app/App.csproj]").unwrap();
+        assert_eq!(referenced.project.as_deref(), Some("/w/app/App.csproj"));
+        assert_eq!(referenced.message, "Could not resolve the reference [/w/lib/A.dll]");
         // A multi-targeted dependency's suffix names it with the target framework it was built for.
         let targeted = parse(
             "Lib.cs(3,1): error CS0246: The type 'Gen' could not be found [/w/src/Dependency/Dependency.csproj::TargetFramework=net8.0]",

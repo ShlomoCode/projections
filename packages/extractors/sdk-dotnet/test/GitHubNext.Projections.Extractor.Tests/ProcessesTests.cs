@@ -98,6 +98,11 @@ public sealed class ProcessesTests
             "tool", 1, System.Text.Encoding.UTF8.GetBytes("why it failed\n"), System.Text.Encoding.UTF8.GetBytes(ToolRunner.Omitted));
 
         Assert.Equal("why it failed\n", failed.Said);
+
+        // Nor when all it kept after the note is a blank line.
+        var blank = new ToolFailedException(
+            "tool", 1, System.Text.Encoding.UTF8.GetBytes("why it failed\n"), System.Text.Encoding.UTF8.GetBytes(ToolRunner.Omitted + "\n"));
+        Assert.Equal("why it failed\n", blank.Said);
     }
 
     [Theory]

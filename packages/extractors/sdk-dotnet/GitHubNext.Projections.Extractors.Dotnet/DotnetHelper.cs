@@ -23,7 +23,7 @@ internal enum HelperReadKind
     /// </summary>
     Extraction,
 
-    /// <summary>The facts the helper wrote, unchecked, which the built-in's passes draw its extraction from.</summary>
+    /// <summary>The facts the helper wrote, unchecked, which the built-in's stages draw its extraction from.</summary>
     Facts,
 }
 
@@ -104,7 +104,7 @@ internal static class DotnetHelper
     /// </param>
     /// <param name="contract">What the built-in produces.</param>
     /// <param name="helperPath">The prebuilt helper's entry assembly (<see cref="HelperAssembly" />).</param>
-    /// <param name="facts">Whether the helper writes facts, which the built-in's passes draw its extraction from.</param>
+    /// <param name="facts">Whether the helper writes facts, which the built-in's stages draw its extraction from.</param>
     /// <param name="installed">
     /// Whether the helper is an installed distribution's rather than a source checkout's, for the message when it is
     /// missing (<see cref="MissingHelper" />).

@@ -157,6 +157,23 @@ function anchorName(anchor, {glob = false} = {}) {
   }
   return name
 }
+/**
+ * Fails when the anchor `name` of the project `project` is outside `scope`, when one is declared: an error, not
+ * absence, since the revision's files there aren't listed. A pattern (`glob`) with a wildcard is matched within the
+ * listed scope instead: the runner expands the scope's own globs against each revision, so one whose files the revision
+ * lacks is no longer named, and the scope can't tell such a pattern from one outside it.
+ */
+function requireInScope(name, project, scope, {glob = false} = {}) {
+  if (!name || !scope || (glob && /[*?]/u.test(name))) return
+  const repositoryPath = project ? `${project}/${name}` : name
+  if (!scope.some(entry => repositoryPath === entry || repositoryPath.startsWith(`${entry}/`)))
+    throw new RangeError(
+      say('anchorOutsideScope', {
+        anchor: quoted(repositoryPath),
+        scope: scope.join(', '),
+      }),
+    )
+}
 /** Records that the anchor `name` of the subject exists, or doesn't. */
 function recordAnchor(name, exists) {
   const subject = currentSubject()
@@ -1897,15 +1914,7 @@ var Request = class {
    */
   subjectExists(path) {
     const name = anchorName(path)
-    const scope = this.repository.scope
-    const repositoryPath = this.project ? `${this.project}/${name}` : name
-    if (name && scope && !scope.some(entry => repositoryPath === entry || repositoryPath.startsWith(`${entry}/`)))
-      throw new RangeError(
-        say('anchorOutsideScope', {
-          anchor: quoted(repositoryPath),
-          scope: scope.join(', '),
-        }),
-      )
+    requireInScope(name, this.project, this.repository.scope)
     const files = this.#listing()
     const exists = !name || files.some(file => file === name || file.startsWith(`${name}/`))
     recordAnchor(name, exists)
@@ -1913,10 +1922,13 @@ var Request = class {
   }
   /**
    * `subjectExists()` for a glob anchor: whether `pattern` (`*` within a folder, `**` across folders, `?` one
-   * character) matches one of the project's `files()`. One that matches none is recorded as a missing input.
+   * character) matches one of the project's `files()`. One that matches none is recorded as a missing input. Like a
+   * path anchor, a pattern without a wildcard outside a declared scope is an error; one with a wildcard is matched
+   * within the scope.
    */
   subjectMatches(pattern) {
     const name = anchorName(pattern, {glob: true})
+    requireInScope(name, this.project, this.repository.scope, {glob: true})
     const files = this.#listing()
     const expression = globExpression(name)
     const matches = files.some(file => expression.test(file))

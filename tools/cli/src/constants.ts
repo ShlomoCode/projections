@@ -252,9 +252,10 @@ export const ciPrices = {
   shards: {'mutants-diff': 2.1, windows: 15.5} as Record<string, number>,
   /**
    * A check whose name an earlier base gave a job of other parts, by its parts (`with.part`): macOS's Node job ran the
-   * checks too until 2026-12-19, at the price it had then.
+   * checks too until 2026-12-19. Priced from the same run as the split jobs (50413764910), so a replay of the split
+   * shows its extra build rather than drift between runners; main's 16 runs before it took 44 to 59 minutes, median 51.
    */
-  parts: {'public-product (macos-latest, Node)': {'checks node': 22.4}} as Record<string, Record<string, number>>,
+  parts: {'public-product (macos-latest, Node)': {'checks node': 48.2}} as Record<string, Record<string, number>>,
   /** A browser job by suite, or by Playwright project for the renderer harness. */
   browser: {
     'packages/host/core': 21.9,

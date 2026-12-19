@@ -73,8 +73,14 @@ test('browser (rest) is priced by the suites it runs; sharded workflow jobs by t
   // An earlier base's macOS Node job ran the checks too: priced as it was, not as the Node suites alone.
   const macos = (part: string) =>
     price([{check: 'public-product (macos-latest, Node)', job: 'public-product', with: {os: 'macos-latest', part}}])
-  assert.equal(macos('checks node').minutes, 22.4)
+  assert.equal(macos('checks node').minutes, 48.2)
   assert.equal(macos('node').minutes, 41)
+  // Splitting them costs about one more build, priced from the same run.
+  const split = price([
+    {check: 'public-product (macos-latest, checks)', job: 'public-product', with: {os: 'macos-latest', part: 'checks'}},
+    {check: 'public-product (macos-latest, Node)', job: 'public-product', with: {os: 'macos-latest', part: 'node'}},
+  ]).minutes
+  assert.equal(Math.round(split - macos('checks node').minutes), 13)
   // A suite with no measured time in rest is named, not silently free.
   assert.deepEqual(price([{check: 'browser (rest)', job: 'browser', suites: ['packages/host/core']}]).unpriced, [
     'browser (rest): packages/host/core',

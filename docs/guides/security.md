@@ -143,9 +143,11 @@ frame in Chromium and WebKit:
   the page and opening windows are refused by the sandbox.
 - **WebRTC** reaches the network in both browsers: no content security policy
   directive browsers ship governs it, and a STUN request leaves the frame.
-- **Connection hints** are refused in Chromium, but in WebKit a `preconnect`
-  link opens a connection. Renderer responses send `X-DNS-Prefetch-Control: off`
-  for the browsers that honour it.
+- **Connection hints:** a `preconnect` link opens a connection in WebKit, not in
+  Chromium. DNS prefetching isn't measured: a name lookup isn't observable from
+  a browser test. Served renderer responses send `X-DNS-Prefetch-Control: off`
+  for the browsers that honour it; the `--html` and pull request artifact pages'
+  frames (`blob:` and `srcdoc` documents) get no response headers.
 
 That makes choosing which renderer to run a trust decision. A custom renderer, a
 bundle or a package's output, is treated as repository code and requires
@@ -225,7 +227,10 @@ when that run had `trust: true`. A hosted view that draws one:
 - checks each renderer file's size and SHA-256 against the verified manifest;
 - runs it in `<iframe sandbox="allow-scripts">`, never with `allow-same-origin`,
   under the renderer policy (Layer 4), from a page whose `frame-src` admits no
-  remote origin;
+  remote origin. The renderer's document gets that policy as a response header,
+  or from a sandboxed frame served with it: a `srcdoc` frame inherits its
+  embedder's policy, so the view's own page never embeds the renderer's HTML
+  directly;
 - labels which renderer drew, and from which commit, and keeps the built-in
   renderer one click away.
 

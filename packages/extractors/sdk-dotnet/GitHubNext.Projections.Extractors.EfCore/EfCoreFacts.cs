@@ -195,6 +195,7 @@ public sealed class EfCoreColumn : Fact
         {
             foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
             {
+                CheckPresent($"valueGeneration[{index1}]", item1);
                 CheckMinLength($"valueGeneration[{index1}]", item1, 1);
             }
         }
@@ -256,6 +257,7 @@ public sealed class EfCoreKey : Fact
         {
             foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
             {
+                CheckPresent($"columns[{index1}]", item1);
                 CheckMinLength($"columns[{index1}]", item1, 1);
             }
         }
@@ -331,7 +333,15 @@ public sealed class EfCoreIndex : Fact
         {
             foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
             {
+                CheckPresent($"columns[{index1}]", item1);
                 CheckMinLength($"columns[{index1}]", item1, 1);
+            }
+        }
+        if (Descending is { } value2)
+        {
+            foreach (var (item3, index3) in value2.Select((each, at) => (each, at)))
+            {
+                CheckPresent($"descending[{index3}]", item3);
             }
         }
     }
@@ -455,6 +465,7 @@ public sealed class EfCoreForeignKey : Fact
         {
             foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
             {
+                CheckPresent($"columns[{index1}]", item1);
                 CheckMinLength($"columns[{index1}]", item1, 1);
             }
         }
@@ -462,6 +473,7 @@ public sealed class EfCoreForeignKey : Fact
         {
             foreach (var (item3, index3) in value2.Select((each, at) => (each, at)))
             {
+                CheckPresent($"principalColumns[{index3}]", item3);
                 CheckMinLength($"principalColumns[{index3}]", item3, 1);
             }
         }
@@ -521,6 +533,7 @@ public sealed class EfCoreEntity : Fact
         {
             foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
             {
+                CheckPresent($"tables[{index1}]", item1);
                 CheckMinLength($"tables[{index1}]", item1, 1);
             }
         }
@@ -585,6 +598,7 @@ public sealed class EfCoreProperty : Fact
         {
             foreach (var (item1, index1) in value0.Select((each, at) => (each, at)))
             {
+                CheckPresent($"columns[{index1}]", item1);
                 CheckMinLength($"columns[{index1}]", item1, 1);
             }
         }

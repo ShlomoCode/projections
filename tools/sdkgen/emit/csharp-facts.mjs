@@ -86,6 +86,13 @@ const member = (value, field) =>
   `${value}.${pascal(field.name)}${!field.required && field.type.nullable && field.type.kind !== 'json' ? '.Value' : ''}`
 
 /**
+ * The check that a list's item or a map's value, `expression`, isn't null, unless its type allows null. Reading checks
+ * an object's null fields itself (`FactJson`), but not the items and values of its collections.
+ */
+const presence = (type, expression, path, indent) =>
+  type.nullable || type.kind === 'json' ? [] : [`${indent}CheckPresent(${pathLiteral(path)}, ${expression});`]
+
+/**
  * The checks of the value `expression` (C#), of the model's `type` and the schema `node`, at the field path `path`: a
  * line per constraint on it beyond its type and, through a record's fields, a list's items and a map's values, each one
  * nested in it. A value that may be absent or null is checked once it is there; one the model keeps as JSON isn't
@@ -121,7 +128,11 @@ function valueChecks(type, node, document, context, expression, path, indent, de
     )
   } else if (type.kind === 'array') {
     const [item, index] = [`item${names.next}`, `index${names.next++}`]
-    const inner = valueChecks(type.items, schema.items ?? {}, at, context, item, `${path}[{${index}}]`, `${deeper}    `, depth + 1)
+    const itemPath = `${path}[{${index}}]`
+    const inner = [
+      ...presence(type.items, item, itemPath, `${deeper}    `),
+      ...valueChecks(type.items, schema.items ?? {}, at, context, item, itemPath, `${deeper}    `, depth + 1),
+    ]
     if (inner.length) {
       lines.push(
         ...within([
@@ -134,16 +145,11 @@ function valueChecks(type, node, document, context, expression, path, indent, de
     }
   } else if (type.kind === 'map') {
     const [key, entry] = [`key${names.next}`, `entry${names.next++}`]
-    const inner = valueChecks(
-      type.values,
-      schema.additionalProperties ?? {},
-      at,
-      context,
-      entry,
-      `${path}[{${key}}]`,
-      `${deeper}    `,
-      depth + 1,
-    )
+    const entryPath = `${path}[{${key}}]`
+    const inner = [
+      ...presence(type.values, entry, entryPath, `${deeper}    `),
+      ...valueChecks(type.values, schema.additionalProperties ?? {}, at, context, entry, entryPath, `${deeper}    `, depth + 1),
+    ]
     if (inner.length) {
       lines.push(...within([`${deeper}foreach (var (${key}, ${entry}) in ${value})`, `${deeper}{`, ...inner, `${deeper}}`]))
     }

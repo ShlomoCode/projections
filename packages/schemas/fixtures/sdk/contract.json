@@ -270,20 +270,20 @@
       "placeholders": {"function":"the SDK's name for reporting a failure","summary":"the value, quoted as JSON"}
     },
     {
-      "name": "passMissing",
-      "when": "a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have",
-      "template": "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}",
+      "name": "stageMissing",
+      "when": "a pipeline puts a stage before, after or in place of one it doesn't have, or removes one it doesn't have",
+      "template": "the pipeline was to run a stage {place} `{name}`, which it doesn't have; its stages are {stages}",
       "placeholders": {
         "place": "`before`, `after`, `in place of` or `without`",
-        "name": "the pass's name",
-        "passes": "the composition's passes, in order, separated by `, `"
+        "name": "the stage's name",
+        "stages": "the pipeline's stages, in order, separated by `, `"
       }
     },
     {
-      "name": "passDuplicate",
-      "when": "a composition has two passes with one name",
-      "template": "the composition has two passes named `{name}`; its passes are {passes}",
-      "placeholders": {"name":"the passes' name","passes":"the composition's passes, in order, separated by `, `"}
+      "name": "stageDuplicate",
+      "when": "a pipeline has two stages with one name",
+      "template": "the pipeline has two stages named `{name}`; its stages are {stages}",
+      "placeholders": {"name":"the stages' name","stages":"the pipeline's stages, in order, separated by `, `"}
     },
     {
       "name": "extensionLostItem",
@@ -308,6 +308,12 @@
       "when": "an extension draws another extraction when run again on the same input",
       "template": "The extension is not deterministic",
       "placeholders": {}
+    },
+    {
+      "name": "extensionAmbiguousPreviousId",
+      "when": "an extraction the harness reads claims an ID it has as a previous ID, or entities and relationships claim one previous ID",
+      "template": "Ambiguous previous ID {id}",
+      "placeholders": {"id":"the value, quoted as JSON"}
     },
     {
       "name": "numberNotFinite",
@@ -563,13 +569,13 @@
       "gaps": {"python":"not yet"}
     },
     {
-      "concept": "Compose passes",
+      "concept": "Compose a pipeline of stages",
       "cells": {
-        "typescript": ["Passes"],
+        "typescript": ["Pipeline"],
         "python": {"gap":"not yet"},
-        "rust": ["passes::Passes"],
-        "go": ["passes.Passes"],
-        "dotnet": ["Passes"]
+        "rust": ["pipeline::Pipeline"],
+        "go": ["pipeline.Pipeline"],
+        "dotnet": ["Pipeline"]
       }
     },
     {
@@ -578,7 +584,7 @@
         "typescript": ["compose()"],
         "python": {"gap":"not yet"},
         "rust": ["testing::compose"],
-        "go": ["passes.Preserve"],
+        "go": ["pipeline.Preserve"],
         "dotnet": ["Preservation.Compose()"]
       }
     },
@@ -676,9 +682,9 @@
       "description": "The token estimator's ports, against the reference's answers."
     },
     {
-      "name": "decomposition",
+      "name": "pipeline",
       "required": false,
-      "description": "Passes, their composition and what an extension preserves."
+      "description": "Pipelines of named stages, their composition and what an extension preserves."
     },
     {"name":"redaction","required":false,"description":"#1179's shared Redaction utility."}
   ],
@@ -696,39 +702,9 @@
       "description": "A request or an extraction using every property, decoded into the SDK's types and encoded again, unchanged."
     },
     {
-      "name": "files",
-      "tier": "core",
-      "cases": "sdk/files.json",
-      "description": "A revision and how the runner gives it (a listing, a scope, a project, build outputs, Git objects); the project's files."
-    },
-    {
-      "name": "canonical",
-      "tier": "core",
-      "cases": "sdk/canonical.json",
-      "description": "A JSON value; its RFC 8785 canonical text, or the shared message for a number JSON cannot hold."
-    },
-    {
       "name": "contract",
       "tier": "core",
       "description": "A constant of the contract by name, and the value the SDK uses: the contract's, which every SDK echoes."
-    },
-    {
-      "name": "paths",
-      "tier": "paths-and-processes",
-      "cases": "sdk/paths.json",
-      "description": "A path of the revision, read or refused with the reason; a project's path; why Windows can't create a file name."
-    },
-    {
-      "name": "processes",
-      "tier": "paths-and-processes",
-      "cases": "sdk/processes.json",
-      "description": "A tool's output and exit; what is kept of its output, what a failed tool said, or why running it failed."
-    },
-    {
-      "name": "generations",
-      "tier": "generated-values",
-      "cases": "sdk/generations.json",
-      "description": "A basis's parts, and a generation store; the basis, its digest and the value stored for it, or the shared message."
     },
     {
       "name": "tokens",
@@ -738,13 +714,13 @@
     },
     {
       "name": "composition",
-      "tier": "decomposition",
+      "tier": "pipeline",
       "cases": "sdk/composition.json",
-      "description": "Passes and operations on them (before, after, in place of, without); the order they run in, or the shared message for a pass the composition lacks or has twice."
+      "description": "Pipelines of stages and operations on them (before, after, in place of, without); the order the stages run in, or the shared message for a stage the pipeline lacks or has twice."
     },
     {
       "name": "preservation",
-      "tier": "decomposition",
+      "tier": "pipeline",
       "cases": "sdk/preservation.json",
       "description": "A built-in's extraction and an extension's; the items the extension adds, or the shared message for one it lost or changed, another schema or another extraction when run again."
     }

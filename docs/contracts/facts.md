@@ -1,7 +1,7 @@
 # Facts
 
 A gatherer collects facts about one revision; a library reads them and composes
-passes over them. For .NET, the gatherer is the prebuilt helper that loads the
+stages over them. For .NET, the gatherer is the prebuilt helper that loads the
 application in its own process, and the libraries are C# packages of the .NET
 SDK. The gatherer draws nothing, and the library never loads the application, so
 an extension compiles against the SDK and the library alone. See
@@ -49,8 +49,9 @@ its own rules, not by a new major.
    deprecation window, and drops the old one in a release whose changelog says
    so.
 3. **Readers are open-world.** A reader skips kinds and keeps fields it doesn't
-   know, so a newer gatherer works with an older library, and an older extension
-   with a newer built-in.
+   know, in a kind's records (an attribute, a parameter) as in the fact itself,
+   so a newer gatherer works with an older library, and an older extension with
+   a newer built-in. So a kind's records don't close their fields either.
 
 | Kind                                                                                                           | Gathered from                                          | Read by                           | Stability    |
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------- | ------------ |
@@ -133,7 +134,7 @@ version alone.
 ## Reading facts in .NET
 
 `Facts.Read` reads a document with the kinds a library types; every other kind
-is an `UnknownFact`, kept as it was read. A pass looks facts up by kind or by
+is an `UnknownFact`, kept as it was read. A stage looks facts up by kind or by
 ID, and `Write` gives every fact back as JSON, unchanged:
 
 ```csharp

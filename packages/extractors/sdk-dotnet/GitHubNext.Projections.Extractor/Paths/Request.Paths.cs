@@ -36,14 +36,16 @@ public sealed partial class Request
     {
         var normalized = ReadableInScope(relative);
         // A symlink is refused before the listing is read, so the refusal says why.
-        var resolved = RepositoryPaths.Resolve(RevisionRoot(), normalized);
+        _ = RepositoryPaths.Resolve(RevisionRoot(), normalized);
         if (!RevisionFiles().Contains(normalized))
         {
             throw new ExtractorInputException(
                 $"{normalized} is not a file of the examined revision (it doesn't exist, or Git ignores it)", relative);
         }
 
-        return RepositoryPaths.ReadFile(resolved, maxBytes);
+        // The checked path is opened from the revision's root down, so no component swapped for a symlink meanwhile is
+        // followed.
+        return RepositoryPaths.ReadFileBeneath(RevisionRoot(), normalized, maxBytes);
     }
 
     /// <summary>

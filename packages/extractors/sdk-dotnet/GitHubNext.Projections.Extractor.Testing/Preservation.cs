@@ -7,7 +7,7 @@ namespace GitHubNext.Projections.Extractor.Testing;
 /// The extension conformance harness: an extension builds on its built-in rather than changing what it finds. It runs
 /// the built-in once and the extension twice, each a fresh extraction of the same input, and fails unless the extension
 /// keeps the built-in's schema, draws a well-formed extraction (one the SDK would write, every relationship's endpoints
-/// drawn), draws the same one when run again, and keeps every built-in item unchanged: its kind, label, data, evidence,
+/// drawn, no previous ID ambiguous), draws the same one when run again, and keeps every built-in item unchanged: its kind, label, data, evidence,
 /// confidence, previous IDs and endpoints. Each run's extraction is taken as JSON when it returns, so items the runs
 /// share can't change it afterwards. Items compare as JSON, so the order of their fields doesn't matter and the order
 /// of the items doesn't either.
@@ -136,7 +136,10 @@ public static class Preservation
         return json;
     }
 
-    /// <summary>The extraction <paramref name="snapshot"/>, each item list in order of ID, once it is well formed.</summary>
+    /// <summary>
+    /// The extraction <paramref name="snapshot"/>, each item list in order of ID, once it is well formed: its IDs
+    /// distinct, its relationships' endpoints drawn and its previous IDs unambiguous (<see cref="CheckPreviousIds"/>).
+    /// </summary>
     private static JsonObject Normalize(JsonObject snapshot)
     {
         var json = snapshot.DeepClone().AsObject();
@@ -166,7 +169,36 @@ public static class Preservation
             }
         }
 
+        CheckPreviousIds(json, ids);
         return json;
+    }
+
+    /// <summary>
+    /// Fails for a previous ID <paramref name="extraction"/> can't mean: one of its <paramref name="current"/> IDs, one
+    /// an item claims twice, or one both an entity and a relationship claim. Items of one collection may claim one
+    /// previous ID, a split.
+    /// </summary>
+    private static void CheckPreviousIds(JsonObject extraction, HashSet<string> current)
+    {
+        var claims = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var collection in new[] { Entities, Relationships })
+        {
+            foreach (var item in Items(extraction, collection))
+            {
+                var own = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var previous in item["previousIds"]?.AsArray() ?? new JsonArray())
+                {
+                    var id = previous?.GetValue<string>() ?? "";
+                    var otherCollection = claims.TryGetValue(id, out var claimed) && !string.Equals(claimed, collection, StringComparison.Ordinal);
+                    if (current.Contains(id) || !own.Add(id) || otherCollection)
+                    {
+                        throw new PreservationException(Messages.Say(Messages.ExtensionAmbiguousPreviousId, ("id", JsonSerializer.Serialize(id))));
+                    }
+
+                    claims[id] = collection;
+                }
+            }
+        }
     }
 
     private static Extraction Read(JsonObject json) => json.Deserialize<Extraction>()!;

@@ -25,10 +25,7 @@ export const ConstantSchema = define(
           "The constant's value: a string, number or boolean as it is; an enum by its member's name (`Scoped`); a `System.Type` by its ID; an array as its items, each a constant; `NaN` and the infinities of a floating-point type as .NET writes them (`NaN`, `Infinity`, `-Infinity`); null for null.",
       }),
     },
-    {
-      additionalProperties: false,
-      description: 'A typed constant: an attribute argument as its type and its value, so a convention can match on either.',
-    },
+    {description: 'A typed constant: an attribute argument as its type and its value, so a convention can match on either.'},
   ),
 )
 
@@ -48,7 +45,7 @@ export const ParameterSchema = define(
       definition: Optional(Text('The generic type definition of a closed generic `type`, which an open generic registration serves.')),
       collection: Type.Boolean({description: 'Whether it is an `IEnumerable<T>`, which every registration of `T` serves.'}),
     },
-    {additionalProperties: false, description: 'What a constructor parameter asks the container for.'},
+    {description: 'What a constructor parameter asks the container for.'},
   ),
 )
 
@@ -61,7 +58,7 @@ export const FactorySchema = define(
       binds: Text("The factory's identity, from its source (`Fixture:Fixture.Composition::Services:lambda`)."),
       shown: Text('How the factory reads (`lambda in Composition.Services`).'),
     },
-    {additionalProperties: false, description: "A factory binding's factory, named by its source, never by a name the compiler makes up."},
+    {description: "A factory binding's factory, named by its source, never by a name the compiler makes up."},
   ),
 )
 
@@ -75,7 +72,7 @@ export const AttributeSchema = define(
       arguments: Type.Array(ConstantSchema, {description: "Its constructor's arguments, in order."}),
       named: Dictionary(ConstantSchema, {description: 'Its named arguments, by name.'}),
     },
-    {additionalProperties: false, description: 'An attribute declared on the type, as its data: reading it never runs its constructor.'},
+    {description: 'An attribute declared on the type, as its data: reading it never runs its constructor.'},
   ),
 )
 

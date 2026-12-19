@@ -127,9 +127,12 @@ installed for the run—for a nested project, inside its `project` directory
 there, which `Context::checkout` returns. In `in-place` mode it is `root`
 itself; in `materialized` mode it points to the user's checkout when a temporary
 copy borrows its installed dependencies so one installation can analyze every
-compared revision, just like a toolchain on `PATH`. Treat it as read-only:
-extractors must not write to it. Container isolation and `git-objects` mode omit
-`repository.checkout`.
+compared revision, just like a toolchain on `PATH`. A copy that borrows them
+links the user's installed packages into it, beside its files (a workspace
+package to the copy's own source), so Node resolves an extractor's imports, and
+those of the project's modules it loads from `root`, as it would in place. Treat
+it as read-only: extractors must not write to it. Container isolation and
+`git-objects` mode omit `repository.checkout`.
 
 A built-in extractor that only reads files through the SDK declares
 `access: files` in its descriptor. The runner can then serve it directly from
@@ -137,7 +140,8 @@ Git objects, where `Context::root` is unavailable (calling it panics and names
 the extractor). All other extractors use `access: checkout`. A custom
 extractor's definition can declare `extractor.access: "files"` too: it then runs
 in place or in a temporary copy of another commit, never in a workspace, and
-nothing prepares it, so `repository.checkout` is absent.
+nothing prepares it, so `repository.checkout` is absent. The copy still links
+the user's installed packages for the extractor's own imports.
 
 **Breaking changes in v0** (before any public deployment): `repository.mode` is
 now required; `repository.root` is omitted in `git-objects` mode; the working
@@ -296,19 +300,46 @@ written when it fails, and exits nonzero.
  "warnings": [{"message": "Slow to read"}]}
 ```
 
-`summary` says what went wrong in one line, and `first` is the first error it
-found: a `message` and, where known, its `path` (relative to the project,
-`/`-separated), `line` and `column` (from 1) and the tool's `code`. The runner
-names them as the reason (`… First: src/plugins/build.ts:924 TS2353: …`) and
-adds what only it knows: what the run borrowed, such as the working tree's
-installed packages for a commit whose lockfiles differ, and, where it applies,
-every workspace strategy that can hold the commit. Write the whole explanation
-to stderr as before; the runner keeps it in the run's log.
+`summary` says what went wrong in one line, in the extractor's own words, and
+`first` is the first error it found: a `message` and, where known, its `path`
+(relative to the project, `/`-separated), `line` and `column` (from 1) and the
+tool's `code`. Write the whole explanation to stderr as before; the runner keeps
+it in the run's log.
 
-An extractor that doesn't report one is read from stderr: its first error line,
-else the first line naming a file and line with a message (`src/a.ts:3: …`,
+A failure is said two ways. Where others read it (a batch, a CI artifact's
+manifest, a pull request comment, a job summary, annotations, SARIF), the
+runner's diagnostic is its envelope: the summary, the first error's location and
+code, and where the rest is
+(`… First: src/plugins/build.ts:924 TS2353. What the tool said is in the run's log.`),
+never `first.message` or a line of stderr. A summary past 500 characters is cut
+there, never the location, the code or the reference to the run's log. A tool's
+message can quote whatever the tool read, a credential in a connection string or
+a value a running application took from its configuration, so it stays in the
+run's log: the terminal, or the CI job's log, where a batch writes each failure
+in full, URL credentials removed: its reason, then what its process wrote to
+stderr (its start and end when it is long), so a diagnosis an extractor only
+printed is there too. In a GitHub Actions job, workflow commands are stopped
+around it, so no line of it becomes an annotation. So write `summary` yourself,
+from your own vocabulary, and never put a tool's or an application's text in it;
+that text belongs in `first.message` or on stderr. Both forms add what only the
+runner knows: what the run borrowed, such as the working tree's installed
+packages for a commit whose lockfiles differ, and, where it applies, every
+workspace strategy that can hold the commit.
+
+An extractor that doesn't report one is said, where others read it, by how it
+exited (`python3 exited with exit status: 1`), with a note that its stderr is in
+the run's log, linked to the run in GitHub Actions. **If you write a custom
+extractor and want a pull request or a CI artifact to say why it failed, report
+the failure with `fail` and a summary a person can act on, in your own words**
+(`fail("No flags file at config/flags.yaml: add one or set inputs.path")`);
+whatever you only print to stderr stays in the run's log. Put a tool's or an
+application's own text in `first.message`, never in the summary. The run's log
+names its stderr's line that says why: its first error line, else the first line
+naming a file and line with a message (`src/a.ts:3: …`,
 `App.cs(12,7): error CS0103: …`, never a warning), never just the last line when
-one names a file.
+one names a file. The Rust SDK's `main` writes a failure report for every error,
+not only `fail`'s: one that isn't is reported by its own messages, where a tool
+that failed says only that it failed.
 
 A warning is something about the revision that doesn't fail the extraction, such
 as errors in files outside what it reads. It is a diagnostic like `first`,
@@ -358,10 +389,15 @@ glob that names it, with `subject_exists`/`subject_matches` in the Rust SDK,
 missing anchor in `missingInputs`. At the end, the extraction is `absent` when
 no anchor checked exists and `present` otherwise. An extractor that finds none
 of its subject but still returns items fails with a message naming the anchors.
-Check auxiliary inputs, whose absence leaves the subject in place, with Rust's
-`input_exists` instead; they never affect `presence`. An extractor that checks
-no anchor reports no `presence` unless it sets it itself, and hosts read an
-unreported presence as unknown.
+A path, or a glob without a wildcard, outside the definition's declared scope is
+an error, not a missing anchor, since the revision's files there aren't listed.
+A glob with a wildcard is matched within the scope: the runner expands the
+scope's own globs against each revision, so a glob whose files a revision lacks
+no longer appears in its scope, and the subject is absent there. Check auxiliary
+inputs, whose absence leaves the subject in place, with Rust's `input_exists`
+instead; they never affect `presence`. An extractor that checks no anchor
+reports no `presence` unless it sets it itself, and hosts read an unreported
+presence as unknown.
 
 ## SDK consistency
 
@@ -420,8 +456,8 @@ rather than the table:
 | Reuse or generate a value | `Generations.generate` | — not yet | `Generations::generate` | `Generate` | `Generations.Generate()` |
 | Canonical JSON | `canonicalJson()` | `canonical_json()` | `canonical_json` | `CanonicalJSON` | `CanonicalJson.Write()` |
 | The basis limits | `MAX_BASIS_PARTS`, `MAX_BASIS_PART_BYTES` | — not yet | `MAX_BASIS_PARTS`, `MAX_BASIS_PART_BYTES` | `MaxBasisParts`, `MaxBasisPartBytes` | `MaxBasisParts`, `MaxBasisPartBytes` |
-| Compose passes | `Passes` | — not yet | `passes::Passes` | `passes.Passes` | `Passes` |
-| Check an extension preserves the built-in's items | `compose()` | — not yet | `testing::compose` | `passes.Preserve` | `Preservation.Compose()` |
+| Compose a pipeline of stages | `Pipeline` | — not yet | `pipeline::Pipeline` | `pipeline.Pipeline` | `Pipeline` |
+| Check an extension preserves the built-in's items | `compose()` | — not yet | `testing::compose` | `pipeline.Preserve` | `Preservation.Compose()` |
 | Report a warning | `warn()` | `warn()` | `Context::warn` | `Request.Warn` | `Request.Warn()` |
 | A located message | `Diagnostic` | — a dict with its fields, or a string for a message alone | `Diagnostic` | `Diagnostic` | `Diagnostic` |
 | The most warnings kept | `MAX_WARNINGS` | `MAX_WARNINGS` | `MAX_WARNINGS` | `MaxWarnings` | `MaxWarnings` |
@@ -461,11 +497,11 @@ lists both):
 <!-- prettier-ignore -->
 | Tier | Families |
 |---|---|
-| `core` (required) | `protocol`, `round-trip`, `files`, `canonical`, `contract` |
-| `paths-and-processes` | `paths`, `processes` |
-| `generated-values` | `generations` |
+| `core` (required) | `protocol`, `round-trip`, `contract` |
+| `paths-and-processes` | — none yet |
+| `generated-values` | — none yet |
 | `tokens` | `tokens` |
-| `decomposition` | `composition`, `preservation` |
+| `pipeline` | `composition`, `preservation` |
 | `redaction` | — none yet |
 
 <!-- end generated: sdk-tiers -->
@@ -490,6 +526,10 @@ or `{"error": "…"}` on stdout. The runner,
 the families of the tiers the SDK declares, and compares the answers with what
 each case expects. Before it runs a `protocol` case, it writes the case's files
 to a fresh directory, which then replaces the root the request names.
+
+An explicit `--filter` selects cases by a substring of their ID. At least one
+case must match across the selected SDKs after accounting for tiers and gaps. An
+individual SDK may run zero cases if another SDK matches.
 
 A case an SDK doesn't run is a gap, declared with its reason in
 [`gaps.json`](../../packages/schemas/fixtures/sdk/gaps.json): a value its types

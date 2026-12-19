@@ -6,7 +6,7 @@ This file guides you, a coding agent, to build a Projections projection for this
 
 ## Your task
 
-1. Check the CLI before you run `projections` yourself (a command, the viewer or an MCP server; the VS Code extension's tools use the CLI it bundles): `projections --version`, and use that installed `projections`; never build Projections from source to set up or view projections (only when you're working on Projections itself does its `AGENTS.md` say when a source build is needed). If it is missing, install it by following https://github.com/githubnext/projections/blob/v0.8.0/docs/agents/install.md.
+1. Check the CLI before you run `projections` yourself (a command, the viewer or an MCP server; the VS Code extension's tools use the CLI it bundles): `projections --version`, and use that installed `projections`; never build Projections from source to set up or view projections (only when you're working on Projections itself does its `AGENTS.md` say when a source build is needed). If it is missing, install it by following https://github.com/githubnext/projections/blob/v0.9.0/docs/agents/install.md.
 2. Scaffold: `projections init <id>`, with a short ID for what the person wants to see (for example `service-map`). It writes the definition, a starter extractor in this project’s toolchain and the projections skill, which holds the guide below, in the skills directory the repository already uses (else `.agents/skills/`), and prints where. Tell the person where it went; if the repository keeps its skills somewhere else, pass `--skills-dir DIR`, and if they don’t want the skill, `--no-skill`. If you are Claude Code, or the person uses it, add `--claude` so Claude Code finds the skill too. Then run the repository’s own formatter and linter on the files it wrote, and install the renderer through the package registry the repository configures (“Make the files the repository’s own” below).
 3. Build the extractor and its renderer using the guide below, aiming for a picture a long-time maintainer recognizes as their codebase (see “Aim for recognition”). For a system characteristic of this codebase, write a custom renderer on the renderer kit (`projections init <id> --renderer custom`); built-ins suit standard systems such as Actions workflows, database schemas or package dependencies. Keep in `data` only facts about each item itself: a count or list of things elsewhere (“files importing this module”) or a line number makes an item modified on changes that didn’t touch it.
 4. Verify: `projections check -p <id> --trust` (or the `check` tool) passes. Fix everything it reports; don’t weaken the projection to make it pass.
@@ -845,7 +845,7 @@ and the kit declares the ones it implements.
 ```sh
 cd .github/projections/<id>/renderer
 npm install
-npm run build        # writes dist/index.html and dist/renderer.json; commit dist/
+npm run build        # writes dist/ (never committed); --trust runs it for you
 npx playwright install chromium   # once
 npm test             # builds, then runs the renderer checks on every scenario; keep them passing
 npm run workbench    # for the person: the scenarios and checks in a browser
@@ -1314,8 +1314,9 @@ https://github.com/githubnext/projections/blob/main/docs/contracts/structural-ru
 }
 ```
 
-A custom renderer is `{"bundle": ".github/projections/<id>/renderer/dist",
-"sources": [...]}`; a custom comparator is the comparator file's path,
+A custom renderer is `{"source": ".github/projections/<id>/renderer",
+"sources": [...]}`, its package, whose `renderer.json` gives its manifest and
+`build: {command, output}` (or `output`, already built); a custom comparator is the comparator file's path,
 `".github/projections/<id>/comparator.yaml"`, or `{"file": ..., "options":
 {...}}` with options (an object without `file` is the default comparator).
 Comparator files are named `comparator.yaml` or end in `.comparator.yaml`.
@@ -1332,8 +1333,11 @@ definition directory is the environment file, never a definition.
 - `requires --trust`: the projection runs repository code; add `--trust`.
 - Extractor errors include its exit status and stderr; run it directly as
   above.
-- `Renderer bundle ... must contain index.html`: build the renderer
-  (`npm run build` in its package).
+- `Renderer bundle ... must contain index.html`, or the renderer `didn't
+  build`: build it (`npm run build` in its package) and fix what it reports;
+  with `--trust` the CLI runs `renderer.json`'s `build` itself.
+- A definition naming `{"bundle": "<dir>/dist"}`: `projections migrate` names
+  the package instead and writes its `renderer.json`.
 - `projections validate FILE` checks a saved extraction or comparison.
 - `projections doctor` lists what this checkout is missing, running nothing.
 - `uses the flat projection layout, which is deprecated`: run

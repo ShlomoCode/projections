@@ -8,10 +8,10 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import * as contract from '../src/extractor/constants/contract.generated.ts'
-import {Flow, Passes} from '../src/decomposition.ts'
-import {compose} from '../src/decomposition-testing.ts'
+import {Context, Pipeline} from '../src/extractor/pipeline.ts'
+import {compose} from '../src/extractor/testing.ts'
 import {estimateTokens, tokenPieces} from '../src/extractor/tokens.ts'
-import {basis, basisDigest, canonicalJson, fail, generations, readRequest, request, result, warn} from '../src/extractor.ts'
+import {fail, readRequest, request, result, warn} from '../src/extractor.ts'
 
 /** A contract constant's name as this SDK spells it: `maxWarnings` is `MAX_WARNINGS`. */
 const screaming = name => name.replaceAll(/[A-Z]/gu, letter => `_${letter}`).toUpperCase()
@@ -53,48 +53,31 @@ function protocol(testCase) {
   })
   // fail() writes its report on stdout and exits with status 1; anything else that writes exits with 0.
   if (run.status === (testCase.fail ? 1 : 0) && run.stdout) return {value: JSON.parse(run.stdout)}
-  const error = /^error: (.*)$/mu.exec(run.stderr)
-  return error ? {error: error[1]} : {error: `the extractor exited with ${run.status}: ${run.stderr}`}
+  // An error is its message only from an extractor that failed and wrote nothing: one that also wrote, or exited 0,
+  // broke the protocol, and the case says so.
+  const error = run.status !== 0 && !run.stdout ? /^error: (.*)$/mu.exec(run.stderr) : null
+  return error ? {error: error[1]} : {error: `the extractor exited with ${run.status}, stdout ${JSON.stringify(run.stdout)}: ${run.stderr}`}
 }
 
-/** A canonical case's value, with the number it names in place of every `@nonFinite`. */
-function withNonFinite(value, number) {
-  if (value === '@nonFinite') return number
-  if (Array.isArray(value)) return value.map(item => withNonFinite(item, number))
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withNonFinite(item, number)]))
-  }
-  return value
-}
-
-/** A generations case: the basis, its digest and, with a store, the value stored for the case's path. */
-async function generated(testCase) {
-  const made = basis(testCase.parts, testCase.verbatim ? {verbatim: ['model', ...testCase.verbatim]} : {})
-  const value = {basis: made, digest: basisDigest(made)}
-  if (!testCase.request) return {value}
-  const store = await generations(testCase.request)
-  return {value: {...value, stored: store.get(testCase.path, made) ?? null}}
-}
-
-/** A composition case: its passes, each recording its name in the flow's analysis (one named `fails` fails), composed. */
+/** A composition case: its stages, each recording its name in the context's analysis (one named `fails` fails), composed. */
 async function composition(testCase) {
-  const pass = name => ({
+  const stage = name => ({
     name,
-    run: flow => {
-      if (name === 'fails') throw new Error('the pass `fails` ran')
-      flow.analysis.push(name)
+    run: context => {
+      if (name === 'fails') throw new Error('the stage `fails` ran')
+      context.analysis.push(name)
     },
   })
-  let passes = new Passes(testCase.passes.map(pass))
+  let pipeline = new Pipeline(testCase.stages.map(stage))
   for (const [operation, name, argument] of testCase.operations) {
-    if (operation === 'replace') passes = passes.replace(name, pass(argument))
-    else if (operation === 'without') passes = passes.without(name)
-    else passes = passes[operation](name, ...argument.map(pass))
+    if (operation === 'replace') pipeline = pipeline.replace(name, stage(argument))
+    else if (operation === 'without') pipeline = pipeline.without(name)
+    else pipeline = pipeline[operation](name, ...argument.map(stage))
   }
-  if (!testCase.run) return {value: passes.passes.map(each => each.name)}
-  const flow = new Flow([], [])
-  await passes.run(flow)
-  return {value: flow.analysis}
+  if (!testCase.run) return {value: pipeline.stages.map(each => each.name)}
+  const context = new Context([], [])
+  await pipeline.run(context)
+  return {value: context.analysis}
 }
 
 /** A preservation case: the harness over the built-in's extraction and the extension's (`again` the second time). */
@@ -111,9 +94,6 @@ const families = {
     testCase.message === 'request'
       ? {value: requestFrom(JSON.stringify(testCase.value)).toJSON()}
       : {value: structuredClone(testCase.value)},
-  files: testCase => ({value: requestFrom(JSON.stringify(testCase.request)).files()}),
-  canonical: testCase => ({value: canonicalJson(withNonFinite(testCase.value, Number(testCase.nonFinite)))}),
-  generations: generated,
   composition,
   preservation,
   contract: testCase => ({value: contract[screaming(testCase.name)] ?? null}),

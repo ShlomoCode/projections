@@ -103,6 +103,9 @@ function goTest(unit: Unit, filter: string | undefined): Run {
   }
 }
 
+/** The target that runs the extractor SDKs' conformance suite (tools/scripts/sdk-conformance.mjs). */
+export const SDK_CONFORMANCE = 'sdk-conformance'
+
 /**
  * A .NET solution's tests (dotnet test on Microsoft.Testing.Platform, which its global.json selects), restored with its
  * lock files enforced, the test methods whose name contains `filter` when there is one.
@@ -125,9 +128,6 @@ function dotnetTest(root: string, unit: Unit, filter: string | undefined): Run {
   }
 }
 
-/** The target that runs the extractor SDKs' conformance suite (tools/scripts/sdk-conformance.mjs). */
-export const SDK_CONFORMANCE = 'sdk-conformance'
-
 /** The test commands for the options: workspace suites, Rust crates and, only when asked, one browser project. */
 export function testPlan(root: string, options: TestOptions): {runs: Run[]; notes: string[]} {
   const units = loadUnits(root)
@@ -147,7 +147,7 @@ export function testPlan(root: string, options: TestOptions): {runs: Run[]; note
   if (options.target === SDK_CONFORMANCE) {
     // The extractor SDKs' shared conformance suite: one runner, a driver per SDK (.sdks/).
     // The runner's own tests first, then the runner.
-    const tests = ['node', '--test', 'tools/scripts/sdk-conformance/ratchet.test.mjs']
+    const tests = ['node', '--test', 'tools/scripts/sdk-conformance/ratchet.test.mjs', 'tools/scripts/sdk-conformance/filter.test.mjs']
     const argv = ['node', 'tools/scripts/sdk-conformance.mjs', ...(filter === undefined ? [] : ['--filter', filter])]
     return {
       runs: [

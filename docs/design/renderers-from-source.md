@@ -723,8 +723,9 @@ When a repository's renderer runs in a reader's browser, the reader relies on:
   other ways.
 - **The frame sandbox,** for everything that isn't the repository's: the
   reader's session, cookies and storage, the host page, other origins and their
-  machine. The renderer gets an opaque origin, no network, no forms, no
-  top-level navigation.
+  machine. The renderer gets an opaque origin, no fetches, no forms, no
+  top-level navigation. It can still reach the network through WebRTC (see
+  [Sandbox gaps](#sandbox-gaps)), which is the repository's data again.
 
 What it can't rely on the sandbox for is the renderer's honesty: a renderer can
 draw a change smaller than it is
@@ -763,8 +764,22 @@ Comparator files stay data.
 
 ## Sandbox gaps
 
-Three ways out of a renderer frame aren't covered by tests today: navigating
-itself, WebRTC, and DNS prefetching.
+Three ways out of a renderer frame weren't covered by tests: navigating itself,
+WebRTC, and DNS prefetching. `packages/cli/browser/sandbox-gaps.spec.ts` now
+tries each from a drawn renderer's frame in the viewer, the `--html` page and
+the pull request artifact page (in GitHub's preview policy), in Chromium and
+WebKit. What it measured:
+
+- **Navigating itself** to a remote origin is refused on every surface in both
+  browsers, and so are navigating the page and opening a window. The viewer and
+  the Inspector admit loopback origins in `frame-src`, for a renderer's
+  development server, so a frame there can navigate to another local server.
+- **WebRTC** works in both browsers: a STUN request leaves the frame.
+- **Connection hints:** a `preconnect` link opens a connection in WebKit, not in
+  Chromium. Renderer responses now send `X-DNS-Prefetch-Control: off`. A name
+  lookup itself isn't observable from a browser test.
+
+The spec records what each browser allows, so a change in browsers fails it.
 
 **The design doesn't depend on closing them.** Every renderer it draws was
 merged and granted trust by the repository's maintainers, and the data it could
@@ -776,17 +791,11 @@ They're still worth hardening, as defence in depth, before hosted views draw
 custom renderers:
 
 - **Self-navigation.** A frame's navigation is checked against its embedder's
-  `frame-src`. Hosts that embed renderers should admit no remote origin there,
-  and a browser test should show a renderer's `location` change to a remote URL
-  being blocked in Chromium and WebKit, in the viewer, the `--html` page and a
-  hosted view's frame.
-- **WebRTC.** No content security policy directive browsers ship blocks it. A
-  test should record what a sandboxed, opaque-origin frame can open, so a change
-  in browsers is noticed.
-- **DNS prefetch.** A test should show whether a renderer can trigger a lookup
-  with `<link rel="dns-prefetch">` or `preconnect` under `RENDERER_CSP`, and the
-  renderer response headers should turn prefetching off where browsers honour
-  it.
+  `frame-src`. Hosts that embed renderers should admit no remote origin there. A
+  hosted view's own browser tests should show the same for its frame.
+- **WebRTC.** No content security policy directive browsers ship blocks it.
+- **Connection hints.** Renderer response headers turn DNS prefetching off where
+  browsers honour it. Nothing turns `preconnect` off in WebKit.
 
 ## Migration and `check`
 

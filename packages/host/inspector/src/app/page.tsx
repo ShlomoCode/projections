@@ -20,6 +20,7 @@ import {TrustPrompt} from './cards.js'
 import {partPath} from './definitions.js'
 import {refName} from './revisions.js'
 import {noticeMemoryOf} from '../notices.js'
+import {useEmbedderAnnotations} from './use-embedder-annotations.js'
 import {keyed, presenceLabel, type SubjectPresence} from '@githubnext/projections-renderer-sdk/presentation'
 
 const pathStart = /(?:^|[\s("'\x60])(?:\/|~\/|\.{1,2}\/|[A-Za-z]:\\)/u
@@ -247,6 +248,7 @@ export function PresentedView({
   evidence: boolean
 }) {
   const paneLabels = presentedPaneLabels(bare)
+  const embedded = useEmbedderAnnotations()
   return (
     <div
       className={cn(
@@ -284,6 +286,7 @@ export function PresentedView({
         {...(verification ? {verification} : {})}
         details={details}
         evidence={evidence}
+        {...embedded}
         controllerRef={controllers.set}
         {...(running !== undefined ? {running} : {})}
         {...(toolbarStart !== undefined && subject.mode !== 'comparison' ? {toolbarStart} : {})}

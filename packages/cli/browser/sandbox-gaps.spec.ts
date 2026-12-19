@@ -228,7 +228,8 @@ const hintsProbe = (port: number) => {
  */
 const recorded: Record<string, {webrtc: unknown; stun: boolean; preconnect: boolean}> = {
   chromium: {webrtc: {peerConnection: true, candidates: ['host']}, stun: true, preconnect: false},
-  webkit: {webrtc: {peerConnection: true, candidates: []}, stun: true, preconnect: true},
+  // macOS's WebKit gathers no host candidate (it hides the machine's addresses); Linux's does.
+  webkit: {webrtc: {peerConnection: true, candidates: process.platform === 'darwin' ? [] : ['host']}, stun: true, preconnect: true},
 }
 
 for (const surface of surfaces) {

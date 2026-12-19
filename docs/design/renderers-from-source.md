@@ -17,7 +17,7 @@ It covers three problems together because they share one answer:
    projection with the built-in renderer for its schema
    ([pull request comments](../setup/pull-request-comments.md)).
 3. A hosted view of CI artifacts never loads a repository's renderer
-   ([security architecture, Layer 6](../guides/security.md#layer-6-nothing-from-your-repository-runs-in-a-hosted-view)).
+   ([security architecture, Layer 6](../guides/security.md#layer-6-nothing-from-a-pull-request-runs-in-a-hosted-view)).
 
 File references are to this repository at `60dce36a` unless noted.
 
@@ -710,7 +710,7 @@ running anywhere but its own `pull_request` run. This gives back what
 
 Hosted views are separate services built on the published artifact contract;
 none is part of this repository
-([Layer 6](../guides/security.md#layer-6-nothing-from-your-repository-runs-in-a-hosted-view)).
+([Layer 6](../guides/security.md#layer-6-nothing-from-a-pull-request-runs-in-a-hosted-view)).
 This is what any of them needs to draw a repository's renderer.
 
 ### What the reader trusts

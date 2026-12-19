@@ -33,7 +33,7 @@ import {
   savedDocumentPath,
 } from './lib.mjs'
 import {comparatorJudge} from './comparators.mjs'
-import {rendererChoice} from './renderers.mjs'
+import {rendererChoice, savedExtractions} from './renderers.mjs'
 import {cliFailure as failure, runBounded} from './run-cli.mjs'
 import {writePrArtifact} from './pr-artifact-page.mjs'
 
@@ -228,15 +228,12 @@ for (const id of ids) {
   const headDocument = head?.status === 'extracted' ? documentFile('head', head) : undefined
   const baseDocument = base?.status === 'extracted' ? documentFile('base', base) : undefined
   // The base's renderer draws only extractions it presents: a pull request can change a projection's schema.
-  const extractions = [baseDocument, headDocument]
-    .filter(Boolean)
-    .map(file => savedDocument(file).document?.extraction)
-    .filter(extraction => typeof extraction?.schema === 'string')
+  const extractions = savedExtractions([baseDocument, headDocument], file => savedDocument(file).document)
   const renderer = rendererChoice({
     base,
     head,
-    states: plan.renderers ?? {},
-    heads: plan.headRenderers ?? {},
+    states: plan.renderers,
+    heads: plan.headRenderers,
     revision: plan.base.revision,
     extractions,
   })

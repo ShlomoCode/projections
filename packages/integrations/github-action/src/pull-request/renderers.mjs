@@ -83,6 +83,14 @@ export function rendererStates(manifest, enabled) {
   return states
 }
 
+/** The extractions (each `{schema, vocabularies}`) of the saved documents at `files` there are, read with `read`. */
+export function savedExtractions(files, read) {
+  return files
+    .filter(Boolean)
+    .map(file => read(file)?.extraction)
+    .filter(extraction => typeof extraction?.schema === 'string')
+}
+
 /** Whether a renderer that declares `accepts` (its manifest's) presents `extraction` (`{schema, vocabularies}`). */
 function accepted(accepts, extraction) {
   if (!accepts) return true
@@ -100,7 +108,7 @@ function accepted(accepts, extraction) {
  * the base commit. `change` is the note that the pull request changes or adds the renderer, when it does, which the
  * comment shows even when nothing is drawn.
  */
-export function rendererChoice({base, head, states, heads, revision, extractions = []}) {
+export function rendererChoice({base, head, states = {}, heads = {}, revision, extractions = []}) {
   const basePath = base?.renderer
   const headPath = head?.renderer
   if (!basePath) {

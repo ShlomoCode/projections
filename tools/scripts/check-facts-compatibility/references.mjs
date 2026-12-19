@@ -12,20 +12,27 @@ export function schemaPath(url) {
   return url.startsWith(schemaHost) ? `${schemaDirectory}/${url.slice(schemaHost.length)}` : undefined
 }
 
+/** Keywords whose values are JSON data, never schemas: a `$ref` in one is a literal, not a reference. */
+export const literalKeywords = new Set(['const', 'enum', 'default', 'examples'])
+
 /** `schema` with each `$ref` made absolute against `base` (its document's `$id`), so it resolves wherever it is used. */
 function absolute(schema, base) {
   if (Array.isArray(schema)) return schema.map(item => absolute(item, base))
   if (typeof schema !== 'object' || schema === null) return schema
   return Object.fromEntries(
-    Object.entries(schema).map(([key, value]) => [
-      key,
-      key === '$ref' && typeof value === 'string' ? new URL(value, base).href : absolute(value, base),
-    ]),
+    Object.entries(schema).map(([key, value]) => {
+      if (literalKeywords.has(key)) return [key, value]
+      return [key, key === '$ref' && typeof value === 'string' ? new URL(value, base).href : absolute(value, base)]
+    }),
   )
 }
 
-/** The value at a JSON pointer's fragment (`/$defs/id`, percent-encoded) in `document`, or undefined. */
+/**
+ * The value at a JSON pointer's fragment (`/$defs/id`, percent-encoded) in `document`, or undefined, as for a named
+ * fragment (`#text`, an `$anchor`), which the gate doesn't resolve.
+ */
 function pointed(document, fragment) {
+  if (fragment && !fragment.startsWith('/')) return undefined
   const names = fragment ? fragment.split('/').slice(1) : []
   return names.reduce((value, name) => {
     const key = decodeURIComponent(name).replaceAll('~1', '/').replaceAll('~0', '~')

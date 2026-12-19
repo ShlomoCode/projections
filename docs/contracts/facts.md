@@ -89,11 +89,21 @@ from HEAD (release candidates don't count), it reads the kind's schema at that
 tag and compares it with this checkout's. A kind that didn't exist or was
 experimental in the release imposes nothing.
 
+It compares both ways. A reader of this release must accept every fact the
+release's gatherer wrote, and a reader built against the release every fact this
+release's gatherer writes (rule 3), so within a stable kind the only change is a
+new optional property (rule 1). Loosening fails as tightening does: a constraint
+removed or lowered, an enum value or null newly allowed, a property no longer
+required. A new optional property passes unless the release closed its record
+(`additionalProperties: false`) or constrained undeclared properties with a
+schema it doesn't satisfy.
+
 The gate is conservative: it passes only what it can prove additive keyword by
 keyword, and reports any other change, naming the kind and the location of each
 problem. Stable kinds rarely change, so a maintainer can read a report that
 turns out to be harmless, but a breaking change that passed would reach every
-library built against the release. It fails on:
+library built against the release. Comparing this release with the last, it
+fails on:
 
 - a property removed, or retyped: its `type` or `const` changed, an enum value
   or null no longer allowed;
@@ -116,8 +126,11 @@ a `$ref` are compared as a schema of their own, and its target separately. A
 `api/v0.json#/$defs/contract`) is followed into that schema as each revision has
 it, so a change to a shared definition counts against every stable kind that
 uses it. Each pair of targets is compared once, which also ends a recursive
-definition. A new kind, a new optional property (rule 1), a `$ref` or combinator
-removed and a constraint loosened pass.
+definition. A `$ref` with a named fragment (`#text`, an `$anchor`) is one the
+gate can't follow, so it passes only unchanged, and a `$ref` inside literal data
+(`const`, `enum`, `default`, `examples`) is data, never followed. A new kind and
+a new optional property (rule 1) pass; everything above, compared from the
+release to this one, fails, and so does everything compared back.
 
 A stable kind can be dropped, or made experimental again, only once it is
 deprecated: its schema says `"deprecated": true` at its root (the kind generator

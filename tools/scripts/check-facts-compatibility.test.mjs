@@ -228,6 +228,43 @@ test('a reference removed passes, one added fails, and one retargeted compares t
   assert.deepEqual(lines({properties: {id: {$ref: 'https://example.test/id'}}}, {properties: {id: {}}}), [])
 })
 
+test("a stable kind's loosening fails too, since the release's readers still reject what it now accepts", () => {
+  const before = kind(
+    {name: {type: 'string', minLength: 1}, mode: {enum: ['a', 'b']}, note: {type: 'string'}},
+    {required: ['kind', 'note']},
+  )
+  const after = kind({name: {type: 'string'}, mode: {enum: ['a', 'b', 'c']}, note: {type: 'string'}, added: {type: 'string'}})
+  assert.deepEqual(lines(before, after), [])
+  assert.deepEqual(report(compareKind(before, after)), [
+    "#/properties/note: loosened, which the release's readers reject: comparing back, newly required",
+    "#/properties/name: loosened, which the release's readers reject: comparing back, minLength added: 1",
+    `#/properties/mode: loosened, which the release's readers reject: comparing back, enum value "c" removed`,
+  ])
+  // A new optional property passes, unless the release closed its record or constrained undeclared properties.
+  assert.deepEqual(compareKind(kind({}), kind({added: {type: 'string'}})), [])
+  assert.deepEqual(
+    report(compareKind(kind({}, {additionalProperties: false}), kind({added: {type: 'string'}}, {additionalProperties: false}))),
+    ["#/properties/added: loosened, which the release's readers reject: comparing back, now rejects every value"],
+  )
+  assert.deepEqual(compareKind(kind({}, {$defs: {old: {type: 'string'}}}), kind({}, {$defs: {old: {type: 'string'}, added: {}}})), [])
+})
+
+test("a literal's $ref is data, and a named fragment is a reference the gate can't follow", () => {
+  const literal = value => kind({mode: {const: {$ref: value}}}, {$id: 'https://example.test/facts/x.y/v0.json'})
+  assert.deepEqual(report(compareKind(literal('#/$defs/a'), literal('https://example.test/facts/x.y/v0.json#/$defs/a'))), [
+    '#/properties/mode: const changed from {"$ref":"#/$defs/a"} to {"$ref":"https://example.test/facts/x.y/v0.json#/$defs/a"}',
+  ])
+  const oneOf = value => kind({mode: {oneOf: [{const: {$ref: value}}, {type: 'integer'}]}, $defs: {a: {}, b: {}}})
+  assert.deepEqual(lines(oneOf('#/$defs/a'), oneOf('#/$defs/b')), [
+    "#/properties/mode: oneOf branches changed: exclusivity can't be proven",
+  ])
+  const anchored = value =>
+    kind({count: {$ref: value}}, {$defs: {text: {$anchor: 'text', type: 'string'}, count: {$anchor: 'count', type: 'integer'}}})
+  assert.deepEqual(lines(anchored('#text'), anchored('#count')), [
+    "#/properties/count: $ref changed from #text to #count, which the gate can't follow",
+  ])
+})
+
 test('only kinds stable in the release are held, and dropping one needs a deprecation', () => {
   const stable = kind({name: {type: 'string'}})
   const experimental = {...stable, stability: 'experimental'}

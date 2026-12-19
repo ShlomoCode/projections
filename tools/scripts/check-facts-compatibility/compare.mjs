@@ -1,5 +1,6 @@
 // The facts compatibility gate's comparator: whether a fact kind's schema now still accepts every fact its schema at
-// the last release did (docs/contracts/facts.md#the-compatibility-gate). It is conservative: it passes only what it can
+// the last release did, and the release's still every fact it now accepts but for new optional properties
+// (docs/contracts/facts.md#the-compatibility-gate). It is conservative: it passes only what it can
 // prove additive keyword by keyword, and reports anything else, so a maintainer reads a doubtful change rather than a
 // breaking one slipping through.
 //
@@ -86,10 +87,22 @@ function propertyProblems(before, after, at, context) {
   const names = [...new Set([...Object.keys(old), ...Object.keys(now)])]
   return names.flatMap(name => {
     const where = child(at, 'properties', name)
-    if (!Object.hasOwn(now, name)) return [problem(where.now, 'property removed')]
+    if (!Object.hasOwn(now, name)) {
+      return context.reverse ? undeclaredProblems(old[name], after, where, context) : [problem(where.now, 'property removed')]
+    }
     if (Object.hasOwn(old, name)) return compareSchemas(old[name], now[name], where, context)
     return isSchema(before.additionalProperties) ? compareSchemas(before.additionalProperties, now[name], where, context) : []
   })
+}
+
+/**
+ * Comparing back, a property this checkout added (rule 1) that the release doesn't declare: its readers take it as an
+ * undeclared property, which an open record keeps and an `additionalProperties` schema constrains.
+ */
+function undeclaredProblems(added, release, where, context) {
+  const undeclared = release.additionalProperties
+  if (undeclared === undefined || undeclared === true) return []
+  return compareSchemas(added, undeclared, where, context)
 }
 
 function nestedProblems(before, after, at, context) {
@@ -97,7 +110,7 @@ function nestedProblems(before, after, at, context) {
   const items = before.items !== undefined || after.items !== undefined
   const definitions = Object.entries(before.$defs ?? {}).flatMap(([name, schema]) => {
     const where = child(at, '$defs', name)
-    if (!Object.hasOwn(after.$defs ?? {}, name)) return [problem(where.now, 'definition removed')]
+    if (!Object.hasOwn(after.$defs ?? {}, name)) return context.reverse ? [] : [problem(where.now, 'definition removed')]
     return targetProblems(schema, after.$defs[name], where, context)
   })
   return [
@@ -131,9 +144,12 @@ function branchProblems(before, after, at, context) {
   return problems
 }
 
-/** How a comparison resolves references on each side (`loadBefore` and `loadAfter` load published schemas by URL). */
-export function comparison(before, after, {loadBefore, loadAfter} = {}) {
-  return {old: resolver(before, loadBefore), now: resolver(after, loadAfter), seen: new Set()}
+/**
+ * How a comparison resolves references on each side (`loadBefore` and `loadAfter` load published schemas by URL).
+ * `reverse` compares this checkout's schema back to the release's, whose readers must still accept every fact it does.
+ */
+export function comparison(before, after, {loadBefore, loadAfter} = {}, reverse = false) {
+  return {old: resolver(before, loadBefore), now: resolver(after, loadAfter), seen: new Set(), reverse}
 }
 
 /**
@@ -177,7 +193,16 @@ export function compareKind(released, current, loaders = {}) {
   const before = rooted(released)
   const after = rooted(current)
   const own = after.$id ?? ''
-  const found = targetProblems(before, after, {old: `${before.$id ?? ''}#`, now: `${own}#`}, comparison(before, after, loaders))
+  const roots = {old: `${before.$id ?? ''}#`, now: `${own}#`}
+  const back = {loadBefore: loaders.loadAfter, loadAfter: loaders.loadBefore}
+  const forward = targetProblems(before, after, roots, comparison(before, after, loaders))
+  const reported = new Set(forward.map(({at: where}) => where))
+  // A newer gatherer's facts reach readers built against the release, so what they reject, a loosening, breaks too. A
+  // location the forward comparison already reported (a retype is both) is reported once.
+  const backward = targetProblems(after, before, {old: roots.now, now: roots.old}, comparison(after, before, back, true))
+    .filter(({at: where}) => !reported.has(where))
+    .map(({at: where, message}) => ({at: where, message: `loosened, which the release's readers reject: comparing back, ${message}`}))
+  const found = [...forward, ...backward]
   const lines = new Map(
     found.map(({at, message}) => [`${at} ${message}`, {at: own && at.startsWith(`${own}#`) ? at.slice(own.length) : at, message}]),
   )

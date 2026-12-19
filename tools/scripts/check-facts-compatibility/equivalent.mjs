@@ -2,6 +2,7 @@
 // `$ref` followed into its target in its own revision. The gate holds what it can't compare keyword by keyword to
 // this, such as a `oneOf`'s branches or a keyword it doesn't model.
 import {json} from './keywords.mjs'
+import {literalKeywords} from './references.mjs'
 
 const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value)
 const withoutReference = schema => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$ref'))
@@ -32,7 +33,12 @@ function same(a, b, sides, assumed) {
     if (referred !== undefined) return referred
   }
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  return [...keys].every(key => Object.hasOwn(a, key) && Object.hasOwn(b, key) && same(a[key], b[key], sides, assumed))
+  return [...keys].every(key => Object.hasOwn(a, key) && Object.hasOwn(b, key) && sameValue(key, a[key], b[key], sides, assumed))
+}
+
+/** Whether a keyword's two values are the same: a literal's as JSON, as written; a schema's with its references followed. */
+function sameValue(key, a, b, sides, assumed) {
+  return literalKeywords.has(key) ? json(a) === json(b) : same(a, b, sides, assumed)
 }
 
 /**

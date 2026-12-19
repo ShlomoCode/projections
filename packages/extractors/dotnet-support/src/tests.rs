@@ -559,8 +559,9 @@ fn a_repository_packages_folder_at_a_root_keeps_its_locks_inside_it() {
     let build = runs.iter().position(|argv| argv[1] == "build").unwrap();
     for variable in ["NUGET_SCRATCH", "NUGET_HTTP_CACHE_PATH"] {
         let derived = fake.environments()[build].get(variable).cloned();
+        // Rooted, not relative: on Windows `/` has a root but no drive, so it isn't absolute.
         assert!(
-            derived.as_deref().is_none_or(|folder| Path::new(folder).is_absolute()),
+            derived.as_deref().is_none_or(|folder| Path::new(folder).has_root()),
             "{variable}: {derived:?}"
         );
     }

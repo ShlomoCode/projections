@@ -69,6 +69,19 @@ public class RequestTests
         Assert.Contains("System.IO.IOException: the inner detail", stderr.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ALoggedExceptionCutAtItsBoundKeepsNoPartOfAPassword()
+    {
+        using var stdout = new MemoryStream();
+        using var stderr = new StringWriter();
+        var message = $"{new string('x', Contract.MaxErrorBytes - 60)} https://user:{new string('s', 200)}@example.test";
+
+        await Extractor.RunAsync(_ => throw new InvalidOperationException(message), () => Request.Read(RequestJson()), stdout, stderr);
+
+        Assert.DoesNotContain("user:", stderr.ToString(), StringComparison.Ordinal);
+        Assert.Contains("xxx", stderr.ToString(), StringComparison.Ordinal);
+    }
+
     /// <summary>An exception whose message throws when read.</summary>
     private sealed class Unreadable(Exception inner) : Exception("", inner)
     {

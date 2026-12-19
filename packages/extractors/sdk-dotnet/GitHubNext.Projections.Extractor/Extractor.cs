@@ -178,7 +178,19 @@ public static class Extractor
         var bytes = Encoding.UTF8.GetBytes(line);
         if (bytes.Length > Contract.MaxErrorBytes)
         {
-            line = Encoding.UTF8.GetString(bytes, 0, Contract.MaxErrorBytes).TrimEnd('\uFFFD');
+            var kept = Encoding.UTF8.GetString(bytes, 0, Contract.MaxErrorBytes).TrimEnd('\uFFFD');
+            // A word the cut falls inside is left out: a URL cut before its `@host` would keep credentials the runner's
+            // redaction can't recognise.
+            var end = kept.Length;
+            if (end < line.Length && !char.IsWhiteSpace(line[end]))
+            {
+                while (end > 0 && !char.IsWhiteSpace(kept[end - 1]))
+                {
+                    end--;
+                }
+            }
+
+            line = kept[..end].TrimEnd();
         }
 
         stderr.WriteLine(line);

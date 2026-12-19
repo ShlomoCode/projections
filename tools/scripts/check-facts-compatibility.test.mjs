@@ -265,6 +265,30 @@ test("a literal's $ref is data, and a named fragment is a reference the gate can
   ])
 })
 
+test("references resolve in their subschema's scope, through schemas only, and a pointer is decoded before it is split", () => {
+  const site = 'https://example.test/'
+  const loaders = (before, after) => ({loadBefore: url => before[url], loadAfter: url => after[url]})
+  const documents = type => ({[`${site}shared/v0.json`]: {$id: `${site}shared/v0.json`, $defs: {value: {type}}}})
+  const messages = (before, after, type) =>
+    compareKind(before, after, loaders(documents('string'), documents(type))).map(({message}) => message)
+  const at = id => ({$id: `${site}facts/x.y/v0.json`, properties: {field: {$id: id, $ref: 'v0.json#/$defs/value'}}})
+  // A nested $id is the base of the $ref beside it: moving it refers to another document.
+  assert.ok(
+    messages(at(`${site}shared/`), at(`${site}other/`), 'string').includes(`$ref ${site}other/v0.json#/$defs/value can't be followed`),
+  )
+  // A property named like a data keyword is still a schema, whose relative $ref is followed, in a oneOf too.
+  const named = {$id: `${site}facts/x.y/v0.json`, properties: {default: {$ref: '../../shared/v0.json#/$defs/value'}}}
+  assert.ok(messages(named, named, 'integer').includes('type changed from string to integer'))
+  const branches = {
+    $id: `${site}facts/x.y/v0.json`,
+    oneOf: [{properties: {enum: {$ref: `${site}shared/v0.json#/$defs/value`}}}, {type: 'null'}],
+  }
+  assert.ok(messages(branches, branches, 'integer').includes("oneOf branches changed: exclusivity can't be proven"))
+  // A percent-encoded pointer is one.
+  const encoded = {$id: `${site}facts/x.y/v0.json`, properties: {field: {$ref: `${site}shared/v0.json#%2F%24defs%2Fvalue`}}}
+  assert.ok(messages(encoded, encoded, 'integer').includes('type changed from string to integer'))
+})
+
 test('only kinds stable in the release are held, and dropping one needs a deprecation', () => {
   const stable = kind({name: {type: 'string'}})
   const experimental = {...stable, stability: 'experimental'}

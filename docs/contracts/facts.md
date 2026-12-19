@@ -127,10 +127,13 @@ a `$ref` are compared as a schema of their own, and its target separately. A
 it, so a change to a shared definition counts against every stable kind that
 uses it. Each pair of targets is compared once, which also ends a recursive
 definition. A `$ref` with a named fragment (`#text`, an `$anchor`) is one the
-gate can't follow, so it passes only unchanged, and a `$ref` inside literal data
-(`const`, `enum`, `default`, `examples`) is data, never followed. A new kind and
-a new optional property (rule 1) pass; everything above, compared from the
-release to this one, fails, and so does everything compared back.
+gate can't follow, so it passes only unchanged. References are read only where a
+schema is (a property, a definition, an item, a branch), so a `$ref` in data
+(`const`, `enum`, `default`, `examples`) is a literal, while a property named
+`default` is a schema; a subschema's own `$id` is the base of the references in
+it, and a percent-encoded pointer is decoded before it is read. A new kind and a
+new optional property (rule 1) pass; everything above, compared from the release
+to this one, fails, and so does everything compared back.
 
 A stable kind can be dropped, or made experimental again, only once it is
 deprecated: its schema says `"deprecated": true` at its root (the kind generator

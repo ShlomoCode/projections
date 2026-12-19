@@ -41,7 +41,7 @@ const accepting = schema => (schema === undefined || schema === true ? {} : sche
 function unmodeledProblems(before, after, at, context) {
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => !modeled.has(key))
   return keys
-    .filter(key => !equivalent(before[key], after[key], context))
+    .filter(key => !equivalent(before[key], after[key], context, key))
     .map(key => problem(at.now, `${key} changed, and the gate doesn't compare it, so it can't prove the change additive`))
 }
 
@@ -137,7 +137,7 @@ function branchProblems(before, after, at, context) {
       else problems.push(...compareSchemas(branch, after.anyOf[index], where, context))
     })
   }
-  if (after.oneOf !== undefined && !equivalent(before.oneOf, after.oneOf, context)) {
+  if (after.oneOf !== undefined && !equivalent(before.oneOf, after.oneOf, context, 'oneOf')) {
     const message = before.oneOf === undefined ? 'oneOf added' : "oneOf branches changed: exclusivity can't be proven"
     problems.push(problem(at.now, message))
   }

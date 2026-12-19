@@ -2,7 +2,7 @@
 // `$ref` followed into its target in its own revision. The gate holds what it can't compare keyword by keyword to
 // this, such as a `oneOf`'s branches or a keyword it doesn't model.
 import {json} from './keywords.mjs'
-import {literalKeywords} from './references.mjs'
+import {keywordRole} from './references.mjs'
 
 const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value)
 const withoutReference = schema => Object.fromEntries(Object.entries(schema).filter(([key]) => key !== '$ref'))
@@ -25,8 +25,8 @@ function sameReference(a, b, sides, assumed) {
   return same(withoutReference(a), withoutReference(b), sides, assumed)
 }
 
+/** Whether two schemas are the same, keyword by keyword, each as its role says (`keywordRole`). */
 function same(a, b, sides, assumed) {
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, index) => same(value, b[index], sides, assumed))
   if (!isObject(a) || !isObject(b)) return json(a) === json(b)
   if (typeof a.$ref === 'string' && typeof b.$ref === 'string') {
     const referred = sameReference(a, b, sides, assumed)
@@ -36,13 +36,24 @@ function same(a, b, sides, assumed) {
   return [...keys].every(key => Object.hasOwn(a, key) && Object.hasOwn(b, key) && sameValue(key, a[key], b[key], sides, assumed))
 }
 
-/** Whether a keyword's two values are the same: a literal's as JSON, as written; a schema's with its references followed. */
+/** Whether two lists of schemas, or two maps of them by name, are the same, schema by schema. */
+function sameEach(a, b, sides, assumed) {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, index) => same(value, b[index], sides, assumed))
+  if (!isObject(a) || !isObject(b)) return same(a, b, sides, assumed)
+  const names = new Set([...Object.keys(a), ...Object.keys(b)])
+  return [...names].every(name => Object.hasOwn(a, name) && Object.hasOwn(b, name) && same(a[name], b[name], sides, assumed))
+}
+
+/** Whether a keyword's two values are the same: data as JSON, as written; schemas with their references followed. */
 function sameValue(key, a, b, sides, assumed) {
-  return literalKeywords.has(key) ? json(a) === json(b) : same(a, b, sides, assumed)
+  const role = keywordRole(key)
+  if (role === 'data') return json(a) === json(b)
+  return role === 'map' || Array.isArray(a) ? sameEach(a, b, sides, assumed) : same(a, b, sides, assumed)
 }
 
 /**
- * Whether `a`, in the release, and `b`, in this checkout, are the same, a reference in each resolved by `sides.old`
- * and `sides.now` (undefined for one that can't be followed, which is then compared as written).
+ * Whether the values of the keyword `key`, `a` in the release and `b` in this checkout, are the same, a reference in
+ * each resolved by `sides.old` and `sides.now` (undefined for one that can't be followed, which is then compared as
+ * written).
  */
-export const equivalent = (a, b, sides) => same(a, b, sides, new Set())
+export const equivalent = (a, b, sides, key) => sameValue(key, a, b, sides, new Set())

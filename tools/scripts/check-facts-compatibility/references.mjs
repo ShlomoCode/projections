@@ -12,30 +12,77 @@ export function schemaPath(url) {
   return url.startsWith(schemaHost) ? `${schemaDirectory}/${url.slice(schemaHost.length)}` : undefined
 }
 
-/** Keywords whose values are JSON data, never schemas: a `$ref` in one is a literal, not a reference. */
-export const literalKeywords = new Set(['const', 'enum', 'default', 'examples'])
+/** Keywords whose value is a map of schemas, by name: a name there is a property's or a definition's, not a keyword. */
+const schemaMaps = new Set(['properties', '$defs', 'definitions', 'patternProperties', 'dependentSchemas'])
+/** Keywords whose value is a schema, or a list of schemas. */
+const schemaValued = new Set([
+  'items',
+  'prefixItems',
+  'additionalProperties',
+  'unevaluatedProperties',
+  'unevaluatedItems',
+  'propertyNames',
+  'contains',
+  'anyOf',
+  'oneOf',
+  'allOf',
+  'not',
+  'if',
+  'then',
+  'else',
+])
 
-/** `schema` with each `$ref` made absolute against `base` (its document's `$id`), so it resolves wherever it is used. */
+/**
+ * What a keyword's value is: `map` (schemas by name), `schema` (a schema or a list of them) or `data`, JSON that holds
+ * no schema (`const`, `enum`, `default`, `examples`, `required`, a bound, a keyword the gate doesn't know), where a
+ * `$ref` is a literal, never a reference.
+ */
+export function keywordRole(key) {
+  if (schemaMaps.has(key)) return 'map'
+  if (schemaValued.has(key)) return 'schema'
+  return 'data'
+}
+
+/** Each value of a map of schemas, or each schema in a list, made with `each`; anything else as it is. */
+export function eachSchema(value, role, each) {
+  if (role === 'schema') return Array.isArray(value) ? value.map(each) : each(value)
+  if (role === 'map' && typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return Object.fromEntries(Object.entries(value).map(([name, schema]) => [name, each(schema)]))
+  }
+  return value
+}
+
+/**
+ * `schema` with each `$ref` made absolute against `base` (its document's `$id`), so it resolves wherever it is used. A
+ * subschema's own `$id` starts a resolution scope of its own, as JSON Schema says; only schema-valued keywords are
+ * followed, so a `$ref` in data stays as written.
+ */
 function absolute(schema, base) {
-  if (Array.isArray(schema)) return schema.map(item => absolute(item, base))
-  if (typeof schema !== 'object' || schema === null) return schema
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) return schema
+  const scope = typeof schema.$id === 'string' ? new URL(schema.$id, base).href : base
   return Object.fromEntries(
     Object.entries(schema).map(([key, value]) => {
-      if (literalKeywords.has(key)) return [key, value]
-      return [key, key === '$ref' && typeof value === 'string' ? new URL(value, base).href : absolute(value, base)]
+      if (key === '$ref' && typeof value === 'string') return [key, new URL(value, scope).href]
+      return [key, eachSchema(value, keywordRole(key), child => absolute(child, scope))]
     }),
   )
 }
 
 /**
- * The value at a JSON pointer's fragment (`/$defs/id`, percent-encoded) in `document`, or undefined, as for a named
- * fragment (`#text`, an `$anchor`), which the gate doesn't resolve.
+ * The value at a JSON pointer's fragment (`/$defs/id`, percent-encoded, decoded before it is split) in `document`, or
+ * undefined, as for a named fragment (`#text`, an `$anchor`), which the gate doesn't resolve.
  */
 function pointed(document, fragment) {
-  if (fragment && !fragment.startsWith('/')) return undefined
-  const names = fragment ? fragment.split('/').slice(1) : []
+  let pointer
+  try {
+    pointer = decodeURIComponent(fragment)
+  } catch {
+    return undefined
+  }
+  if (pointer && !pointer.startsWith('/')) return undefined
+  const names = pointer ? pointer.split('/').slice(1) : []
   return names.reduce((value, name) => {
-    const key = decodeURIComponent(name).replaceAll('~1', '/').replaceAll('~0', '~')
+    const key = name.replaceAll('~1', '/').replaceAll('~0', '~')
     return typeof value === 'object' && value !== null && Object.hasOwn(value, key) ? value[key] : undefined
   }, document)
 }

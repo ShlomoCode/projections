@@ -49,7 +49,8 @@ public static class Extractor
             // A stage's failure arrives wrapped in its stage's; the report is the failure's, stderr says which stage.
             var failure = Failure(error) ?? Fail(Summary(error));
             Request.WriteJson(Request.Report(failure, request?.Warnings ?? []), stdout);
-            Error(stderr, MessageOf(error));
+            // The log has all of it: the exception's type, message, inner exceptions and stack.
+            Error(stderr, Shown(error));
             return 1;
         }
     }
@@ -88,6 +89,22 @@ public static class Extractor
         catch (Exception unreadable) when (unreadable is not OutOfMemoryException)
         {
             return "";
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="error"/> as the log shows it, with its type, inner exceptions and stack; its message when that
+    /// can't be had, as an override of <see cref="Exception.ToString"/> can throw.
+    /// </summary>
+    private static string Shown(Exception error)
+    {
+        try
+        {
+            return error.ToString();
+        }
+        catch (Exception unshown) when (unshown is not OutOfMemoryException)
+        {
+            return MessageOf(error);
         }
     }
 

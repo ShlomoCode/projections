@@ -85,7 +85,7 @@ def fail(summary, first=None):
     with _stdout_lock:
         # Unless stdout already holds its one document, as when an exception's report came first.
         if not _extracted:
-            _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+            _write_stdout(json.dumps(_well_formed(report), ensure_ascii=False, separators=(",", ":")))
             # Stdout holds its one document now: an exception raised while the extractor exits is the log's alone.
             _extracted.append(True)
     stop = "" if summary.endswith((".", "!", "?", ":")) else "."
@@ -153,6 +153,18 @@ def _bounded(text):
     return f"{text[:end].rstrip(''.join(_WHITE_SPACE))}…"
 
 
+def _well_formed(value):
+    """`value` with every string in it UTF-8 can encode: a lone surrogate (`\\udcff`, from an undecodable byte) is
+    written out as that escape's text, as a summary shows it, rather than losing the report when it is encoded."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "backslashreplace").decode("utf-8")
+    if isinstance(value, dict):
+        return {_well_formed(key): _well_formed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_well_formed(item) for item in value]
+    return value
+
+
 def _write_stdout(text):
     # UTF-8 whatever the locale's encoding, as `result()` writes the extraction.
     sys.stdout.flush()
@@ -173,7 +185,7 @@ def _report_uncaught(error):
             report = {"protocolVersion": PROTOCOL_VERSION, "failure": {"summary": summary}}
             if _warnings:
                 report["warnings"] = _warnings
-            _write_stdout(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+            _write_stdout(json.dumps(_well_formed(report), ensure_ascii=False, separators=(",", ":")))
             _extracted.append(True)
     sys.stderr.write(f"error: {summary}\n")
 

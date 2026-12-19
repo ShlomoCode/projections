@@ -260,6 +260,22 @@ class FailureTest(unittest.TestCase):
         separated = "a" * 980 + " https://user:ttt\x1c" + "t" * 100 + "@example.test"
         self.assertEqual(projections._report._failure_summary(RuntimeError(separated)), "a" * 980 + "…")
 
+    def test_a_warning_with_an_undecodable_byte_keeps_the_failure_report(self):
+        script = (
+            "import sys; sys.path.insert(0, sys.argv[1]); import projections\n"
+            "projections.read_request()\n"
+            "projections.warn('slow on \\udcff')\n"
+            "raise RuntimeError('Broken')\n"
+        )
+        module = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        run = subprocess.run(
+            [sys.executable, "-c", script, module], input=json.dumps(REQUEST).encode(), capture_output=True, check=False
+        )
+        self.assertEqual(run.returncode, 1, run.stderr.decode())
+        report = json.loads(run.stdout)
+        self.assertEqual(report["failure"]["summary"], "Broken")
+        self.assertEqual(report["warnings"][0]["message"], "slow on \\udcff")
+
     def test_a_message_with_an_undecodable_byte_is_escaped(self):
         summary = projections._report._failure_summary(RuntimeError("schema \udcff missing"))
         self.assertEqual(summary, "schema \\udcff missing")

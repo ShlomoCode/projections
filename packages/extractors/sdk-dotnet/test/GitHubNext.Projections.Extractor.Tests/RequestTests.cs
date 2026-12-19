@@ -53,6 +53,22 @@ public class RequestTests
         Assert.Equal("schema \uFFFD missing \U0001F600", Extractor.Summary(new InvalidOperationException("schema \ud800 missing \U0001F600")));
     }
 
+    [Fact]
+    public async Task AnUncaughtExceptionIsLoggedWhole()
+    {
+        using var stdout = new MemoryStream();
+        using var stderr = new StringWriter();
+
+        var exit = await Extractor.RunAsync(
+            _ => throw new InvalidOperationException("Cannot read the schema", new IOException("the inner detail")),
+            () => Request.Read(RequestJson()),
+            stdout,
+            stderr);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("System.IO.IOException: the inner detail", stderr.ToString(), StringComparison.Ordinal);
+    }
+
     /// <summary>An exception whose message throws when read.</summary>
     private sealed class Unreadable(Exception inner) : Exception("", inner)
     {

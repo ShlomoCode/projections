@@ -421,7 +421,14 @@ function sortedItems(entities, relationships) {
  * exists, which fails if there are items, else `present`.
  */
 function extraction(fields = {}) {
-  const {schema = DEFAULT_SCHEMA, entities = [], relationships = [], ...optional} = fields
+  const {protocolVersion = 0, schema = DEFAULT_SCHEMA, entities = [], relationships = [], ...optional} = fields
+  if (protocolVersion !== 0)
+    throw new TypeError(
+      say('extractionUnknownField', {
+        field: quoted('protocolVersion'),
+        fields: [...optionalFields].join(', '),
+      }),
+    )
   if (typeof schema !== 'string' || !schema.includes('/'))
     throw new RangeError(
       say('schemaNotDomain', {
@@ -448,7 +455,8 @@ function extraction(fields = {}) {
 }
 let written = false
 /**
- * Writes the extraction to stdout and returns it: `extraction(fields)`, as JSON, with the warnings `warn()` reported
+ * Writes the extraction to stdout and returns it: `extraction(fields)`, as JSON (so an extraction `extraction()` built
+ * is written as it is), with the warnings `warn()` reported
  * beside it. Call it once, with everything. A value
  * JSON can't hold (a non-finite number, a bigint) is an error naming its item, rather than a silent `null`.
  */
@@ -2031,12 +2039,29 @@ function compareText(left, right) {
   if (left > right) return 1
   return 0
 }
-// src/extractor/pipeline.ts
-/** An extension's prefix; built-ins reserve their own prefixes. */
+// src/extractor/names.ts
+/** A namespace or a stage's own name: lowercase words joined by hyphens, starting with a letter (`soft-delete`). */
+const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u
+/**
+ * An extractor's stage names, to export as constants: each of `keys` under `namespace`, so
+ * `stageNames('prisma', {TABLES: 'tables'})` is `{TABLES: 'prisma/tables'}`, typed as written. Fails on a namespace or
+ * key that isn't lowercase words joined by hyphens.
+ */
+function stageNames(namespace, keys) {
+  if (!NAME.test(namespace)) throw new RangeError(`Invalid stage namespace ${JSON.stringify(namespace)}`)
+  const names = Object.fromEntries(
+    Object.entries(keys).map(([constant, key]) => {
+      if (!NAME.test(key)) throw new RangeError(`Invalid stage name ${JSON.stringify(key)} for ${constant}`)
+      return [constant, `${namespace}/${key}`]
+    }),
+  )
+  return Object.freeze(names)
+}
+/** An extractor's prefix for the IDs it adds; built-ins reserve their own prefixes. */
 var Namespace = class {
   name
   constructor(name, reserved) {
-    if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(name)) throw new RangeError(`Invalid namespace ${JSON.stringify(name)}`)
+    if (!NAME.test(name)) throw new RangeError(`Invalid namespace ${JSON.stringify(name)}`)
     if (reserved.includes(name)) throw new RangeError(`Namespace ${JSON.stringify(name)} is reserved by the built-in`)
     this.name = name
   }
@@ -2045,6 +2070,7 @@ var Namespace = class {
     return `${this.name}:${key}`
   }
 }
+// src/extractor/pipeline.ts
 /** The same relationship ID convention as the Go pilot. */
 function relationshipId(kind, from, to) {
   return `${kind}:${from}->${to}`
@@ -2200,7 +2226,8 @@ var Pipeline = class Pipeline {
   constructor(stages = []) {
     const names = /* @__PURE__ */ new Set()
     for (const stage of stages) {
-      if (!stage.name) throw new Error('A stage needs a name')
+      const name = stage.name
+      if (typeof name !== 'string' || !name) throw new Error('A stage needs a name')
       if (names.has(stage.name))
         throw new Error(
           say('stageDuplicate', {
@@ -2371,5 +2398,6 @@ export {
   request,
   result,
   sha256,
+  stageNames,
   warn,
 }

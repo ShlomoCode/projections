@@ -225,11 +225,11 @@ export const ciPrices = {
     // earlier bases.
     'public-product (macos-latest, Rust 1/2)': 12.4,
     'public-product (macos-latest, Rust 2/2)': 10.3,
-    // macOS's checks apart from its Node suites (2026-12-19), estimated from the combined job's 22.4 by its measured
-    // phases (run 50413764910: 13 minutes' build, 7 of checks, 25 of Node suites and 3 of installed proofs), each job
-    // building first. A replay of an earlier base prices its combined job of the same name as the Node suites alone.
-    'public-product (macos-latest, checks)': 9.3,
-    'public-product (macos-latest, Node)': 19.1,
+    // macOS's checks apart from its Node suites (2026-12-19), from the combined job's phases measured on main's run
+    // 50413764910: 13 minutes' build, 7 of checks, 25 of Node suites and 3 of installed proofs, each job building first.
+    // A replay of an earlier base prices its combined job of the same name as the Node suites alone.
+    'public-product (macos-latest, checks)': 20,
+    'public-product (macos-latest, Node)': 41,
     verus: 2,
     windows: 21.1,
     'windows-node': 19.9,

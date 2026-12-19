@@ -70,6 +70,11 @@ test('browser (rest) is priced by the suites it runs; sharded workflow jobs by t
   assert.equal(mutants.runners, 6)
   assert.equal(Math.round(mutants.minutes * 10), 126)
   assert.deepEqual(price([{check: 'nothing known', job: 'x'}]).unpriced, ['nothing known'])
+  // An earlier base's macOS Node job ran the checks too: priced as it was, not as the Node suites alone.
+  const macos = (part: string) =>
+    price([{check: 'public-product (macos-latest, Node)', job: 'public-product', with: {os: 'macos-latest', part}}])
+  assert.equal(macos('checks node').minutes, 22.4)
+  assert.equal(macos('node').minutes, 41)
   // A suite with no measured time in rest is named, not silently free.
   assert.deepEqual(price([{check: 'browser (rest)', job: 'browser', suites: ['packages/host/core']}]).unpriced, [
     'browser (rest): packages/host/core',

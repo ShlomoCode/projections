@@ -227,7 +227,7 @@ export const ciPrices = {
     'public-product (macos-latest, Rust 2/2)': 10.3,
     // macOS's checks apart from its Node suites (2026-12-19), from the combined job's phases measured on main's run
     // 50413764910: 13 minutes' build, 7 of checks, 25 of Node suites and 3 of installed proofs, each job building first.
-    // A replay of an earlier base prices its combined job of the same name as the Node suites alone.
+    // An earlier base's combined job, of the same name, is priced by its parts (`parts`).
     'public-product (macos-latest, checks)': 20,
     'public-product (macos-latest, Node)': 41,
     verus: 2,
@@ -250,6 +250,11 @@ export const ciPrices = {
    * stays for replays of earlier bases.
    */
   shards: {'mutants-diff': 2.1, windows: 15.5} as Record<string, number>,
+  /**
+   * A check whose name an earlier base gave a job of other parts, by its parts (`with.part`): macOS's Node job ran the
+   * checks too until 2026-12-19, at the price it had then.
+   */
+  parts: {'public-product (macos-latest, Node)': {'checks node': 22.4}} as Record<string, Record<string, number>>,
   /** A browser job by suite, or by Playwright project for the renderer harness. */
   browser: {
     'packages/host/core': 21.9,

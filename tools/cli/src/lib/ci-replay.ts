@@ -47,7 +47,7 @@ export function price(checks: readonly Execution[]): Priced {
       minutes = check.project
         ? (check.grepInvert ? PRICES.narrowed : PRICES.browser)[check.project]
         : PRICES.browser[check.suites?.[0] ?? '']
-    } else minutes = PRICES.checks[check.check]
+    } else minutes = PRICES.parts[check.check]?.[String(check.with?.part)] ?? PRICES.checks[check.check]
     if (minutes === undefined) priced.unpriced.push(check.check)
     priced.runners += 1
     priced.minutes += minutes ?? 0

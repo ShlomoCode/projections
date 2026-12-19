@@ -351,3 +351,14 @@ func TestAFailureAfterResultLeavesStdoutAlone(t *testing.T) {
 		t.Fatalf("stdout gained %s", stdout.String())
 	}
 }
+
+// panicking is an error whose Error method panics.
+type panicking struct{}
+
+func (panicking) Error() string { panic("no message") }
+
+func TestAnErrorThatCannotSayWhatItIsHasTheSharedSummary(t *testing.T) {
+	if got := failedOf(panicking{}).Summary; got != messageExtractorFailed {
+		t.Fatalf("summary %q, want %q", got, messageExtractorFailed)
+	}
+}

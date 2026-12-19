@@ -54,9 +54,13 @@ func bounded(text string) string {
 
 // failedOf is the failure err reports: the [Failed] it wraps, else one whose summary is its message (the messages of
 // the errors it wraps included, as Go writes them) cut as [bounded] cuts it, or the shared words for an error that says
-// nothing.
-func failedOf(err error) *Failed {
-	var failed *Failed
+// nothing or whose Error or As method panics.
+func failedOf(err error) (failed *Failed) {
+	defer func() {
+		if recover() != nil {
+			failed = &Failed{Summary: messageExtractorFailed}
+		}
+	}()
 	if errors.As(err, &failed) {
 		return failed
 	}

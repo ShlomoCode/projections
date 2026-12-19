@@ -49,7 +49,7 @@ public static class Extractor
             // A pass's failure arrives wrapped in its pass's; the report is the failure's, stderr says which pass.
             var failure = Failure(error) ?? Fail(Summary(error));
             Request.WriteJson(Request.Report(failure, request?.Warnings ?? []), stdout);
-            Error(stderr, error.Message);
+            Error(stderr, MessageOf(error));
             return 1;
         }
     }
@@ -65,7 +65,7 @@ public static class Extractor
         var at = error;
         for (var depth = 0; at is not null && depth < Limits.MaxFailureCauses; depth++, at = at.InnerException)
         {
-            var message = at.Message.Trim();
+            var message = MessageOf(at).Trim();
             if (message.Length > 0 && !parts.Contains(message, StringComparer.Ordinal))
             {
                 parts.Add(message);
@@ -73,6 +73,22 @@ public static class Extractor
         }
 
         return parts.Count == 0 ? Messages.ExtractorFailed : Bounded(string.Join(": ", parts));
+    }
+
+    /// <summary>
+    /// <paramref name="error"/>'s message; nothing when reading it throws, as an override of <see cref="Exception.Message"/>
+    /// can, so the failure is still reported.
+    /// </summary>
+    private static string MessageOf(Exception error)
+    {
+        try
+        {
+            return error.Message;
+        }
+        catch (Exception unreadable) when (unreadable is not OutOfMemoryException)
+        {
+            return "";
+        }
     }
 
     /// <summary>

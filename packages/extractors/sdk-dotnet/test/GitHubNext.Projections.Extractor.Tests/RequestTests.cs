@@ -47,6 +47,14 @@ public class RequestTests
         var error = new InvalidOperationException("Cannot read the schema", new IOException("the file is empty", new IOException("the file is empty")));
         Assert.Equal("Cannot read the schema: the file is empty", Extractor.Summary(error));
         Assert.Equal("The extractor failed", Extractor.Summary(new InvalidOperationException(" ")));
+        // A message that can't be read says nothing; the inner exception's still does.
+        Assert.Equal("the file is empty", Extractor.Summary(new Unreadable(new IOException("the file is empty"))));
+    }
+
+    /// <summary>An exception whose message throws when read.</summary>
+    private sealed class Unreadable(Exception inner) : Exception("", inner)
+    {
+        public override string Message => throw new InvalidOperationException("no message");
     }
 
     [Fact]

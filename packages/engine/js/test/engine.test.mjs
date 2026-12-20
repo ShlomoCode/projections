@@ -22,6 +22,25 @@ const engines = {
     comparatorDigest: `sha256:${createHash('sha256').update(comparatorBytes).digest('hex')}`,
   }),
 }
+
+test('js: a memory that grows a little at a time is rarely copied, and keeps its contents', async () => {
+  const {memory, engine_alloc: allocate} = (await factory('engine'))({setTempRet0: noop})
+  const size = 64 * 1024
+  const buffers = new Set()
+  const pointers = []
+  for (let i = 0; i < 1000; i++) {
+    const pointer = allocate(size) >>> 0
+    assert.ok(pointer)
+    new Uint8Array(memory.buffer, pointer, size).fill(i % 251)
+    pointers.push(pointer)
+    buffers.add(memory.buffer)
+  }
+  assert.ok(buffers.size <= 10, `${buffers.size} buffers`)
+  for (const [i, pointer] of pointers.entries()) {
+    assert.ok(new Uint8Array(memory.buffer, pointer, size).every(byte => byte === i % 251))
+  }
+})
+
 const corpus = JSON.parse(await readFile(new URL('../../../schemas/fixtures/conformance.json', import.meta.url), 'utf8'))
 corpus.cases.push(...engineCases)
 const state = (entities = [], relationships = [], schema = 'graph/v0') => ({protocolVersion: 0, schema, entities, relationships})

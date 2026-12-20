@@ -1745,7 +1745,7 @@ Aggregates collected counts for presentation, each language at its own step (`lo
 ### `statusOf`
 
 ```ts
-statusOf(ids: Array<string>): { "data-projections-status-of": string }
+statusOf(ids: ReadonlyArray<string>): { "data-projections-status-of": string }
 ```
 
 Marks status words drawn apart from the items `ids` names (see `statusOfAttribute`).

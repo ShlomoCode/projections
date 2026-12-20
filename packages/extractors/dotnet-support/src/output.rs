@@ -4,7 +4,7 @@
 //! analyzers can write thousands of warnings after its first error, so the end
 //! of its output, which a failure otherwise keeps, can hold only warnings.
 
-use projections_extractor_sdk::{Diagnostic, Failed, Failure};
+use projections_extractor_sdk::{Context, Diagnostic, Failed, Failure};
 use std::collections::HashSet;
 
 /// Bytes of the rewritten output at most: inside the 3 KiB a failure shows, so
@@ -19,19 +19,30 @@ const TRACE_MARKER: &str = "Projections.Dotnet trace:";
 /// The stderr line that precedes the helper's failure summary, the last thing
 /// it writes (`Constants.FailureMarker` in `helper/`).
 const FAILURE_MARKER: &str = "Projections.Dotnet failure:";
+/// The variable the CLI gives a built-in outside CI, naming the file it writes the run's whole error to, as a failure
+/// shows it (`ERROR_LOG_VARIABLE` in the CLI's `runtime/constants.rs`, `DotnetOutput.ErrorLogVariable` in C#).
+pub(crate) const ERROR_LOG_VARIABLE: &str = "PROJECTIONS_ERROR_LOG";
+/// Where the run's whole error is without [`ERROR_LOG_VARIABLE`]: in CI, the run's log.
+const RUN_LOG: &str = "the run's log";
 
 /// Leads the output of the failed helper in `error`'s chain with the summary it
 /// wrote of its exception ([`summary_first`]), when it wrote one, and reports the
 /// failure by the exception's type. Its message quotes the application, which can
 /// hold what it read from its configuration, so it is the failure's first error:
-/// the run's log shows it, shared diagnostics leave it out.
-pub(crate) fn helper_summary_first(mut error: anyhow::Error) -> anyhow::Error {
+/// the run's log shows it, shared diagnostics leave it out. When the summary leaves
+/// lines out, all the helper wrote goes to the run's log first ([`Context::diagnose`]),
+/// so the whole error is where the summary says.
+pub(crate) fn helper_summary_first(cx: &Context, mut error: anyhow::Error) -> anyhow::Error {
     let Some(failure) = error.downcast_mut::<Failure>() else {
         return error;
     };
-    let Some(shown) = summary_first(&String::from_utf8_lossy(&failure.stderr)) else {
+    let stderr = String::from_utf8_lossy(&failure.stderr).into_owned();
+    let Some((shown, omitted)) = summarized(&stderr, &whole_error_place(cx)) else {
         return error;
     };
+    if omitted > 0 {
+        cx.diagnose(&stderr);
+    }
     let first = shown.lines().next().unwrap_or_default().to_owned();
     failure.stderr = shown.into_bytes();
     let failed = Failed {
@@ -54,14 +65,30 @@ fn helper_failed(first: &str) -> String {
     }
 }
 
+/// Where the run's whole error is, as what is cut from a failure says: the file the CLI writes it to, outside CI
+/// ([`ERROR_LOG_VARIABLE`]), else the run's log.
+pub(crate) fn whole_error_place(cx: &Context) -> String {
+    cx.environment(&[ERROR_LOG_VARIABLE.to_owned()])
+        .remove(ERROR_LOG_VARIABLE)
+        .filter(|place| !place.trim().is_empty())
+        .unwrap_or_else(|| RUN_LOG.to_owned())
+}
+
 /// The helper's failure summary (each exception's type and message, and the
 /// assembly and version a failed load requested), then as much of the stack
 /// trace before it as fits, then how many lines were left out, including what
-/// the application wrote before the trace; `None` when `stderr` has no summary.
-/// The helper writes the summary last, so it survives a failure keeping only
-/// the end of a long output; a trace long enough to cut its own marker from
-/// that end leaves only trace before the summary.
-pub(crate) fn summary_first(stderr: &str) -> Option<String> {
+/// the application wrote before the trace, and that the whole error is in
+/// `place`; `None` when `stderr` has no summary. The helper writes the summary
+/// last, so it survives a failure keeping only the end of a long output; a trace
+/// long enough to cut its own marker from that end leaves only trace before the
+/// summary.
+#[cfg(test)]
+pub(crate) fn summary_first(stderr: &str, place: &str) -> Option<String> {
+    summarized(stderr, place).map(|(text, _)| text)
+}
+
+/// [`summary_first`], and how many lines it left out.
+fn summarized(stderr: &str, place: &str) -> Option<(String, usize)> {
     // Each marker is a line of its own: one quoted inside a message is the message's.
     let stderr = format!("\n{}", stderr.replace("\r\n", "\n"));
     let (before, summary) = stderr.rsplit_once(&format!("\n{FAILURE_MARKER}\n"))?;
@@ -84,9 +111,11 @@ pub(crate) fn summary_first(stderr: &str) -> Option<String> {
     let omitted = lines.len() - shown + written(application).count();
     if omitted > 0 {
         let plural = if omitted == 1 { "line" } else { "lines" };
-        text.push_str(&format!("[{omitted} more {plural} of output omitted]\n"));
+        text.push_str(&format!(
+            "[{omitted} more {plural} of output omitted; the whole error is in {place}]\n"
+        ));
     }
-    Some(text)
+    Some((text, omitted))
 }
 
 /// The lines of `text` that aren't blank.
@@ -273,12 +302,26 @@ pub fn without_credentials(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Kind, errors_first, helper_summary_first, kind, summary_first};
-    use projections_extractor_sdk::{Failed, Failure};
+    use projections_extractor_sdk::{Context, Failed, Failure, testing};
+
+    /// A context whose environment is `variables`.
+    fn context(variables: &[(&str, &str)]) -> Context {
+        let root = std::env::temp_dir();
+        let request = testing::request(&root, serde_json::json!({"id": "api", "extractor": "dotnet-public-api"}), true);
+        Context::new("dotnet-public-api", request).unwrap().with_environment(
+            variables
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+        )
+    }
 
     #[test]
     fn a_helper_s_exception_is_reported_by_its_type_and_its_message_stays_in_the_log() {
-        let stderr = "app log\nProjections.Dotnet failure:\nSystem.InvalidOperationException: Login failed: Password=pj-canary-dotnet;\n";
+        let stderr = "app log\nProjections.Dotnet trace:\nSystem.InvalidOperationException: Login failed\nProjections.Dotnet failure:\nSystem.InvalidOperationException: Login failed: Password=pj-canary-dotnet;\n";
+        let cx = context(&[]);
         let error = helper_summary_first(
+            &cx,
             Failure {
                 message: "dotnet exited with exit status: 1".into(),
                 stdout: vec![],
@@ -290,20 +333,60 @@ mod tests {
         assert_eq!(failed.summary, "The .NET helper failed with System.InvalidOperationException");
         assert!(!failed.envelope().contains("pj-canary"), "{}", failed.envelope());
         assert!(format!("{error:#}").contains("pj-canary-dotnet"), "the run's log keeps it");
+        // The application's line is left out, and all the helper wrote is in the run's log, where the cut says.
+        assert!(
+            format!("{error:#}").contains("[1 more line of output omitted; the whole error is in the run's log]"),
+            "{error:#}"
+        );
+        assert!(
+            cx.diagnostics().starts_with("app log\nProjections.Dotnet trace:\n"),
+            "{}",
+            cx.diagnostics()
+        );
+    }
+
+    #[test]
+    fn what_is_cut_from_a_helper_s_output_says_where_the_whole_error_is() {
+        let stderr =
+            "app log\nProjections.Dotnet trace:\nat Main\nProjections.Dotnet failure:\nSystem.InvalidOperationException: it failed\n";
+        let log = "~/Library/Caches/projections/logs/2026-12-20T10-49-59Z-api-dotnet-public-api.log";
+        let shown = summary_first(stderr, log).unwrap();
+        assert_eq!(
+            shown,
+            format!("System.InvalidOperationException: it failed\nat Main\n[1 more line of output omitted; the whole error is in {log}]\n")
+        );
+        assert_eq!(super::whole_error_place(&context(&[(super::ERROR_LOG_VARIABLE, log)])), log);
+        assert_eq!(super::whole_error_place(&context(&[])), "the run's log");
+        // Nothing left out, nothing said of it, and nothing written again.
+        let whole = "Projections.Dotnet failure:\nSystem.InvalidOperationException: it failed\n";
+        assert_eq!(summary_first(whole, log).unwrap(), "System.InvalidOperationException: it failed\n");
+        let cx = context(&[]);
+        let failure = Failure {
+            message: "dotnet exited with exit status: 1".into(),
+            stdout: vec![],
+            stderr: whole.as_bytes().to_vec(),
+        };
+        let _ = helper_summary_first(&cx, failure.into());
+        assert_eq!(cx.diagnostics(), "");
     }
 
     #[test]
     fn a_marker_quoted_in_a_message_is_the_messages() {
-        let shown =
-            summary_first("Projections.Dotnet failure:\nSystem.InvalidOperationException: it said Projections.Dotnet failure: inline\n")
-                .unwrap();
+        let shown = summary_first(
+            "Projections.Dotnet failure:\nSystem.InvalidOperationException: it said Projections.Dotnet failure: inline\n",
+            "the run's log",
+        )
+        .unwrap();
         assert!(shown.starts_with("System.InvalidOperationException: it said"), "{shown}");
     }
 
     #[test]
     fn output_without_the_helpers_summary_is_left_as_it_is() {
         assert_eq!(
-            summary_first("Unhandled exception. System.Exception: crashed before Main caught it"),
+            summary_first(
+                "Unhandled exception. System.Exception: crashed before Main caught it",
+                "the run's log"
+            ),
             None
         );
     }

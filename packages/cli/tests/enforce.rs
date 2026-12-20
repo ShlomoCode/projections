@@ -591,11 +591,12 @@ fn an_extractor_s_explanation_is_in_the_log_and_never_in_the_json_or_sarif() {
     let (report, output) = enforce(root, &["--sarif", "enforce.sarif"]);
     let sarif = fs::read_to_string(root.join("enforce.sarif")).unwrap();
     let error = &report["projections"][0]["error"];
-    assert!(error["message"].as_str().unwrap().contains("in the run's log"), "{error}");
+    // Where the whole error is: the run's log in CI, else a file the CLI wrote it to.
+    assert!(error["message"].as_str().unwrap().contains(". The whole error is in "), "{error}");
     for shared in [report.to_string(), sarif] {
         assert!(!shared.contains("pj-canary"), "{shared}");
     }
-    // The run's log, which the JSON points to, says what the extractor said, its credentials removed.
+    // The run's log says what the extractor said, its credentials removed.
     let log = String::from_utf8_lossy(&output.stderr);
     assert!(
         log.contains("projections: deps failed: ") && log.contains("OrdersImport: no column pj-canary-enforce"),

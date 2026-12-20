@@ -314,7 +314,7 @@ fn run(cx: &Context, contract: &Contract, facts: bool) -> Result<Read> {
     // own .NET installation; it is never restored or built here.
     let output = dotnet
         .run(cx, root, vec![helper.to_string_lossy().into_owned()], Some(&request))
-        .map_err(output::helper_summary_first)?;
+        .map_err(|error| output::helper_summary_first(cx, error))?;
     let value = parse_json(&output)?;
     if facts { Ok(Read::Facts(value)) } else { parse(value) }
 }
@@ -363,6 +363,8 @@ pub fn program(cx: &Context, contract: &Contract, assembly: &str) -> Result<Valu
         ("DOTNET_NOLOGO".to_owned(), "1".to_owned()),
     ]);
     environment.extend(FIRST_RUN.map(|(name, value)| (name.to_owned(), value.to_owned())));
+    // What the program cuts from its helper's output says where the whole error is.
+    environment.insert(output::ERROR_LOG_VARIABLE.to_owned(), output::whole_error_place(cx));
     if Path::new(&executable).is_absolute() {
         let root = Path::new(&executable).parent().unwrap_or(Path::new(""));
         environment.insert("DOTNET_ROOT".into(), root.to_string_lossy().into_owned());

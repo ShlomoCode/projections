@@ -83,10 +83,11 @@ pub fn diagnostic_code(error: &anyhow::Error) -> &'static str {
 }
 
 /// A failure as a diagnostic, the form that is shared (a batch, a CI artifact's manifest, a pull request comment, a
-/// job summary, annotations, SARIF): for a process that failed, its envelope ([`super::shared::shared_reason`]),
-/// never what it or a tool it ran wrote, which [`detail`] says in the run's log.
+/// job summary, annotations, SARIF): for a process that failed, its envelope ([`super::shared::shared_summary`]),
+/// never what it or a tool it ran wrote, which [`detail`] says in the run's log, then what the runner knows about the
+/// run, then where the whole error is ([`super::shared::pointer`]).
 pub fn diagnostic(error: &anyhow::Error) -> Value {
-    let message = diagnostic_message(error, super::shared::shared_reason);
+    let message = super::shared::pointed(error, diagnostic_message(error, super::shared::shared_summary));
     // A backstop for what else a message quotes, such as a failed Git command's remote.
     let message = projections_extractor_sdk::redaction::without_credentials(&message);
     json!({"severity":"error","code":diagnostic_code(error),"path":"","message":message})
@@ -266,6 +267,7 @@ mod tests {
                 timed_out: true,
                 overflow: None,
                 runner_git: false,
+                log: None,
             })
         };
         let authored = Runner::new(root.path().into(), false);
@@ -340,7 +342,7 @@ mod tests {
         let error = anyhow::Error::from(failure);
         let shared = super::diagnostic(&error)["message"].as_str().unwrap().to_owned();
         assert!(
-            shared.starts_with("The import failed. What the tool said is in the run's log") && !shared.contains(marker),
+            shared.starts_with("The import failed. The whole error is in the run's log") && !shared.contains(marker),
             "{shared}"
         );
         assert_eq!(
@@ -395,7 +397,7 @@ mod tests {
             assert!(!failure.is_git(), "{program}");
             let shared = super::diagnostic(&error)["message"].as_str().unwrap().to_owned();
             assert!(
-                shared.contains("It didn't report why: its stderr is in") && !shared.contains("pj-canary"),
+                shared.contains("It didn't report why.") && shared.contains("The whole error is in ") && !shared.contains("pj-canary"),
                 "{program}: {shared}"
             );
             assert!(super::logged(&error).contains("token: pj-canary-named-git"), "{program}");

@@ -4,14 +4,30 @@ public sealed class DotnetOutputTests
 {
     [Fact]
     public void OutputWithoutTheHelpersSummaryIsLeftAsItIs() =>
-        Assert.Null(DotnetOutput.SummaryFirst("Unhandled exception. System.Exception: crashed before Main caught it"));
+        Assert.Null(DotnetOutput.SummaryFirst("Unhandled exception. System.Exception: crashed before Main caught it", DotnetOutput.RunLog));
 
     [Fact]
     public void AMarkerQuotedInAMessageIsTheMessages() =>
         Assert.StartsWith(
             "System.InvalidOperationException: it said",
-            DotnetOutput.SummaryFirst($"{DotnetOutput.FailureMarker}\nSystem.InvalidOperationException: it said {DotnetOutput.FailureMarker} inline\n"),
+            DotnetOutput.SummaryFirst(
+                $"{DotnetOutput.FailureMarker}\nSystem.InvalidOperationException: it said {DotnetOutput.FailureMarker} inline\n",
+                DotnetOutput.RunLog),
             StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("the run's log")]
+    [InlineData("~/Library/Caches/projections/logs/2026-12-20T10-49-59Z-services-dotnet-di.log")]
+    public void WhatIsCutFromAHelpersOutputSaysWhereTheWholeErrorIs(string place)
+    {
+        var shown = DotnetOutput.SummaryFirst(
+            $"app log\n{DotnetOutput.TraceMarker}\nat Main\n{DotnetOutput.FailureMarker}\nSystem.InvalidOperationException: it failed\n",
+            place);
+
+        Assert.Equal(
+            $"System.InvalidOperationException: it failed\nat Main\n[1 more line of output omitted; the whole error is in {place}]\n",
+            shown);
+    }
 
     [Theory]
     [InlineData("https://feed.example?owner=a@b.example")]

@@ -3473,6 +3473,79 @@ fn a_module_cache_the_user_set_and_granted_is_used_as_it_is_and_never_trimmed() 
 }
 
 #[test]
+fn outside_ci_a_failure_s_whole_error_is_a_file_the_failure_names() {
+    let marker = "pj-canary-local-3b9e";
+    let root = tempfile::tempdir().unwrap();
+    git(root.path(), &["init", "--template=", "--quiet"]);
+    fs::create_dir_all(root.path().join(".projections")).unwrap();
+    let assemble = "m=pj-canary-; m=\"${m}local-3b9e\"";
+    let summarized = r#"{"protocolVersion":0,"failure":{"summary":"A command exited with exit code 2"}}"#;
+    // Sixty lines, more than any summary keeps, and a URL with credentials.
+    let script = format!(
+        "{assemble}; printf '{summarized}'; i=0; while [ $i -lt 60 ]; do echo \"line $i\" >&2; i=$((i+1)); done; echo \"from https://user:$m@db.example.test/x\" >&2; exit 2"
+    );
+    fs::write(
+        root.path().join(".projections/import.json"),
+        serde_json::to_vec(&json!({"id": "import", "extractor": {"command": ["sh", "-c", script]}, "renderer": "graph"})).unwrap(),
+    )
+    .unwrap();
+    commit(root.path());
+    let cache = root.path().join(".git/test-cache");
+    let run = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_projections"));
+        command.args(args).current_dir(root.path()).env("PROJECTIONS_CACHE_DIR", &cache);
+        for name in [
+            "CI",
+            "GITHUB_ACTIONS",
+            "GITHUB_SERVER_URL",
+            "GITHUB_REPOSITORY",
+            "GITHUB_RUN_ID",
+            "GITHUB_RUN_ATTEMPT",
+        ] {
+            command.env_remove(name);
+        }
+        command.output().unwrap()
+    };
+    let logs = || -> Vec<std::path::PathBuf> {
+        fs::read_dir(cache.join("logs"))
+            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default()
+    };
+    run(&["show", "--all", "HEAD", "--json", "--output", "batch.json", "--trust", "--in-place"]);
+    let batch: Value = serde_json::from_str(&fs::read_to_string(root.path().join("batch.json")).unwrap()).unwrap();
+    let message = batch["results"][0]["diagnostics"][0]["message"].as_str().unwrap().to_owned();
+    let written = logs();
+    assert_eq!(written.len(), 1, "{written:?}");
+    let log = &written[0];
+    let name = log.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(name.ends_with("Z-import-sh.log"), "{name}");
+    // Named whole, since the test's cache isn't under the home directory, or from `~` when it is.
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let shown = match home.as_deref().and_then(|home| log.strip_prefix(home).ok()) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => log.display().to_string(),
+    };
+    assert_eq!(message, format!("A command exited with exit code 2. The whole error is in {shown}"));
+    let whole = fs::read_to_string(log).unwrap();
+    assert!(whole.contains("line 0\n") && whole.contains("line 59\n"), "{whole}");
+    assert!(
+        whole.contains("from https://db.example.test/x") && !whole.contains(marker),
+        "{whole}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(log).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    // The CLI's own report names it too, after the summary, and still says how to run the extractor yourself.
+    let output = run(&["show", "-p", "import", "--trust", "--in-place"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(". The whole error is in "), "{stderr}");
+    assert!(stderr.contains("Run it yourself"), "{stderr}");
+    assert_eq!(logs().len(), 2);
+}
+
+#[test]
 fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log() {
     let marker = "pj-canary-batch-7d2a";
     let root = tempfile::tempdir().unwrap();
@@ -3534,7 +3607,10 @@ fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log(
         message("reported").starts_with("The build of app.csproj failed with 1 error. First: src/App.cs:12 CS0103."),
         "{batch}"
     );
-    assert!(message("unreported").contains("its stderr is in the run's log"), "{batch}");
+    assert!(
+        message("unreported").contains("It didn't report why.") && message("unreported").contains(". The whole error is in the run's log"),
+        "{batch}"
+    );
     // The run's log says what the tools said, without a URL's credentials.
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -3548,7 +3624,7 @@ fn a_batch_shares_a_failure_s_envelope_and_writes_what_its_tool_said_to_the_log(
         "{stderr}"
     );
     assert!(
-        message("summarized").starts_with("The import failed. What the tool said is in the run's log"),
+        message("summarized").starts_with("The import failed. The whole error is in the run's log"),
         "{batch}"
     );
     // A diagnosis only on stderr is in the log, and no line a tool wrote is read as a workflow command.

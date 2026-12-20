@@ -181,6 +181,8 @@
   /* Its icon fits the box as it widens (`mask-size: contain`), so it grows with it, scaled once. */
   opacity: var(--projections-grow);
   white-space: nowrap;
+  /* Only as tall as its font, so its line is never taller for it. */
+  line-height: 1;
 }
 /*
  * One straight strike over code. A line-through sits where the font of the box that declares it puts it, and a word
@@ -206,12 +208,23 @@
 .pk :is([data-projections-identifier], .pk-type-code) del.pk-value-mark:has(> .pk-code-value) > .pk-value-sign {
   font-size: inherit;
 }
+.pk .pk-value-sign::before {
+  content: '\2003';
+}
 /*
  * A sign is its change's icon (`ChangeSign`), never a text glyph. It stays when highlighting is off, muted, as a chip's
  * does, so a change never rests on its hue and strike alone.
  */
 .pk .pk-value-sign {
   margin-inline-end: 2px;
+  /*
+   * A box one line of the code font tall, as a text sign was (its blank `::before`), its icon centred in it: a 1em box
+   * of its own would change its line's height by a fraction of a pixel, moving everything after it.
+   */
+  height: auto;
+  vertical-align: baseline;
+  font-family: var(--font-mono);
+  font-weight: var(--projections-font-weight-semibold);
   color: color-mix(in srgb, var(--pk-change-ink) calc(var(--emphasis, 1) * 100%), var(--muted));
 }
 .pk .pk-value-change[data-variant='text']:not(.pk-replacement) {

@@ -7,7 +7,7 @@ namespace GitHubNext.Projections.Extractor;
 /// <summary>
 /// The document an extractor receives on stdin.
 /// </summary>
-public sealed class Request
+public sealed partial class Request
 {
     /// <summary>
     /// The extractor protocol's version.
@@ -61,7 +61,7 @@ public sealed class Request
 /// <summary>
 /// The projection's ID and definition.
 /// </summary>
-public sealed class Projection
+public sealed partial class Projection
 {
     /// <summary>
     /// The projection's ID.
@@ -79,7 +79,7 @@ public sealed class Projection
 /// <summary>
 /// Where the examined revision is and what it is.
 /// </summary>
-public sealed class Repository
+public sealed partial class Repository
 {
     /// <summary>
     /// How the revision is given: the user's checkout read in place, a reused workspace, a temporary materialization,
@@ -136,6 +136,16 @@ public sealed class Repository
     public List<string>? Scope { get; set; }
 
     /// <summary>
+    /// The scope as the definition declares it (or its built-in's inputs imply it), repository-relative, with its globs
+    /// as written rather than resolved against this revision: <c>scope</c> names only the paths a glob matches here.
+    /// Present only when it holds a glob; otherwise it is <c>scope</c>. The SDKs check a subject anchor against both,
+    /// so one a glob declares is absent at a revision without it rather than outside the scope.
+    /// </summary>
+    [JsonPropertyName("declaredScope")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? DeclaredScope { get; set; }
+
+    /// <summary>
     /// Files under <c>root</c> that the definition's <c>execution.buildOutputs</c> matched, repository-relative: build
     /// output the revision doesn't track (Git may ignore them), which the extractor lists and reads with the revision's
     /// own files. Absent when the definition declares none.
@@ -159,7 +169,7 @@ public sealed class Repository
 /// <summary>
 /// In <c>git-objects</c> mode: the Git directory and the examined tree.
 /// </summary>
-public sealed class GitObjects
+public sealed partial class GitObjects
 {
     /// <summary>
     /// The Git directory.
@@ -177,7 +187,7 @@ public sealed class GitObjects
 /// <summary>
 /// The examined revision: a commit, or the working tree.
 /// </summary>
-public sealed class Revision
+public sealed partial class Revision
 {
     /// <summary>
     /// A commit, or the working tree.
@@ -211,7 +221,7 @@ public sealed class Revision
 /// within <c>scope</c>. Files under <c>root</c> that aren't listed (prepare output) can still be read by path. Absent
 /// in <c>git-objects</c> mode, where the Git tree is the list.
 /// </summary>
-public sealed class FileList
+public sealed partial class FileList
 {
     /// <summary>
     /// A read-only JSON file holding an array of repository-relative, <c>/</c>-separated paths in byte order.
@@ -223,7 +233,7 @@ public sealed class FileList
 /// <summary>
 /// Whether the run is trusted and may use the network.
 /// </summary>
-public sealed class Capabilities
+public sealed partial class Capabilities
 {
     /// <summary>
     /// Whether the run is trusted (<c>--trust</c>).
@@ -241,7 +251,7 @@ public sealed class Capabilities
 /// <summary>
 /// One aspect of the code at one revision, as produced by an extractor on stdout.
 /// </summary>
-public sealed class Extraction
+public sealed partial class Extraction
 {
     /// <summary>
     /// The extractor protocol's version.
@@ -315,7 +325,7 @@ public sealed class Extraction
 /// <summary>
 /// One thing an extraction describes.
 /// </summary>
-public sealed class Entity
+public sealed partial class Entity
 {
     /// <summary>
     /// Identifies the item across revisions; entities and relationships share one set of IDs.
@@ -400,7 +410,7 @@ public static class LabelFormat
 /// <summary>
 /// One run of a label, in one format.
 /// </summary>
-public sealed class LabelPart
+public sealed partial class LabelPart
 {
     /// <summary>
     /// The run's text; never empty.
@@ -418,7 +428,7 @@ public sealed class LabelPart
 /// <summary>
 /// Where an item was found: a file and, optionally, a place in it.
 /// </summary>
-public sealed class Evidence
+public sealed partial class Evidence
 {
     /// <summary>
     /// What the source is, such as <c>file</c>.
@@ -443,7 +453,7 @@ public sealed class Evidence
 /// <summary>
 /// The place in the source, when known.
 /// </summary>
-public sealed class Location
+public sealed partial class Location
 {
     /// <summary>
     /// The line, from 1.
@@ -484,7 +494,7 @@ public static class Confidence
 /// <summary>
 /// A directed link between two entities, by their IDs.
 /// </summary>
-public sealed class Relationship
+public sealed partial class Relationship
 {
     /// <summary>
     /// Identifies the item across revisions; entities and relationships share one set of IDs.
@@ -567,7 +577,7 @@ public sealed class Relationship
 /// one, only numbers within it are; a generated value is judged by its basis. A pair's declarations from both sides
 /// combine, the tighter winning.
 /// </summary>
-public sealed class Volatile
+public sealed partial class Volatile
 {
     /// <summary>
     /// Defaults to <c>entities</c>.
@@ -620,7 +630,7 @@ public sealed class Volatile
 /// How much a numeric value may vary. Within when any declared bound holds; values that are not numbers on both sides
 /// are beyond.
 /// </summary>
-public sealed class Tolerance
+public sealed partial class Tolerance
 {
     /// <summary>
     /// Within when <c>|after − before| ≤ absolute</c>.
@@ -677,7 +687,7 @@ public static class Presence
 /// <summary>
 /// Earlier generated values to reuse for an equal basis. Absent when the store is empty or the run regenerates.
 /// </summary>
-public sealed class GenerationSnapshot
+public sealed partial class GenerationSnapshot
 {
     /// <summary>
     /// A read-only JSON Lines snapshot of the generation store: one <c>{"path", "basis", "value"}</c> per line, keyed
@@ -692,7 +702,7 @@ public sealed class GenerationSnapshot
 /// revision; never its extractions, which must not depend on what it holds. Absent for built-in extractors and under
 /// container isolation.
 /// </summary>
-public sealed class ExtractorCache
+public sealed partial class ExtractorCache
 {
     /// <summary>
     /// A directory the extractor may write, also named in <c>PROJECTIONS_EXTRACTOR_CACHE</c>: the projection's own,

@@ -3,7 +3,8 @@
 //! bytes written agree.
 
 use crate::model::{
-    Change, Comparison, Context, Entity, Evidence, Extraction, Fields, ItemRef, LabelPart, Location, Number, Relationship, Reverse, Step,
+    Change, Comparison, Context, Entity, Evidence, Extraction, Fields, Group, ItemRef, LabelPart, Location, Number, Relationship, Reverse,
+    Step,
 };
 use crate::volatility::{Declaration, Tolerance, Variation, Varied};
 use serde::ser::{Serialize, Serializer};
@@ -34,6 +35,7 @@ enum Field<'a> {
     Context(&'a Context),
     Changes(&'a [Change]),
     Steps(&'a [Step]),
+    Groups(&'a [Group]),
     Object(Vec<Entry<'a>>),
 }
 
@@ -61,6 +63,7 @@ impl Serialize for Field<'_> {
             Field::Context(context) => context.serialize(serializer),
             Field::Changes(changes) => serializer.collect_seq(*changes),
             Field::Steps(steps) => serializer.collect_seq(*steps),
+            Field::Groups(groups) => serializer.collect_seq(*groups),
             Field::Object(entries) => object(serializer, entries),
         }
     }
@@ -222,6 +225,18 @@ impl Step {
     }
 }
 
+entries!(Group, |this| [
+    ("id", Some(Field::Text(&this.id))),
+    ("changes", Some(Field::Texts(&this.changes))),
+    ("summary", this.summary.as_deref().map(Field::Text)),
+]);
+
+impl Group {
+    pub fn to_json(&self) -> Value {
+        to_value(self)
+    }
+}
+
 entries!(Comparison, |this| [
     ("protocolVersion", Some(Field::Count(0))),
     ("changes", Some(Field::Changes(&this.changes))),
@@ -244,6 +259,7 @@ entries!(Comparison, |this| [
             ("beyond", Some(Field::Count(counts.beyond))),
         ]))
     ),
+    ("groups", this.groups.as_deref().map(Field::Groups)),
     ("metadata", this.metadata.as_ref().map(Field::Fields)),
 ]);
 

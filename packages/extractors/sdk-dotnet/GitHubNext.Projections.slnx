@@ -1,6 +1,12 @@
 <Solution>
   <Project Path="GitHubNext.Projections.Extractor/GitHubNext.Projections.Extractor.csproj" />
+  <Project Path="GitHubNext.Projections.Extractor.Testing/GitHubNext.Projections.Extractor.Testing.csproj" />
+  <Folder Name="/conformance/">
+    <Project Path="conformance/GitHubNext.Projections.Extractor.Conformance.csproj" />
+  </Folder>
   <Folder Name="/test/">
     <Project Path="test/GitHubNext.Projections.Extractor.Tests/GitHubNext.Projections.Extractor.Tests.csproj" />
+    <Project Path="test/GitHubNext.Projections.Extractors.Dotnet.Recorder/GitHubNext.Projections.Extractors.Dotnet.Recorder.csproj" />
+    <Project Path="test/GitHubNext.Projections.Extractors.Dotnet.Tests/GitHubNext.Projections.Extractors.Dotnet.Tests.csproj" />
   </Folder>
 </Solution>

@@ -17,7 +17,9 @@ function routeShapes(root: Element): RouteShape[] {
     if (!d) return []
     const id =
       link.getAttribute('data-entity-id') ?? link.getAttribute('data-edge-key') ?? link.getAttribute('data-graph-synthetic') ?? 'a link'
-    return routeShapeOf(id, d) ?? []
+    const shape = routeShapeOf(id, d)
+    if (!shape) return []
+    return link.getAttribute('data-projections-route-shape') === 'square' ? {...shape, square: true} : shape
   })
 }
 

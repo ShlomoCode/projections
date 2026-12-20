@@ -204,6 +204,24 @@ const knownIssues: Record<string, Partial<Record<CheckId, string | ScopedIssue>>
   },
 }
 
+/**
+ * Why routes break `link-shape` half way through the animation, until graph transitions move square routes square: a
+ * route moving between two layouts is drawn by interpolating its points, so its turns and runs slant mid-move. At rest
+ * (in the diff and at the animation's end) every route keeps the shape.
+ */
+const movingRoutes = 'Mid-move, a route interpolated point by point between its two layouts slants its runs and bends its turns.'
+
+/** The scenarios whose routes break `link-shape` mid-move (`movingRoutes`): only those details are waived. */
+for (const key of ['graph/mcp-tools', 'graph/module-graph-layered', 'graph/module-graph-wide', 'graph/parallel-jobs']) {
+  knownIssues[key] = {
+    ...knownIssues[key],
+    'link-shape': {
+      cause: movingRoutes,
+      waives: detail => detail.startsWith('Half way through the animation') || detail.startsWith('… and '),
+    },
+  }
+}
+
 for (const [key, cause] of Object.entries(scopeJumps)) {
   knownIssues[key] = {...knownIssues[key], 'scope-switch': {cause, waives: scopeJumpDetail}}
 }

@@ -25,6 +25,16 @@ export class ProbeUnanswered extends Error {
 export function unanswered(error: unknown): boolean {
   return error instanceof ProbeUnanswered || (error instanceof Error && error.name === 'ProbeUnanswered')
 }
+/** Findings a check reports as advice, not failures: craft notes on what a renderer may have reason to draw its own way. */
+export class Advised extends Error {
+  readonly details: string[]
+
+  constructor(details: string[]) {
+    super('advised')
+    this.details = details
+  }
+}
+
 /** A pass with details to report, such as the subtrees a styling check exempted. */
 export class Passed extends Error {
   readonly details: string[]

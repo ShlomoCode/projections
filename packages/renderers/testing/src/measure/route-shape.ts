@@ -1,5 +1,5 @@
 // The shape of each routed link, read from its path data: straight runs across or along the page joined by quarter turns.
-import type {RouteShape} from '../types.js'
+import type {RouteShape} from './route-shape/shape.js'
 import {routeShapeLimits} from './route-craft/constants.js'
 import {distance, pathCubics} from './route-shape/path.js'
 import {briefAt, unseenJogAt, type Brief} from './route-shape/jogs.js'

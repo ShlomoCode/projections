@@ -3,7 +3,7 @@ import type {ComparisonMode} from '@githubnext/projections-renderer-sdk/protocol
 import type {CheckId, CheckResult, StageState, StageSubject} from '../types.js'
 import {adviceChecks, checkTitles, allChecks, ownCraftChecks, type CheckDriver, type CheckOptions} from './catalog.js'
 import {defaultMaxEntities, defaultPhoneWidth, stageOverflowWidths} from '../constants.js'
-import {Skip, Passed, progressModes, unanswered, type Settings, type Checks} from './support.js'
+import {Advised, Skip, Passed, progressModes, unanswered, type Settings, type Checks} from './support.js'
 import {styleChecks} from './style.js'
 import {comparisonChecks} from './comparison.js'
 import {frameChecks} from './frame.js'
@@ -54,6 +54,7 @@ const run: Checks = {
  */
 function thrownOutcome(error: unknown): Pick<CheckResult, 'status' | 'details'> {
   if (error instanceof Passed) return {status: 'pass', details: error.details}
+  if (error instanceof Advised) return {status: 'advice', details: error.details}
   if (error instanceof Skip) return {status: 'skip', details: [error.message]}
   const message = error instanceof Error ? error.message : String(error)
   if (unanswered(error)) return {status: 'inconclusive', details: [message]}

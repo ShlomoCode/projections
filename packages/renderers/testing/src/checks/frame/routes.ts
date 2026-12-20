@@ -4,21 +4,31 @@ import type {RouteCraft, RouteMeasurement, RouteShape, StageSubject} from '../..
 import {routeCraftLimits} from '../../measure/route-craft.js'
 import {routeShapeLimits} from '../../measure/route-craft/constants.js'
 import type {CheckDriver} from '../catalog.js'
-import {Skip, limit, primaryMode, type Checks, type Settings} from '../support.js'
+import {Advised, Skip, limit, primaryMode, type Checks, type Settings} from '../support.js'
+import {midMove} from '../../constants.js'
 
-/** The link routes in the diff, when the subject has one, and at the end of the animation. */
+/**
+ * The link routes in the diff, when the subject has one, and at the end of the animation; with `moving`, half way
+ * through the animation too (`midMove`), a frame its routes move in.
+ */
 async function measured(
   driver: CheckDriver,
   subject: StageSubject,
   {modes}: Settings,
+  moving = false,
 ): Promise<{where: string; routes: RouteMeasurement}[]> {
-  const views =
+  const animated = subject.mode === 'comparison' && modes.includes('animated')
+  const resting =
     subject.mode === 'comparison' && modes.includes('diff')
       ? [
           {where: 'In the diff', options: {progress: 1, comparisonMode: 'diff' as const}},
           {where: 'At the end', options: {progress: 1, ...primaryMode(subject, modes)}},
         ]
       : [{where: 'At the end', options: {progress: 1, ...primaryMode(subject, modes)}}]
+  const views =
+    moving && animated
+      ? [...resting, {where: 'Half way through the animation', options: {progress: midMove, comparisonMode: 'animated' as const}}]
+      : resting
   const out: {where: string; routes: RouteMeasurement}[] = []
   for (const {where, options} of views) {
     await driver.load(subject, options)
@@ -120,12 +130,17 @@ export const routeChecks: Pick<Checks, 'link-routes' | 'link-craft' | 'link-shap
     }
     return failures.length > limit ? [...failures.slice(0, limit), `… and ${failures.length - limit} more.`] : failures
   },
+  // Fails on links that declare they are drawn square (`data-projections-route-shape="square"`, the kit's `routeMark`),
+  // at rest and moving; on any other link, it advises.
   async 'link-shape'(driver, subject, settings) {
-    const failures: string[] = []
-    for (const {where, routes} of await measured(driver, subject, settings)) {
+    const failures: string[] = [],
+      advice: string[] = []
+    for (const {where, routes} of await measured(driver, subject, settings, true)) {
       if (!routes.shape) throw new Skip("The probe doesn't measure the shape of links (the 'routes' call's shape).")
-      for (const link of routes.shape) failures.push(...shapeLines(where, link))
+      for (const link of routes.shape) (link.square ? failures : advice).push(...shapeLines(where, link))
     }
-    return failures.length > limit ? [...failures.slice(0, limit), `… and ${failures.length - limit} more.`] : failures
+    const capped = (lines: string[]) => (lines.length > limit ? [...lines.slice(0, limit), `… and ${lines.length - limit} more.`] : lines)
+    if (!failures.length && advice.length) throw new Advised(capped(advice))
+    return capped(failures)
   },
 }

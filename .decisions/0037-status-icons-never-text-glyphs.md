@@ -1,0 +1,95 @@
+---
+id: '0037'
+title: Change status is drawn with icons, never text glyphs
+status: accepted
+date: 2026-12-19
+kind: decision
+supersedes: ['0026']
+superseded_by: []
+keywords:
+  - change status
+  - status
+  - status icon
+  - status icons
+  - statusIcons
+  - statusGlyphs
+  - glyph
+  - glyphs
+  - text glyph
+  - sign
+  - signs
+  - plus
+  - minus
+  - tilde
+  - arrow
+  - + − ~ →
+  - circled
+  - circled icon
+  - badge
+  - icon only
+  - icon-only
+  - Removed
+  - Added
+  - Modified
+  - Renamed
+  - removed was removed
+  - quantity
+  - +9 lines
+  - status-glyphs
+  - renderer design
+paths:
+  - "packages/renderers/**"
+  - packages/renderers/kit/src/emphasis.ts
+  - packages/renderers/testing/src/checks/frame/status-glyphs.ts
+  - packages/renderers/sdk/src/change-mark.ts
+  - packages/host/core/src/ui/summary-bar.tsx
+  - packages/host/vscode-ui/src/summary-bar.tsx
+  - packages/cli/templates/SKILL.md
+  - docs/agents/create-projection.md
+links:
+  - "packages/renderers/testing/README.md"
+---
+
+# Change status is drawn with icons, never text glyphs
+
+## Decision
+
+Rendered output, the hosts' summary bars included, draws a change's status with
+the kit's change icons (`statusIcons`), never a text character (`+`, `−`, `-`,
+`~`, `→`) or a mark drawn to look like one. Text glyphs (`statusGlyphs`) are for
+plain text only: titles, tooltips, keys and the host's text view. Where the
+words state the change as a quantity or a before and after (`+9 lines`,
+`77 → 158 lines`, `+340 B`), no icon is drawn. Where only an icon fits, it is
+the circled variant of the change icon. A status word (`Removed`, `Added`,
+`Modified`, `Renamed`) sits beside its circled icon.
+
+## Why
+
+A change looks the same wherever it is drawn only if every renderer uses the
+icon, not each view its own way. A text glyph changes with the font, sits on the
+text's baseline rather than centred, and reads as part of the text: a bare `−`
+before `Removed` reads as "removed was removed", and a `~` before a count reads
+as "about". A signed quantity already says what changed, so an icon beside it
+only repeats it.
+
+## Implications
+
+- A status part draws `StatusPart.icon` beside its word; `StatusPart.glyph` is
+  for plain text only.
+- A sign marking a value, a list member, a chip, a line or a cell (`+ lodash`)
+  is the change's icon in its circled variant, with the change in words for
+  assistive technology.
+- An arrow between two values (`before → after`) is a transition, not a status,
+  and stays text.
+- The `status-glyphs` check fails a status drawn as a text glyph, so a renderer
+  that breaks this rule fails `projections check` and its harness.
+- The hosts' summary bars draw each change count after its change's circled icon
+  (`ChangeMark`), on whole pixels, as 0026 drew its marks; this supersedes
+  0026's pixel-snapped `+`, `−` and `~`.
+
+## Rejected alternatives
+
+- Fixing each renderer as it is reviewed: the rule is for every renderer, and
+  only a failing check keeps new ones to it.
+- An icon before a quantity too (the added icon before `+9 lines`): the quantity
+  already says the change, and the icon only repeats it.

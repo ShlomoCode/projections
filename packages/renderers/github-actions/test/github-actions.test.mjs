@@ -325,9 +325,15 @@ test('a removed trigger’s filters are removed with it, and an added one’s ar
       .map(match => match[1])
       .filter(run => !/^(?:Removed|Added): $/u.test(run))
       .join('')
-  assert.deepEqual(marked('del').map(text), ['−push', 'paths', 'crates/**', 'Cargo.toml', 'tags', 'v*'])
-  assert.deepEqual(marked('ins').map(text), ['+release', 'types', 'published'])
-  // Only the events carry a sign: their filters are drawn as their content, not as changes of their own.
+      // Less the word joiner that keeps a sign on its value's line, which draws nothing.
+      .replaceAll('\u2060', '')
+  assert.deepEqual(marked('del').map(text), ['push', 'paths', 'crates/**', 'Cargo.toml', 'tags', 'v*'])
+  assert.deepEqual(marked('ins').map(text), ['release', 'types', 'published'])
+  // Only the events carry a sign, their change's icon: their filters are drawn as their content, not as changes of their own.
+  assert.deepEqual(
+    [...markup.matchAll(/class="pk-icon pk-value-sign" data-icon="(\w+)"/gu)].map(([, icon]) => icon),
+    ['removed', 'added'],
+  )
   assert.equal(markup.match(/pk-value-sign/gu)?.length, 2)
 })
 

@@ -472,11 +472,12 @@ changed ones inline in their change hue, and keep the list's own gap. The
   `renamed`). A changed chip is painted in its hue, a removed one struck through
   and muted, all fading with `emphasis` (or, left out, the `--emphasis` of the
   item around it), so a chip at an endpoint reads plain; assistive technology
-  hears the change in words. `sign` adds the diff's `+`, `−` or `~` before the
-  label (on a timeline it [grows in place](change-emphasis.md#growing-signs));
-  the sign, dot and trailing content stay by a wrapped label's first line. Set
-  `paint={false}` for a chip that arrives or leaves with an item already marked
-  around it, so change colors never nest: its sign and words still say it.
+  hears the change in words. `sign` adds the change's icon (`signIcons`) before
+  the label (on a timeline it
+  [grows in place](change-emphasis.md#growing-signs)); the sign, dot and
+  trailing content stay by a wrapped label's first line. Set `paint={false}` for
+  a chip that arrives or leaves with an item already marked around it, so change
+  colors never nest: its sign and words still say it.
 - **Status tab.** `status` hangs a `StatusTab` of that change under the chip,
   fading with `emphasis`. The chip reserves the tab's width at every frame, so
   it is never narrower than its tab and never changes width; put such chips in

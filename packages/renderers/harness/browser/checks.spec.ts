@@ -20,6 +20,10 @@ const diFixedCards =
 const filePackingCells =
   "The file-packing renderer sizes each cell by its data, so a label can't grow its cell, and cuts a file or folder's name to one line even in a cell tall enough to hold it on two or three."
 
+/** Why the file-packing renderer fails `status-glyphs`, until its status lines draw the kit's change icons (#834). */
+const filePackingGlyphs =
+  "The file-packing renderer draws a file's status as text glyphs: + Added, ~ Modified and − Removed beside the words, and the glyph alone in a circle too small for them, rather than the kit's change icons (#834 draws the icons)."
+
 /**
  * Why the dependency-injection renderer fails `scope-switch`, until it moves its own picture: it lays out its SVG cards
  * for each scope and draws the new layout at once, rather than with the kit's `useScopeMorph`.
@@ -176,7 +180,10 @@ const knownIssues: Record<string, Partial<Record<CheckId, string | ScopedIssue>>
   ...Object.fromEntries(
     ['opensource-tree', 'sample-app', 'sample-app-lines', 'settings-map', 'snapshot'].map(id => [
       `file-packing/${id}`,
-      {'wrap-before-cut': filePackingCells},
+      {
+        'wrap-before-cut': filePackingCells,
+        ...(['opensource-tree', 'sample-app', 'sample-app-lines'].includes(id) ? {'status-glyphs': filePackingGlyphs} : {}),
+      },
     ]),
   ),
   'dependency-injection/wide': {

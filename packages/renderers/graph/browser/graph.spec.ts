@@ -249,6 +249,7 @@ test('a wide fan-out wraps into a block whose relationships enter and leave its 
       }
       const blocks = [...svg.querySelectorAll<SVGGElement>('.graph-block')].map(block => ({
         caption: block.querySelector('.graph-block-caption')?.textContent ?? '',
+        icons: [...block.querySelectorAll('.graph-block-change-icon [data-icon]')].map(icon => icon.getAttribute('data-icon')),
         tray: box(block.querySelector('.graph-block-tray')),
       }))
       const cards = [...svg.querySelectorAll<SVGGElement>('.graph-node[data-entity-id]')].map(node => ({
@@ -264,7 +265,11 @@ test('a wide fan-out wraps into a block whose relationships enter and leave its 
       return {blocks, cards, links}
     })
     // The arrivals and the six remaining issue tools: one block each.
-    expect(drawn.blocks.map(block => block.caption.replace(/ \+\d+$/u, '')).toSorted()).toEqual(['6 tools', '8 tools'])
+    expect(drawn.blocks.map(block => block.caption.replace(/ \u2003\u2009\d+$/u, '')).toSorted()).toEqual(['6 tools', '8 tools'])
+    // In the diff, the arrivals' tray counts them after the added icon, never a text glyph; at an endpoint, nothing is.
+    const counted = drawn.blocks.find(block => block.caption.startsWith('8'))
+    if ('comparisonMode' in request) expect([counted?.icons, counted?.caption]).toEqual([['added'], '8 tools \u2003\u20098'])
+    else expect(counted?.icons).toEqual([])
     const tray = drawn.blocks.find(block => block.caption.startsWith('8'))?.tray
     const arrivals = drawn.cards.filter(card => card.id.startsWith('tool:') && card.id.includes('automation'))
     expect(arrivals).toHaveLength(8)

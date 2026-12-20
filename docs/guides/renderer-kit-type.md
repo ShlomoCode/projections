@@ -234,9 +234,10 @@ A list of prose items (the cases a rule covers, a checklist) is
 `ValueList layout="lines"`. Each item is a passage that wraps across the list's
 whole width, with its backtick spans set as code. An added or removed line is
 marked like any `ValueList` item. A reworded line (`change: 'modified'`, with
-its old wording in `was` and both as text) is a `ProseDiff` of the two after a
-`~` sign, and only the sign takes the modified hue. `listDiff(before, after)`
-builds those items from two lists of strings, in order:
+its old wording in `was` and both as text) is a `ProseDiff` of the two after the
+modified icon, and only the icon takes the modified hue.
+`listDiff(before, after)` builds those items from two lists of strings, in
+order:
 
 ```tsx
 const items = listDiff(clause.before.covers, clause.after.covers).map(item => ({

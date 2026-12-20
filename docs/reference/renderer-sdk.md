@@ -3771,54 +3771,12 @@ change's status, `varied`, the subjects and the projection parts) has one form, 
 ChangeMark({ change }: { change: "added" | "modified" | "removed" }): ReactNode
 ```
 
-`change`'s mark, `+`, `−` or `~`, in the text's color, to set before a change count inside the count's text: the
-kit's change glyphs without their disc, drawn for their size on whole pixels (`changeMarkDrawing`), crisp at 1× and 2×
-where a font's signs blur (its `~` into a dash). It takes no height in the line: its bars start a whole
-`changeMarkRise` pixels above the baseline, about the text's mid-cap, so the count keeps its baseline, and `changeMarkGap` separates it from the count. Hidden from
-assistive technology, which hears the count's words (`summaryDeltaWords`).
-
-### `ChangeMarkBar`
-
-```ts
-interface ChangeMarkBar
-```
-
-A solid bar of a change mark, in CSS px from its box's top left: whole pixels, so it draws crisp.
-
-| Member | Signature | Description |
-|---|---|---|
-| `height` | `height: number` | Its height: the mark's stroke across, or its length down. |
-| `width` | `width: number` | Its width: the mark's length across, or its stroke down. |
-| `x` | `x: number` | Its left edge. |
-| `y` | `y: number` | Its top edge. |
-
-### `changeMarkDrawing`
-
-```ts
-changeMarkDrawing(change: "added" | "modified" | "removed"): ChangeMarkDrawing
-```
-
-The drawing of `change`'s mark (`ChangeMark` draws it).
-
-### `ChangeMarkDrawing`
-
-```ts
-interface ChangeMarkDrawing
-```
-
-A change mark drawn for its size, in CSS px: `+` two bars and `−` one, each on whole pixels; `~` one period of a sine
-through `wave`, its ends level on the bars' centre line. `width` ends at its ink (the gap after it is the drawer's),
-`height` is its box, and `centre` the height of the bars' centre line from its top; the drawer sets the bars'
-lower edge `changeMarkRise` above the baseline.
-
-| Member | Signature | Description |
-|---|---|---|
-| `bars` | `bars: ReadonlyArray<ChangeMarkBar>` | Its solid bars: two for `+`, one for `−`, none for `~`. |
-| `centre` | `centre: number` | The height of the bars' centre line from the box's top, which the wave swings about. |
-| `height` | `height: number` | Its box's height. |
-| `stroke` | `stroke: number` | The width of its strokes: the bars' thickness and the wave's line. |
-| `wave` | `wave?: ReadonlyArray<readonly [number, number]>` | The points `~`'s line passes through, left to right; absent for `+` and `−`. |
-| `width` | `width: number` | Its width, from its box's left edge to the end of its ink. |
+`change`'s mark to set before a change count inside the count's text: its status icon (`added`, `removed` or
+`modified`), filled, its disc with the glyph cut out, as the renderers draw a change beside its words, in the text's
+color, `changeMarkBox` pixels square. It takes no height in the line: its box's centre is a whole `changeMarkRise`
+pixels above the baseline, about the text's mid-cap, so the count keeps its baseline and the icon its whole pixels,
+and `changeMarkGap` separates it from the count. Hidden from assistive technology, which hears the count's words
+(`summaryDeltaWords`).
 
 ### `ExtractionAccepted`
 

@@ -141,6 +141,7 @@ export const checkTitles: Record<CheckId, string> = {
   'link-routes': 'Links routed around cards',
   'link-craft': 'Links clear of boundaries, with room for their arrowheads',
   'link-shape': 'Links drawn square, with standard turns',
+  'status-glyphs': 'Change status drawn with icons, never text glyphs',
   touching: 'Nothing touches',
   'repeated-headers': "Cells don't repeat their headings",
   'status-bands': 'Card status in a footer band',
@@ -309,6 +310,12 @@ export const checkDescriptions: Record<CheckId, string> = {
     'a turn, or a turn entered or left across its tangent). A jog under a pixel across, which path data rounded to ' +
     'hundredths draws as short straight pieces, passes. Checked at full width in the diff and at the end of the ' +
     'animation; skipped for a renderer that routes no links.',
+  'status-glyphs':
+    "Change status is drawn with the kit's change icons (`statusIcons`), never a text character. Fails for a glyph " +
+    '(+, −, -, ~, ±, → or −/+) before a status word (`− Removed`) and, where a change is marked (`data-change`, `del`, ' +
+    "`ins`, a status band, tab or word, a value's or chip's sign), a sign alone, a sign and a space before what " +
+    'changed (`+ lodash`) or a tilde before a count (`~3`). A quantity or a before and after (`+9 lines`) needs no ' +
+    'icon. Checked in the diff and the animation (or each held pane).',
   'link-craft':
     'Every link a renderer routes between cards (data-projections-route) runs straight for at least 8px into its ' +
     'arrowhead, so it never bends right behind the head, and keeps clear of the boundaries round cards ' +

@@ -125,11 +125,11 @@ test('a changed list of strings is drawn as the members it gained and lost, not 
   const values = card.lines.filter(item => item.className === 'node-field-value').map(item => item.spans)
   assert.deepEqual(values, [
     [
-      {text: '− ', tone: 'arrow'},
+      {text: '\u00a0\u00a0', tone: 'sign', sign: 'removed'},
       {text: 'psr/http-client', tone: 'was'},
     ],
     [
-      {text: '+ ', tone: 'arrow'},
+      {text: '\u00a0\u00a0', tone: 'sign', sign: 'added'},
       {text: 'illuminate/image', tone: 'now'},
     ],
   ])
@@ -152,7 +152,7 @@ test('a changed list of strings is drawn as the members it gained and lost, not 
   })
   assert.deepEqual(
     skipped.lines.filter(item => item.className === 'node-field-value').map(item => item.spans.map(span => span.text).join('')),
-    ['+ short', 'and 1 more'],
+    ['\u00a0\u00a0short', 'and 1 more'],
   )
 })
 
@@ -365,18 +365,22 @@ test('change pills are chips carrying their sign, their change in words and, whe
     }),
   )
   assert.match(markup, /^<ul class="pk-chips" aria-label="Dependencies"><li class="pk-chip-item">/u)
-  assert.equal(plain(markup), 'ILogger+Added: IClock−Removed: ICache~Modified: IStore')
+  assert.equal(plain(markup), 'ILoggerAdded: IClockRemoved: ICacheModified: IStore')
+  assert.deepEqual(
+    [...markup.matchAll(/class="pk-icon pk-chip-sign" data-icon="(\w+)"/gu)].map(([, icon]) => icon),
+    ['added', 'removed', 'modified'],
+  )
   assert.match(
     markup,
     /<button type="button" class="pk-chip pk-part selected" data-projections-surface="chip" data-change="added" data-chip-change="added" data-projections-changed-value="" data-entity-id="service:IClock" aria-pressed="true">/u,
   )
   assert.match(
     markup,
-    /<span class="pk-chip" data-projections-surface="chip" data-change="removed" data-chip-change="removed" data-projections-changed-value=""><span class="pk-chip-body"><span class="pk-chip-sign pk-label" aria-hidden="true">−<\/span>/u,
+    /<span class="pk-chip" data-projections-surface="chip" data-change="removed" data-chip-change="removed" data-projections-changed-value=""><span class="pk-chip-body"><span class="pk-icon pk-chip-sign" data-icon="removed" aria-hidden="true"><\/span>/u,
   )
   assert.match(
     markup,
-    /data-change="modified" data-chip-change="modified"[^>]*><span class="pk-chip-body"><span class="pk-chip-sign pk-label" aria-hidden="true">~<\/span>/u,
+    /data-change="modified" data-chip-change="modified"[^>]*><span class="pk-chip-body"><span class="pk-icon pk-chip-sign" data-icon="modified" aria-hidden="true"><\/span>/u,
   )
   assert.match(
     markup,
@@ -888,7 +892,7 @@ test('ValueList lines draw a reworded item as a word diff with its sign, its lin
   )
   assert.match(lines, /data-layout="lines"/u)
   // The sign alone takes the modified hue; the words changed in it are marked inside a neutral line.
-  assert.match(lines, /class="pk-value-sign" data-change-hue="modified" aria-hidden="true">~</u)
+  assert.match(lines, /class="pk-icon pk-value-sign" data-icon="modified" aria-hidden="true" data-change-hue="modified"><\/span>/u)
   assert.match(lines, /<ins class="pk-value-mark" data-change="added"[^>]*><span class="sr-only">Added: <\/span>draft /u)
   assert.doesNotMatch(lines, /data-change="modified"/u)
   // Prose items set their backtick spans as code, with no separators between lines.

@@ -20,6 +20,7 @@ export * from './presentation/no-changes.js'
 export * from './presentation/presence.js'
 export * from './presentation/code-text.js'
 export * from './presentation/label-runs.js'
+export * from './presentation/view-change.js'
 
 /**
  * Marks an element whose text is a code identifier or symbol (a function,

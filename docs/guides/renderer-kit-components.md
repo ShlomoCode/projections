@@ -162,31 +162,11 @@ to it. A changed `EntityCard` acting as a change region colors its own border,
 and a pill containing a `ValueChange` draws no outer frame around its two inner
 pills.
 
-## Frames: borders drawn over their contents
+## Frames
 
-`Group` is the kit's frame: a bordered, rounded box with filled contents. A fill
-that meets the border's curve, even one concentric with it, dilutes the border's
-antialiased pixels, so the arc comes out thinner than the sides (runtime
-policy's header band did this). So a group draws its border a second time over
-everything it holds, as an overlay on `--pk-layer-frame`, and change runs draw
-their edges above that on `--pk-layer-change-edge`, so the change color still
-wins the boundary. Two rules keep this working:
-
-- Nothing between a group and the runs inside it may form a stacking context
-  (`isolation`, a `z-index` on a positioned wrapper, `opacity` below 1,
-  `transform`, `filter`), or the runs' edges sink under the group's.
-- While the SDK rings a group, the ring is its edge: the overlay steps aside and
-  the runs inside drop under the group's paint, since an outline paints under
-  positioned descendants. The SDK publishes the state as `--projections-ringed`
-  (1 on a ringed HTML unit, never inherited). A unit with positioned rows can
-  query it with `@container style(--projections-ringed: 1)`, as runtime policy's
-  hook lanes do.
-
-`DataTable` draws its frame's top again outside its scroll box, from a box that
-never scrolls, because the scroll box's rounded clip thins any line inside it
-that follows the same curve. The harness `frames` spec checks every scenario's
-groups and tables in pixels, light and dark: each corner's arc stays within 93%
-to 160% of its sides, and no stacking context sits between a group and its runs.
+`Group` is the kit's frame. Its border is drawn over everything it holds, and a
+change run's edge over that; see [frames](renderer-kit-frames.md) for why, the
+rules that keep it working, and how the kit layers what a frame holds.
 
 ## Item rings
 
@@ -300,6 +280,17 @@ tab order, `onSelect` does nothing, and the SDK draws no hover or selection
 ring. Scope hover styles with `:where(:root:not([data-selectable='false']))`.
 The `read-only` check enforces all of this.
 
+## Controls in a still image
+
+In a still image (`useMedium()` is `'static'`), the kit's controls give way to
+what they say and the layout reflows into their room: `Fold` and grid folds draw
+their count as text with no glyph or Hide, `DataTable` draws plain headings with
+no sort arrow, graph cards keep a fold's label with no expander (and no room for
+one), and the graph footer's Inspect button and generated views' toggles are
+left out. Wrap a control of your own in `Interactive`, with a `still` form where
+its words still matter; the `still-controls` check finds any that remains.
+[Still images](still-images.md) has an example.
+
 ## Layout components
 
 If you compose your renderer from these primitives, you do not need any custom
@@ -360,8 +351,9 @@ accept token scale steps rather than raw lengths or colors—this is how
 - `RelationshipList` and `RelationshipItem` list a card's relationships: units
   with IDs, `presence`, and in diff mode `mark` and `changeText`. An item whose
   children are blocks (a `Stack` of lines) is padded inside its tint.
-- `Facts`, `ValueList` (values with changes marked inline) and `ProseDiff` (a
-  passage that changed, as a word diff): see
+- `Facts`, `ValueList` (changes marked inline), `ProseDiff` (a passage as a word
+  diff) and `PassageDiff` (a long passage, drawn where it changed as one
+  paragraph): see
   [Renderer kit: type and values](renderer-kit-type.md#facts-and-value-lists).
 - `MatrixGrid` renders a two-axis table with row and column headings along the
   edges so cells don't repeat them; see

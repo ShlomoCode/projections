@@ -56,6 +56,7 @@ timeout that applies.
 | [`django-schema`](#django-schema) | `database/v0` | `database` | When it runs ecosystem tools or repository code (`when-executing-tools`) |
 | [`code-statistics`](#code-statistics) | `metrics/v0` | `code-statistics` | No (`none`) |
 | [`prisma-schema`](#prisma-schema) | `database/v0` | `database` | No (`none`) |
+| [`drizzle-schema`](#drizzle-schema) | `database/v0` | `database` | No (`none`) |
 | [`jpa-schema`](#jpa-schema) | `database/v0` | `database` | No (`none`) |
 | [`rails-schema`](#rails-schema) | `database/v0` | `database` | No (`none`) |
 | [`rails-routes`](#rails-routes) | `api/v0` | `api` | No (`none`) |
@@ -63,6 +64,7 @@ timeout that applies.
 | [`phoenix-routes`](#phoenix-routes) | `api/v0` | `api` | No (`none`) |
 | [`laravel-schema`](#laravel-schema) | `database/v0` | `database` | No (`none`) |
 | [`laravel-routes`](#laravel-routes) | `api/v0` | `api` | No (`none`) |
+| [`nestjs-routes`](#nestjs-routes) | `api/v0` | `api` | No (`none`) |
 | [`go-orm-schema`](#go-orm-schema) | `database/v0` | `database` | No (`none`) |
 | [`sql-schema`](#sql-schema) | `database/v0` | `database` | No (`none`) |
 | [`openapi-spec`](#openapi-spec) | `api/v0` | `api` | No (`none`) |
@@ -1295,6 +1297,31 @@ A definition to start from:
 }
 ```
 
+## `drizzle-schema`
+
+**Drizzle schema.** Database schema from Drizzle ORM migration snapshots for PostgreSQL, MySQL and SQLite. See [its page](../builtins/extractors/drizzle-schema.md).
+
+- Schema: `database/v0`
+- Default renderer: `database`
+- Needs `--trust`: No (`none`)
+- Default timeout: 30 seconds (`execution.timeoutMs` 30000)
+
+| Input | Meaning |
+|---|---|
+| `config` | Config file relative to the project root. By default, look for `drizzle.config.*`. |
+| `out` | Migrations folder relative to the project root. Overrides `config`. By default, look for migrations and read the config's `out`. |
+
+A definition to start from:
+
+```json
+{
+  "extractor": "drizzle-schema",
+  "id": "drizzle-schema",
+  "renderer": "database",
+  "title": "Drizzle schema"
+}
+```
+
 ## `jpa-schema`
 
 **JPA schema.** JPA and Hibernate entities in Java and Kotlin sources: tables, columns, keys, indexes, foreign keys and join tables. See [its page](../builtins/extractors/jpa-schema.md).
@@ -1473,6 +1500,31 @@ A definition to start from:
 }
 ```
 
+## `nestjs-routes`
+
+**NestJS routes.** A NestJS application's controllers: each route's method, path, controller handler, version and guards. See [its page](../builtins/extractors/nestjs-routes.md).
+
+- Schema: `api/v0`
+- Default renderer: `api`
+- Needs `--trust`: No (`none`)
+- Default timeout: 30 seconds (`execution.timeoutMs` 30000)
+
+| Input | Meaning |
+|---|---|
+| `globalPrefix` | The global prefix every route has, in place of what setGlobalPrefix sets ("" for none); otherwise read from each application's setGlobalPrefix call. |
+| `sources` | TypeScript files, folders or globs to read; otherwise every .ts file outside node_modules, build output and tests. |
+
+A definition to start from:
+
+```json
+{
+  "extractor": "nestjs-routes",
+  "id": "nestjs-routes",
+  "renderer": "api",
+  "title": "NestJS routes"
+}
+```
+
 ## `go-orm-schema`
 
 **Go ORM schema.** Tables, columns, keys and indexes of the xorm and GORM models a Go application registers, read from their struct tags. See [its page](../builtins/extractors/go-orm-schema.md).
@@ -1516,6 +1568,7 @@ A definition to start from:
 | `layout` | How the migrations are named and run: flyway, golang-migrate, dbmate, goose, liquibase, atlas, dbup or numbered; otherwise detected from the files. |
 | `migrations` | Migration directories to replay in order; otherwise the repository's one migrations or migration directory. |
 | `schema` | Schema files to read, or globs of them; otherwise an SSDT project's files, or the repository's one schema.sql when it has no migration directory. |
+| `types` | Type names the database has that the files don't declare (an extension's, say), so columns of them aren't reported as of an unknown type. |
 
 A definition to start from:
 

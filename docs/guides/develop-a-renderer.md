@@ -259,6 +259,11 @@ what broke and where), or skipped:
   otherwise with `useDrawnItem` or `useDrawnPart`. A renderer on the SDK alone
   calls `client.drawn({items, changes})` (see the
   [minimal template](../../examples/renderers/minimal/README.md)).
+- **Switching scope moves the picture** — When the host switches between the
+  Changes scope and All, what both draw moves to its new place rather than
+  jumping. Lists folded with the kit glide on their own; a picture the renderer
+  lays out itself moves with `useScopeMorph` (see
+  [scope switches](renderer-kit-scope-switches.md)).
 - **Every change shown in diff mode**, **unchanged items neutral in diff mode**,
   and **nothing clipped in diff mode** — Every changed entity must look
   distinctly different from an unchanged comparison, unchanged items must look
@@ -380,6 +385,12 @@ what broke and where), or skipped:
   `:where(:root:not([data-selectable='false']))`, spread the kit's
   `useSelectControl` attributes onto each selection control, and mark other
   controls like toggles with `data-projections-action` so the check skips them.
+- **No controls in a still image** — A still image (the CLI's `--png`, a pull
+  request's comment images) can't be pressed, so it draws no control that only
+  acts: no expand, fold or sort glyph, no Show or Hide, no standalone `…`
+  button. Wrap each in the SDK's `Interactive`, as
+  [Still images](still-images.md) shows. For now it runs only when named
+  (`--only still-controls`), not with **Run checks**.
 - **Edges, bands and labels drawn by checked primitives** — The checks find
   routes, cards, status bands, chips and labels by the markers the kit's
   primitives carry (`data-projections-surface`, `data-projections-route`,
@@ -464,9 +475,10 @@ package; this layout is one you set up by hand from there:
     src/index.ts
   turn-cost/
     package.json          depends on "@my-renderers/shared": "*"
+    renderer.json         its manifest, and build: {command, output}
     vite.config.ts
     src/view.tsx          imports from '@my-renderers/shared'
-    dist/                 the bundle a definition names
+    dist/                 what its build writes, not committed
   blast-radius/
     …
 ```
@@ -500,10 +512,11 @@ comparison says when the other revision changed it.
 
 ```json
 "renderer": {
-  "bundle": ".github/projections/renderers/turn-cost/dist",
+  "source": ".github/projections/renderers/turn-cost",
   "sources": [
     ".github/projections/renderers/turn-cost/src",
     ".github/projections/renderers/turn-cost/package.json",
+    ".github/projections/renderers/turn-cost/renderer.json",
     ".github/projections/renderers/turn-cost/vite.config.ts",
     ".github/projections/renderers/shared/src",
     ".github/projections/renderers/shared/package.json",

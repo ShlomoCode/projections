@@ -147,7 +147,9 @@ The rollout is readers first. Today's Engine rejects a contract field it doesn't
 know, so an older CLI or viewer would reject a whole extraction that has
 `printed`. One release teaches the Engine and the comparator the fact, and only
 a later one has a built-in write it by default, with a test that compares an
-artifact from each.
+artifact from each. The Engine, the comparator and the `api` renderer now read
+it; TypeScript's stage, `typescript-public-api/printed`, is outside `defaults()`
+until a release after theirs.
 
 ### The fact's name
 

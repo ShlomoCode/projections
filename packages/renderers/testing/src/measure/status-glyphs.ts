@@ -95,13 +95,14 @@ export function statusGlyphs(): StatusGlyph[] {
     if (!element || !text.data.trim()) continue
     // A document's own text (a `-` token in a signature) is its, whatever change it is in; a mark drawn beside it is an
     // element of its own, hidden from assistive technology, which hears the change in words.
-    const code = element.closest(valueText) !== null && !element.matches('[aria-hidden="true"]')
-    const marked = !code && element.closest(changeMarked) !== null
+    if (element.closest(valueText) !== null && !element.matches('[aria-hidden="true"]')) continue
+    const marked = element.closest(changeMarked) !== null
     const own = statusGlyphProblem(text.data, marked)
-    // A glyph in an element of its own, then the status word after it: read with the text that follows it.
-    const after = own ? undefined : followingText(text)
-    const problem =
-      own ?? (after !== undefined && glyphAlone.test(text.data.trim()) ? statusGlyphProblem(`${text.data} ${after}`, marked) : undefined)
+    // A glyph in an element of its own (a sign, or the renamed arrow), then the status word after it: read with the text
+    // drawn after it. An arrow between two values is followed by a value, never a status word, so it passes.
+    const split = !own && (glyphAlone.test(text.data.trim()) || text.data.trim() === '→')
+    const after = split ? followingText(text) : undefined
+    const problem = own ?? (after === undefined ? undefined : statusGlyphProblem(`${text.data} ${after}`, marked))
     if (!problem || seen.has(element) || !drawnText(text, element)) continue
     seen.add(element)
     found.push({
@@ -119,7 +120,7 @@ function where(element: Element): string {
   return entity && entity !== element ? `${describe(element)} in ${describe(entity)}` : describe(element)
 }
 
-/** The text drawn right after a text node within its block, up to the next text node with something in it. */
+/** The text drawn right after a text node within its block: the next text node with something in it that is drawn. */
 function followingText(text: Text): string | undefined {
   const walker = document.createTreeWalker(
     text.parentElement?.closest('p, li, td, th, div, text, dd, dt') ?? document.body,
@@ -128,8 +129,9 @@ function followingText(text: Text): string | undefined {
   walker.currentNode = text
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const element = node.parentElement
-    if (element?.closest('.sr-only, title, desc')) continue
-    if (node instanceof Text && node.data.trim()) return node.data
+    if (!element || !(node instanceof Text) || !node.data.trim()) continue
+    if (element.closest('.sr-only, title, desc') || !drawnText(node, element)) continue
+    return node.data
   }
   return undefined
 }

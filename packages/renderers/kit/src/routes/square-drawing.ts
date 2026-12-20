@@ -94,19 +94,20 @@ function turnRadii(legs: readonly number[], reach: number): number[] {
 /**
  * A square course (its start, the corners its runs meet at, its end) drawn the kit's standard way: straight runs
  * joined by quarter turns of `routeRadius`, a turn tighter only where it uses up its room: half of a run it shares with
- * the next turn, all of the first run, or all of the last but the arrowhead's straight lead-in (`lead`), drawn as a
- * segment of its own (half of it, in a frame whose last run is too short to hold the lead-in). So every frame of a moving route keeps the shape a route has at rest: no turn bulges, slants or
- * kinks, however short its runs grow.
+ * the next turn, all of the first run, or all of the last but the arrowhead's straight lead-in (`lead` long: the
+ * kit's `arrowHeadReach`, none, or between while a move blends the two), drawn as a segment of its own (none, in a
+ * frame whose last run is too short to hold it). So every frame of a moving route keeps the shape a route has at rest:
+ * no turn bulges, slants or kinks, however short its runs grow.
  */
-export function squareSpline(corners: readonly Point[], lead: boolean): Spline {
+export function squareSpline(corners: readonly Point[], lead: number): Spline {
   const points = snapped(corners)
   const [start, end] = [points[0], points.at(-1)]
   if (!start || !end) return []
   const legs = points.slice(1).map((point, index) => length(points[index] ?? point, point))
   const last = legs.length - 1
   // A last run too short to hold the lead-in past its turn (a moment of a move) is turned on like any other.
-  const leads = lead && (legs[last] ?? 0) > arrowHeadReach + positionTolerance
-  const reach = leads ? arrowHeadReach : 0
+  const leads = lead > 0 && (legs[last] ?? 0) > lead + positionTolerance
+  const reach = leads ? lead : 0
   const radii = turnRadii(legs, reach)
   let spline: Spline = [start]
   let cursor = start

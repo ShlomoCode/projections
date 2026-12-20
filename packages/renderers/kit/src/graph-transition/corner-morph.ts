@@ -10,11 +10,30 @@ import type {Spline} from '../splines.js'
 import {lerpPoint} from '../padded-morph.js'
 import {pointTravel} from '../morph-clearance.js'
 import {squareRoute} from '../routes/square.js'
+import {unit} from '../routes/course.js'
 import {positionTolerance, routeRadius} from '../constants.js'
 import type {RouteMorphing} from './route-pieces.js'
 
 /** The axis a route's first run takes, from its first two corners. */
 const firstAxis = ([start, next]: readonly Point[]) => (start && next && Math.abs(next.x - start.x) <= positionTolerance ? 'y' : 'x')
+
+const runWay = (from: Point | undefined, to: Point | undefined) => (from && to ? unit(from, to) : undefined)
+
+/**
+ * Whether two courses leave their source and reach their target the same ways: each end run heading the same way in
+ * both, so no frame between turns an end through its card from one face to the other.
+ */
+function sameFaces(a: readonly Point[], b: readonly Point[]): boolean {
+  const ends = (corners: readonly Point[]) => {
+    const back = corners.toReversed()
+    return [runWay(corners[0], corners[1]), runWay(back[1], back[0])]
+  }
+  const [endsA, endsB] = [ends(a), ends(b)]
+  return endsA.every((heading, index) => {
+    const other = endsB[index]
+    return !heading || !other || heading.x * other.x + heading.y * other.y > 0
+  })
+}
 
 /** Where a stretch of corners only the longer course has sits along the run between its neighbours, 0 to 1. */
 function shareAlong(corners: readonly Point[], from: Point, to: Point): number {
@@ -30,7 +49,8 @@ function shareAlong(corners: readonly Point[], from: Point, to: Point): number {
  * each way their corners line up. Corners only the one with more has, in pairs, grow in place: in the other they sit
  * as one point on the run between the corners either side, where the jog they make is along it, so the jog widens
  * out of the run rather than out of an end. Each frame between is drawn the standard way (`squareSpline`). None unless
- * both routes are square. Runs alternate
+ * both routes are square and leave and reach their cards by the same faces (a route that changes face is redrawn).
+ * Runs alternate
  * axes in both, so each run of a frame lies between two corners that share its axis' coordinate: every frame is square.
  */
 export function cornerMorphs(a: Spline, b: Spline): RouteMorphing[] {
@@ -41,7 +61,7 @@ export function cornerMorphs(a: Spline, b: Spline): RouteMorphing[] {
   const [short, long] = fromShorter ? [cornersA, cornersB] : [cornersB, cornersA]
   const extra = long.length - short.length
   // Turns alternate hands of axis, so a route gains or loses them in pairs; the first run keeps its axis either way.
-  if (extra % 2 || firstAxis(short) !== firstAxis(long)) return []
+  if (extra % 2 || firstAxis(short) !== firstAxis(long) || !sameFaces(cornersA, cornersB)) return []
   const found: RouteMorphing[] = []
   for (let head = 0; head <= extra; head += 2) {
     // The short route's inner corners line up with the long one's from `head`; its ends with the long one's ends.
@@ -73,7 +93,8 @@ export function cornerMorphs(a: Spline, b: Spline): RouteMorphing[] {
     found.push({
       at: (mix: number) => {
         if (mix <= 0) return a
-        return mix >= 1 ? b : squareA.draw(at(mix))
+        // The arrowhead's lead-in grows or shrinks along with the move, the same whichever way it runs.
+        return mix >= 1 ? b : squareA.draw(at(mix), squareA.lead + (squareB.lead - squareA.lead) * mix)
       },
       travel,
     })

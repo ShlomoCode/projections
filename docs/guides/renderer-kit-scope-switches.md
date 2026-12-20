@@ -48,9 +48,9 @@ drawn.
 
 A route the kit drew square (runs across and along the page joined by turns)
 must stay square in every frame. The `link-shape` check reads every frame of the
-move and fails a renderer whose routes are square at rest when one turns
-diagonal while it moves. Move routes with the kit, never by blending their
-points:
+move, and the routes at rest in both scopes, and fails a renderer whose routes
+are square at rest when one turns diagonal while it moves. Move routes with the
+kit, never by blending their points:
 
 - `morphRoute(from, to, mix)` moves a square route corner by corner, a jog only
   one route has widening out of its run, and draws each frame with standard
@@ -58,9 +58,9 @@ points:
 - `followEndpoints(route, source, target)` carries a route with its cards, run
   by run, so it stays square and attached to both.
 - Where `routesMorph(from, to)` is false (say, one route leaves its card
-  downward and the other across), draw the route again: on its old course,
-  carried with its cards, before halfway, and on its new one after, at
-  `redrawPresence(mix)`.
+  downward and the other across, or out of its other face), draw the route
+  again: on its old course, carried with its cards, before halfway, and on its
+  new one after, at `redrawPresence(mix)`.
 
 A route you hold as SVG path data reads back with `pathSpline(d)`.
 

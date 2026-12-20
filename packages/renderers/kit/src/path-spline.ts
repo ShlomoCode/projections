@@ -36,7 +36,7 @@ export function pathSpline(d: string): Spline | undefined {
     return pairs.length > 0
   }
   for (const token of tokens) {
-    if (/[A-Za-z]/u.test(token)) {
+    if (/^[A-Za-z]$/u.test(token)) {
       if (!flush()) return undefined
       command = token
     } else numbers.push(Number(token))

@@ -1,6 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {followEndpoints, morphRoute, pathSpline, routesMorph, smoothRoute, splinePath, squareRoute} from '../dist/index.js'
+import {carrySquare, followEndpoints, morphRoute, pathSpline, routesMorph, smoothRoute, splinePath, squareRoute} from '../dist/index.js'
+
+const {cornerMorphs} = await import('../dist/graph-transition/corner-morph.js')
 
 const down = {x: 0, y: 1}
 const course = (...points) =>
@@ -77,4 +79,49 @@ test('path data as splinePath writes it reads back as its chain', () => {
     {x: 0, y: 30},
   ])
   assert.equal(pathSpline('M0,0 A5,5 0 0 1 10,10'), undefined)
+  assert.equal(pathSpline('M0,0 L1e2,0').at(-1).x, 100, 'a number in exponent form is a number, not a command')
+})
+
+test('a route that leaves its card by the other face is redrawn, never moved through the card', () => {
+  // Out of the bottom of a card 60 high, then out of its top: moved by its corners, its start would cross the card.
+  const below = course([0, 30], [0, 130])
+  const above = smoothRoute(
+    [
+      {x: 0, y: -30},
+      {x: 0, y: -130},
+    ],
+    {x: 0, y: -1},
+  )
+  assert.ok(squareRoute(below) && squareRoute(above))
+  assert.deepEqual(cornerMorphs(below, above), [])
+  assert.equal(routesMorph(below, above), false)
+})
+
+test('a morph between a route with an arrowhead lead-in and one without draws the same frames either way round', () => {
+  const corners = [
+    {x: 0, y: 0},
+    {x: 0, y: 100},
+    {x: 100, y: 100},
+    {x: 100, y: 125},
+  ]
+  const [led, unled] = [smoothRoute(corners, down), smoothRoute(corners, down, {lead: false})]
+  assert.ok(squareRoute(led) && squareRoute(unled))
+  const [forward] = cornerMorphs(led, unled)
+  const [back] = cornerMorphs(unled, led)
+  for (const mix of mixes) {
+    const [one, other] = [forward.at(mix), back.at(1 - mix)]
+    assert.equal(one.length, other.length, `${mix}: ${splinePath(one)} against ${splinePath(other)}`)
+    for (const [index, point] of one.entries()) assert.ok(Math.hypot(point.x - other[index].x, point.y - other[index].y) < 1e-6)
+  }
+})
+
+test('a route of three runs carried past what its middle run can hold for both ends detours, never reversing an end', () => {
+  // Its source moves 500 down below its target: one middle run can't head both ends their ways.
+  const square = squareRoute(course([0, 0], [0, 100], [200, 100], [200, 300]))
+  const carried = carrySquare(square, {x: 0, y: 500}, {x: 0, y: 0})
+  const {corners} = squareRoute(carried)
+  assert.ok(corners[1].y > corners[0].y, `it leaves its source downward: ${splinePath(carried)}`)
+  assert.ok(corners.at(-2).y < corners.at(-1).y, `it reaches its target downward: ${splinePath(carried)}`)
+  assert.deepEqual(corners[0], {x: 0, y: 500})
+  assert.deepEqual(corners.at(-1), {x: 200, y: 300})
 })

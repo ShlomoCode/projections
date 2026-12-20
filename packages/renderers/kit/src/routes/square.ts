@@ -19,10 +19,12 @@ export interface SquareRoute {
   /** Its start, where each pair of runs meets (a jog's two corners), and its end; runs alternate across and along. */
   corners: readonly Point[]
   /**
-   * Draws a course with these corners the kit's standard way (`squareSpline`), with an arrowhead's lead-in where this
-   * route has one: how a moving route is drawn in every frame between where it rests.
+   * Draws a course with these corners the kit's standard way (`squareSpline`), its arrowhead's lead-in `lead` long
+   * (this route's own, unless given): how a moving route is drawn in every frame between where it rests.
    */
-  draw: (corners: readonly Point[]) => Spline
+  draw: (corners: readonly Point[], lead?: number) => Spline
+  /** How long the arrowhead's straight lead-in at its end is: the kit's `arrowHeadReach`, or none. */
+  lead: number
   /** Which of the kit's drawings (`smoothRoute` or `roundedSpline`) draws the route itself at rest. */
   drawing: string
 }
@@ -45,8 +47,8 @@ const drawings: Record<string, (corners: readonly Point[]) => Spline | undefined
   },
   rounded: corners => roundedSpline(corners),
   // A frame of a move, drawn the standard way, and copied (moved with the view, say).
-  standard: corners => squareSpline(corners, true),
-  'standard-unled': corners => squareSpline(corners, false),
+  standard: corners => squareSpline(corners, arrowHeadReach),
+  'standard-unled': corners => squareSpline(corners, 0),
 }
 
 export {isDrawnSquare} from './drawn-square.js'
@@ -77,15 +79,15 @@ function readSquare(route: Spline): SquareRoute | undefined {
   for (const [drawing, drawOf] of Object.entries(drawings)) {
     const drawn = drawOf(corners)
     if (!drawn || !(sameSpline(drawn, route) || (draws(drawn, route) && draws(route, drawn)))) continue
-    const lead = endsWithLeadIn(route)
     const square: SquareRoute = {
       corners,
       drawing,
+      lead: endsWithLeadIn(route) ? arrowHeadReach : 0,
       // Every frame is drawn the standard way, and read back as its course without measuring it again.
-      draw: moved => {
+      draw: (moved, lead = square.lead) => {
         const frame = squareSpline(moved, lead)
         noteDrawnSquare(frame)
-        known.set(frame, {...square, corners: moved})
+        known.set(frame, {...square, corners: moved, lead})
         return frame
       },
     }
@@ -130,9 +132,54 @@ export function carrySquare(square: SquareRoute, source: Point, target: Point): 
   })
   // The runs at the ends keep their way: one carried past its card's face would leave or reach it through the card.
   const axisOfLeg = (leg: number) => (runsAlong(leg) ? 'y' : 'x')
-  keepWay(moved, corners, {leg: 0, axis: axisOfLeg(0), least: routeRadius})
-  keepWay(moved, corners, {leg: runs - 1, axis: axisOfLeg(runs - 1), least: routeRadius + arrowHeadReach})
+  const ends = [
+    {leg: 0, axis: axisOfLeg(0), least: routeRadius},
+    {leg: runs - 1, axis: axisOfLeg(runs - 1), least: routeRadius + arrowHeadReach},
+  ] as const
+  const [fromSource, intoTarget] = ends
+  keepWay(moved, corners, fromSource)
+  keepWay(moved, corners, intoTarget)
+  // With three runs both ends move the middle one: where the target's undid the source's, it splits in two.
+  const undone = runs === freeEndRuns ? keptAt(moved, corners, fromSource) : undefined
+  const middle = moved[1]?.[fromSource.axis]
+  if (undone !== undefined && middle !== undefined) return square.draw(detoured(moved, fromSource.axis, undone, middle))
   return square.draw(moved)
+}
+
+/**
+ * A carried course of three runs whose middle run can't keep both ends' runs heading their ways (`fromSource` and
+ * `intoTarget`, where each needs it along `axis`): the middle run splits in two, one where each end needs it, joined
+ * by a run between them halfway across. It grows from nothing where the two first part, so the route never jumps.
+ */
+function detoured(moved: readonly Point[], axis: 'x' | 'y', fromSource: number, intoTarget: number): Point[] {
+  const [start, first, second, end] = moved
+  if (!start || !first || !second || !end) return [...moved]
+  const across = axis === 'x' ? 'y' : 'x'
+  const middle = (first[across] + second[across]) / 2
+  const at = (along: number, side: number): Point => (axis === 'x' ? {x: along, y: side} : {x: side, y: along})
+  return [start, at(fromSource, first[across]), at(fromSource, middle), at(intoTarget, middle), at(intoTarget, second[across]), end]
+}
+
+/**
+ * Where along `axis` the run beside the end run `leg` must sit to keep that run heading the way it did, at least `least`
+ * long (or as long as it was, if shorter), when the course as carried (`moved`) has it elsewhere: undefined when it
+ * already does, or the course has fewer than three runs (no run beside an end is free to move).
+ */
+function keptAt(
+  moved: readonly Point[],
+  corners: readonly Point[],
+  {leg, axis, least}: {leg: number; axis: 'x' | 'y'; least: number},
+): number | undefined {
+  const runs = moved.length - 1
+  if (runs < freeEndRuns) return undefined
+  const atEnd = leg === 0 ? 0 : runs
+  const [end, inner] = [corners[atEnd], corners[leg === 0 ? 1 : runs - 1]]
+  const [endNow, innerNow] = [moved[atEnd], moved[leg === 0 ? 1 : runs - 1]]
+  if (!end || !inner || !endNow || !innerNow) return undefined
+  const way = Math.sign(inner[axis] - end[axis])
+  const room = Math.min(Math.abs(inner[axis] - end[axis]), least)
+  if (!way || (innerNow[axis] - endNow[axis]) * way >= room) return undefined
+  return endNow[axis] + way * room
 }
 
 /**
@@ -142,16 +189,9 @@ export function carrySquare(square: SquareRoute, source: Point, target: Point): 
  * fewer than three runs has no run beside an end free to move.
  */
 function keepWay(moved: Point[], corners: readonly Point[], {leg, axis, least}: {leg: number; axis: 'x' | 'y'; least: number}) {
+  const kept = keptAt(moved, corners, {leg, axis, least})
+  if (kept === undefined) return
   const runs = moved.length - 1
-  if (runs < freeEndRuns) return
-  const atEnd = leg === 0 ? 0 : runs
-  const [end, inner] = [corners[atEnd], corners[leg === 0 ? 1 : runs - 1]]
-  const [endNow, innerNow] = [moved[atEnd], moved[leg === 0 ? 1 : runs - 1]]
-  if (!end || !inner || !endNow || !innerNow) return
-  const way = Math.sign(inner[axis] - end[axis])
-  const room = Math.min(Math.abs(inner[axis] - end[axis]), least)
-  if (!way || (innerNow[axis] - endNow[axis]) * way >= room) return
-  const kept = endNow[axis] + way * room
   // The run beside the end: its two corners share this coordinate.
   for (const index of leg === 0 ? [1, 2] : [runs - 1, runs - 2]) {
     const point = moved[index]

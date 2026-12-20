@@ -13,6 +13,7 @@ import {morphWiggles} from './quality.js'
 import type {Ends} from './timing.js'
 import {cornerMorphs} from './corner-morph.js'
 import {turnMorphs} from './turn-morph.js'
+import type {RouteMorphing} from './route-pieces.js'
 import {squareRoute} from '../routes/square.js'
 
 /** The cards a move draws (boundaries aside), each where it is `mix` of the way through, or undefined while hidden. */
@@ -82,9 +83,10 @@ export function clearMorphs(input: {
   )
   for (const {key, a, b, edge} of candidates) {
     const around: MorphCard[] = cards.map(card => ({...card, own: card.id === edge.from || card.id === edge.to}))
-    // A square route moves only corner by corner: matched turn by turn, its runs would blend point by point.
+    // A square route matched turn by turn is carried only where every frame of it stays square (`squareRoute`).
     const square = squareRoute(a) !== undefined || squareRoute(b) !== undefined
-    const morph = [...cornerMorphs(a, b), ...(square ? [] : turnMorphs(a, b))].find(
+    const keepsSquare = (candidate: RouteMorphing) => !square || coarse.every(mix => squareRoute(candidate.at(mix)) !== undefined)
+    const morph = [...cornerMorphs(a, b), ...turnMorphs(a, b).filter(keepsSquare)].find(
       // Cheapest first: most candidates that fail pass through a card.
       candidate =>
         morphStaysClear(candidate.at, candidate.travel, around) &&

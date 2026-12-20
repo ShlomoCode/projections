@@ -162,14 +162,14 @@ Left out:
   where behaviour gets lost and regresses. Write the decision as a named rule
   instead: a helper function with a doc comment, a lookup table keyed by the
   case, or a function that returns early, each testable on its own.
-- No returned ternary after an `if` (`no-restricted-syntax`, `ifThenTernary` in
-  `eslint.config.js`), on all TypeScript and JavaScript, tests included: a
-  decision that starts with `if` finishes with `else if` and `else`, guard
-  clauses too, so `if (a) return x` then `return b ? y : z` becomes one `if` /
-  `else if` / `else` chain. A ternary assigned to a variable before it is
-  returned, or returned from a function with no `if`, is fine. Every block in
-  `eslint.config.js` that sets `no-restricted-syntax` lists it, because a later
-  block's list replaces an earlier one's.
+- `ternaries/no-returned-after-if` (`tools/scripts/ternaries-rule.mjs`), on all
+  TypeScript and JavaScript, tests included: a decision that starts with `if`
+  finishes with `else if` and `else`, guard clauses too, so `if (a) return x`
+  then `return b ? y : z` becomes one `if` / `else if` / `else` chain. A ternary
+  assigned to a variable before it is returned, or returned from a function with
+  no `if`, is fine. It is a rule of its own rather than a `no-restricted-syntax`
+  entry because suppressions are counted by rule: its recorded violations would
+  otherwise also let new engine-contract or host violations through.
 - `constants/no-bare-numbers` (`tools/scripts/constants-rule.mjs`): sizes,
   thresholds, limits and timings are named and documented in the package's
   constants file (`src/constants.ts`, or modules under `src/constants/` when one
@@ -307,9 +307,8 @@ Six rules are suppressed this way, each for the hand work its violations need:
   Playwright's clock).
 - `no-nested-ternary`: each chain becomes a named rule (above), and in renderers
   the change has to render identically.
-- `no-restricted-syntax` (a returned ternary after an `if`): each becomes an
-  `if` / `else if` / `else` chain. Its other entries have no recorded
-  violations, so the counts are all this one.
+- `ternaries/no-returned-after-if`: each becomes an `if` / `else if` / `else`
+  chain.
 - `constants/no-bare-numbers`: each number moves to its package's constants file
   with a name and a comment saying what it is and why it has that value.
 

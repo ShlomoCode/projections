@@ -13,7 +13,8 @@ import tseslint from 'typescript-eslint'
 import {consideredPlugin} from './tools/scripts/considered-rule.mjs'
 import {constantsPlugin} from './tools/scripts/constants-rule.mjs'
 import {wordsPlugin} from './tools/scripts/words-rule.mjs'
-import {engineContracts} from './tools/scripts/engine-contracts.mjs'
+import {ternariesPlugin} from './tools/scripts/ternaries-rule.mjs'
+import {engineContracts, engineContractsRule} from './tools/scripts/engine-contracts.mjs'
 import {schemaContracts} from './tools/scripts/schema-contracts.mjs'
 import {lifecycleFiles, machinesPlugin} from './tools/scripts/check-machines/lifecycle-rule.mjs'
 
@@ -55,15 +56,6 @@ const noGitFromHosts = {
     'CallExpression[callee.name=/^(execFile|execFileSync|spawn|spawnSync|exec|execSync)$/] > Literal.arguments:first-child[value=/^(git|gh)$/]',
   message:
     'A local host asks the CLI for facts about the repository, its revisions and GitHub (docs/maintainers/linting.md#rules-of-our-own): add a CLI endpoint rather than running git or gh.',
-}
-/**
- * An if, then a returned ternary: the decision is half statements, half expression (docs/maintainers/linting.md#rules-of-our-own).
- * Guard clauses too. Every block below that sets `no-restricted-syntax` lists it, since a later block's list replaces
- * an earlier one's.
- */
-const ifThenTernary = {
-  selector: 'IfStatement ~ ReturnStatement > ConditionalExpression',
-  message: 'After an if, finish with else if / else rather than a returned ternary.',
 }
 
 // The workspaces whose source is React.
@@ -277,28 +269,23 @@ export default defineConfig(
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    // After an if, the rest of the decision is else if / else, not a returned ternary (`ifThenTernary`). Tests too.
-    files: ['**/*.{ts,tsx,js,mjs}'],
-    rules: {'no-restricted-syntax': ['error', ifThenTernary]},
-  },
-  {
     // Decisions the engine owns (tools/scripts/engine-contracts.mjs): the code outside it asks the engine.
     files: ['**/src/**/*.{ts,tsx,js,mjs}', 'tools/**/*.{ts,tsx,js,mjs}'],
     // Renderers apply them too: they can't reach the engine from their sandboxed frames, so they read the review a host
     // gives them (`init.review`).
     ignores: ['packages/engine/**', 'tools/scripts/engine-contracts.test.mjs'],
-    rules: {'no-restricted-syntax': ['error', ...engineContracts, ifThenTernary]},
+    rules: {'no-restricted-syntax': engineContractsRule},
   },
   {
     // Shapes the schemas own (tools/scripts/schema-contracts.mjs): the VS Code extension takes their types and decoders
     // from `@githubnext/projections-schemas` rather than declaring its own. Beside the engine's contracts, which this
     // entry replaces for these files.
     files: ['packages/integrations/vscode/src/**/*.ts'],
-    rules: {'no-restricted-syntax': ['error', ...engineContracts, ...schemaContracts(), noGitFromHosts, ifThenTernary]},
+    rules: {'no-restricted-syntax': ['error', ...engineContracts, ...schemaContracts(), noGitFromHosts]},
   },
   {
     files: ['packages/integrations/copilot-canvas/**/*.mjs'],
-    rules: {'no-restricted-syntax': ['error', noGitFromHosts, ifThenTernary]},
+    rules: {'no-restricted-syntax': ['error', noGitFromHosts]},
   },
   {
     // Hosts should use host core's `rendererCatalog` so callers share in-flight requests and failed loads report their
@@ -536,6 +523,13 @@ export default defineConfig(
     // (docs/maintainers/linting.md#rules-of-our-own). Tests too: a test's expectation should read as plainly as the code.
     files: ['**/*.{ts,tsx}'],
     rules: {'no-nested-ternary': 'error'},
+  },
+  {
+    // After an if, guard clauses included, a decision finishes with else if / else, not a returned ternary
+    // (tools/scripts/ternaries-rule.mjs, docs/maintainers/linting.md#rules-of-our-own). Tests too.
+    files: ['**/*.{ts,tsx,js,mjs,cjs}'],
+    plugins: {ternaries: ternariesPlugin},
+    rules: {'ternaries/no-returned-after-if': 'error'},
   },
   {
     // No word is derived from another: a count's words are declared for one and for any other count, a word that starts a

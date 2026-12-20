@@ -23,12 +23,15 @@ keywords:
   - guard clause
   - early return
   - no-restricted-syntax
+  - ternaries/no-returned-after-if
   - readability
 paths:
   - "**/*.ts"
   - "**/*.tsx"
   - "**/*.js"
   - "**/*.mjs"
+  - "**/*.cjs"
+  - tools/scripts/ternaries-rule.mjs
   - eslint.config.js
 links:
   - "docs/maintainers/linting.md#rules-of-our-own"
@@ -52,8 +55,8 @@ case.
 
 ## Implications
 
-- Lint enforces it with a `no-restricted-syntax` entry in `eslint.config.js`
-  (`ifThenTernary`, selector
+- Lint enforces it with `ternaries/no-returned-after-if`
+  (`tools/scripts/ternaries-rule.mjs`, selector
   `IfStatement ~ ReturnStatement > ConditionalExpression`), on all TypeScript
   and JavaScript, tests included.
 - It targets returned ternaries only. A ternary assigned to a variable and then
@@ -63,6 +66,9 @@ case.
 
 ## Rejected alternatives
 
+- A `no-restricted-syntax` entry: suppressions are counted by rule, so this
+  rule's recorded violations would also let new engine-contract or host
+  violations of that rule through.
 - Allowing a returned ternary after a guard clause: the guard clause is the
   first case of the same decision, so splitting it from the rest is the mixed
   form this rule removes.

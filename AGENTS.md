@@ -127,7 +127,7 @@ that runs the same commands from anywhere, using the checkout you are in.
   clauses included), finish with `else if` / `else`, not a returned ternary; and
   put sizes, thresholds, limits and timings in the package's `constants.ts` with
   a comment each, never inline: lint enforces all three (`no-nested-ternary`,
-  `no-restricted-syntax`, `constants/no-bare-numbers`; see
+  `ternaries/no-returned-after-if`, `constants/no-bare-numbers`; see
   [linting](docs/maintainers/linting.md#rules-of-our-own)).
 - Browser suites run only as `tools test <workspace> --browser <project>`: one
   project at a time, never in parallel.

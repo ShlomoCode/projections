@@ -43,7 +43,7 @@ export function presenceLines(value: string, room: number): {parts: string[]; cu
 
 /**
  * The room before a listed member for its sign, two characters of the card's code font: the change's icon is drawn
- * there (`DiffCardLines`), never a text `+` or `−` (decision 0037).
+ * there (`DiffCardLines`), never a text `+` or `−` (decision 0044).
  */
 export const memberSignRoom = '\u00a0\u00a0'
 /** The change a listed member's sign stands for: added for one the change added (`now`), else removed. */

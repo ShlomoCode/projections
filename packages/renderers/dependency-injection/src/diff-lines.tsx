@@ -92,7 +92,7 @@ export function DiLine({
 
 /**
  * One line of links a unit gained and lost, named after the cards they point at, from the text column; a name too long
- * for a line continues on the next. Each link's first piece leads with its change's icon (decision 0037: never a text
+ * for a line continues on the next. Each link's first piece leads with its change's icon (decision 0044: never a text
  * `+` or `−`), drawn in the room its sign keeps (`signRoom`) where the line, as laid out, puts that room.
  */
 export function DependencyLine({

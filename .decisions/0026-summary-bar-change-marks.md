@@ -5,7 +5,7 @@ status: superseded
 date: 2026-12-18
 kind: decision
 supersedes: []
-superseded_by: ['0037']
+superseded_by: ['0044']
 keywords:
   - summary bar
   - change marks

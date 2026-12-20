@@ -1,5 +1,5 @@
 ---
-id: '0037'
+id: '0044'
 title: Change status is drawn with icons, never text glyphs
 status: accepted
 date: 2026-12-19

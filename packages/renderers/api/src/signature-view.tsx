@@ -7,7 +7,7 @@ import {Marked, Plain, Segments} from './runs.js'
 import {signatureLayout, signatureOf, signatureSegments, signatureTokens, type Side} from './signature.js'
 
 type Tone = Exclude<ChangeClassification, 'unchanged'>
-/** The icon in an added or removed line's gutter: its change's (decision 0037: never a text `+` or `−`). */
+/** The icon in an added or removed line's gutter: its change's (decision 0044: never a text `+` or `−`). */
 const toneMarks: Partial<Record<Tone, 'added' | 'removed'>> = {added: 'added', removed: 'removed'}
 /** A line's change hue; a removed or added line is the old or new signature, what changed in the item. */
 const toneAttributes: Record<Tone, Record<string, string>> = {

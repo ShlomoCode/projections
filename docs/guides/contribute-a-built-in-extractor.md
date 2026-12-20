@@ -235,12 +235,23 @@ the stage's exported constant (`STAGE_SCHEMAS`, `PRISMA.TABLES`, `StageTables`)
 in its body. Both count only if a custom extractor can import them: through the
 crate root in Rust (`pub mod`s, or a `pub use` of the item, its module or a
 glob), and through the library's public entry in TypeScript. A read of the
-inputs is code such as `definition["inputs"]`, the SDK's `input(…)`,
-`request.inputs` or `DecodeInputs`; besides the options module, only the
-library's `main` (`Main` in Go and C#), which runs a composition as an
-extractor, may read them. Libraries that don't follow them yet are listed in
-`.built-ins/stages-pending.json`, which only shrinks: a new violation fails, and
-so does a listed library that now follows the rule until you remove it.
+inputs is code such as `["inputs"]`, `.get("inputs")` or `.pointer("/inputs…")`
+on the definition however it's reached (`cx.definition()`, a variable or
+parameter holding it), the SDK's `input(…)`, `request.inputs` or `DecodeInputs`;
+an index into another document by another key (`value["sig"]["inputs"]`) isn't
+one. When another document's `inputs` is read some other way, say so on its line
+or the line above, and the check leaves it out:
+
+```rust
+// projections: not the definition's inputs (rustdoc JSON)
+let inputs = &parenthesized["inputs"];
+```
+
+Besides the options module, only the library's `main` (`Main` in Go and C#),
+which runs a composition as an extractor, may read them. Libraries that don't
+follow them yet are listed in `.built-ins/stages-pending.json`, which only
+shrinks: a new violation fails, and so does a listed library that now follows
+the rule until you remove it.
 
 ### The descriptor
 

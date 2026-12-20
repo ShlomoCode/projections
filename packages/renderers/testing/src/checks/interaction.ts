@@ -1,8 +1,13 @@
 // The checks of selection, hover and keyboard focus.
-import type {ComparisonMode} from '@githubnext/projections-renderer-sdk/protocol'
+import type {ComparisonMode, FilterPayload} from '@githubnext/projections-renderer-sdk/protocol'
 import {Skip, primaryMode, limit, until, type Checks} from './support.js'
+import type {CheckDriver} from './catalog.js'
+import {untilTimeoutMs} from '../constants.js'
 
-export const interactionChecks: Pick<Checks, 'affordances' | 'rings' | 'selection' | 'read-only'> = {
+/** The host's Changes scope, as it sends it before it knows the IDs. */
+const changesOnly: FilterPayload = {query: '', changesOnly: true, ids: null}
+
+export const interactionChecks: Pick<Checks, 'affordances' | 'rings' | 'selection' | 'read-only' | 'still-controls'> = {
   async affordances(driver, subject, {maxEntities, modes}) {
     // The primary mode, then the diff when the renderer also offers one: a comparison opens in it.
     const passes: {mode: {comparisonMode?: ComparisonMode}; where: string; count: number}[] = [
@@ -69,7 +74,8 @@ export const interactionChecks: Pick<Checks, 'affordances' | 'rings' | 'selectio
         failures.push(...(await driver.measure<string[]>('ringFocus', id)).map(at('Keyboard focus', where)))
         await driver.measure('ringNeutral', id)
         await driver.select(id)
-        failures.push(...(await driver.measure<string[]>('rings', {id, state: 'selected'})).map(at('Selection', where)))
+        const arrived = await selectionArrived(driver, id)
+        failures.push(...(await driver.measure<string[]>('rings', {id, state: 'selected', arrived})).map(at('Selection', where)))
         await driver.select(null)
         if (failures.length >= limit) break
       }
@@ -154,4 +160,50 @@ export const interactionChecks: Pick<Checks, 'affordances' | 'rings' | 'selectio
     if (!drawn) throw new Skip('The renderer draws no entities (elements with data-entity-id).')
     return failures.slice(0, limit)
   },
+
+  async 'still-controls'(driver, subject, {modes}) {
+    const passes: {mode: {comparisonMode?: ComparisonMode}; where: string[]}[] = [{mode: primaryMode(subject, modes), where: []}]
+    if (subject.mode === 'comparison' && modes.includes('diff') && primaryMode(subject, modes).comparisonMode !== 'diff') {
+      passes.push({mode: {comparisonMode: 'diff'}, where: ['In diff mode', 'in diff mode']})
+    }
+    // A still draws a comparison's Changes scope by default, where folds stand for what it leaves out, and All on request.
+    const scopes: {filter?: FilterPayload; where: string[]}[] =
+      subject.mode === 'comparison'
+        ? [{filter: changesOnly, where: ['In the Changes scope', 'in the Changes scope']}, {where: ['In All', 'in All']}]
+        : [{where: []}]
+    const failures = new Set<string>()
+    for (const {mode, where} of passes) {
+      for (const scope of scopes) {
+        await driver.load(subject, {progress: 1, medium: 'static', ...mode, ...(scope.filter ? {filter: scope.filter} : {})})
+        await driver.measure('settle')
+        const at = stillPlace(where, scope.where)
+        for (const control of await driver.measure<string[]>('stillControls')) {
+          failures.add(
+            `${at}${at ? 'a' : 'A'} still image draws the control ${control}, which can't be pressed there: wrap it in the SDK's Interactive (with a still form for what it says), or leave it out where useMedium() is 'static'.`,
+          )
+        }
+      }
+    }
+    return [...failures].slice(0, limit)
+  },
+}
+
+/** Where a still was drawn, as a sentence's opening (`In diff mode, in All, `), from each place's opening and inner label. */
+function stillPlace(...places: string[][]): string {
+  const [first, ...rest] = places.filter(place => place.length > 0)
+  if (!first) return ''
+  return `${[first[0], ...rest.map(place => place[1])].join(', ')}, `
+}
+
+/**
+ * Waits until the host's selection of `id` has reached the renderer and been drawn (`hostSelected`): it travels on its
+ * own channel, later than any count of frames on a busy machine. A renderer that never draws it shows no selected
+ * ring, which the check then reports, so the wait gives up after `untilTimeoutMs`. Whether the selection arrived.
+ */
+async function selectionArrived(driver: CheckDriver, id: string): Promise<boolean> {
+  const arrived = driver.measure('hostSelected', id).then(
+    () => true,
+    () => false,
+  )
+  return Promise.race([arrived, driver.sleep(untilTimeoutMs).then(() => false)])
 }

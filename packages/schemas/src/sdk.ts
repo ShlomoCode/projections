@@ -18,7 +18,7 @@ import {sdkConcepts} from './sdk-concepts.js'
 import {sdkFamilies, sdkTiers} from './sdk-conformance.js'
 
 /** A language an SDK of this repository is written in, as `.sdks/` and the emitters name it. */
-export type SdkLanguage = 'typescript' | 'python' | 'rust' | 'go'
+export type SdkLanguage = 'typescript' | 'python' | 'rust' | 'go' | 'dotnet'
 
 /** The SDKs, in the concept table's column order, each with the name its column shows. */
 export const sdkLanguages: readonly {language: SdkLanguage; title: string}[] = [
@@ -26,6 +26,7 @@ export const sdkLanguages: readonly {language: SdkLanguage; title: string}[] = [
   {language: 'python', title: 'Python'},
   {language: 'rust', title: 'Rust'},
   {language: 'go', title: 'Go'},
+  {language: 'dotnet', title: 'C#'},
 ]
 
 /** A size in bytes, written as a multiple of its unit in each language so a reader sees `64 * 1024 * 1024`. */
@@ -296,20 +297,26 @@ export const sdkMessages: readonly SdkMessage[] = [
     placeholders: {function: "the SDK's name for reporting a failure", summary: value},
   },
   {
-    name: 'passMissing',
-    when: "a composition puts a pass before, after or in place of one it doesn't have, or removes one it doesn't have",
-    template: "the composition was to run a pass {place} `{name}`, which it doesn't have; its passes are {passes}",
+    name: 'extractorFailed',
+    when: 'an extractor ends with an error that says nothing, which its failure report names',
+    template: 'The extractor failed',
+    placeholders: {},
+  },
+  {
+    name: 'stageMissing',
+    when: "a pipeline puts a stage before, after or in place of one it doesn't have, or removes one it doesn't have",
+    template: "the pipeline was to run a stage {place} `{name}`, which it doesn't have; its stages are {stages}",
     placeholders: {
       place: '`before`, `after`, `in place of` or `without`',
-      name: "the pass's name",
-      passes: "the composition's passes, in order, separated by `, `",
+      name: "the stage's name",
+      stages: "the pipeline's stages, in order, separated by `, `",
     },
   },
   {
-    name: 'passDuplicate',
-    when: 'a composition has two passes with one name',
-    template: 'the composition has two passes named `{name}`; its passes are {passes}',
-    placeholders: {name: "the passes' name", passes: "the composition's passes, in order, separated by `, `"},
+    name: 'stageDuplicate',
+    when: 'a pipeline has two stages with one name',
+    template: 'the pipeline has two stages named `{name}`; its stages are {stages}',
+    placeholders: {name: "the stages' name", stages: "the pipeline's stages, in order, separated by `, `"},
   },
   {
     name: 'extensionLostItem',

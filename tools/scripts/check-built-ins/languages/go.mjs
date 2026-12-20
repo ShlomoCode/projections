@@ -1,7 +1,8 @@
-// The decomposable built-ins check's Go adapter: a library is a Go package, read from source without a toolchain.
+// The built-ins check's Go adapter: a library is a Go package, read from source without a toolchain.
 import {goUses} from '../conformance-go.mjs'
 import {goDeclarations, goImportPath, goImports, goModule, goPackage, goRefers, goStandard, parent} from '../sources.mjs'
 import {goModulePrefix, goSdkModule, languages} from '../names.mjs'
+import {goStages} from '../stages-native.mjs'
 
 const sourcesOf = (repo, library) => (repo.list(library) ?? []).filter(name => name.endsWith(languages.go) && !name.endsWith('_test.go'))
 
@@ -67,4 +68,7 @@ export const go = {
   /** An external test package, as an extension is: one inside the library could use what it doesn't export. */
   testsThroughLibrary: (repo, file, source, library) =>
     goPackage(source)?.endsWith('_test') && goImports(source).includes(goImportPath(repo, library) ?? ''),
+
+  /** (e) and (f): the package's stage names, the factories that build them and its reads of the inputs. */
+  stages: goStages,
 }

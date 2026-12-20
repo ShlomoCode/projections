@@ -8,19 +8,21 @@
 //! so a change to one shows once, on it. Nothing runs and nothing is fetched: only the document itself, at the examined
 //! revision, is read.
 //!
-//! The built-in is [`defaults`], a composition of named passes over an [`Api`]: [`PASS_EXTENSIONS`] (the `x-`
-//! extensions `inputs.extensions` keeps), then [`PASS_OPERATIONS`], [`PASS_SHARED`], [`PASS_SCHEMAS`] and
-//! [`PASS_SECURITY`], which read the document's declarations. A team's conventions are passes of its own: each
-//! [`Declaration`] keeps the object of the document it was read from, so a pass reads what the convention keeps there
+//! The built-in is [`defaults`], a composition of named stages over an [`Api`], each made by its factory:
+//! [`extensions`] ([`STAGE_EXTENSIONS`], keeping the `x-` extensions `inputs.extensions` names), then [`operations`],
+//! [`shared`], [`schemas`] and [`security`] ([`STAGE_OPERATIONS`], [`STAGE_SHARED`], [`STAGE_SCHEMAS`] and
+//! [`STAGE_SECURITY`]), which read the document's declarations. The definition's inputs are read once, into
+//! [`Options`], and a stage gets its part when it's made. A team's conventions are stages of its own: each
+//! [`Declaration`] keeps the object of the document it was read from, so a stage reads what the convention keeps there
 //! (an `x-internal` flag, an `x-audience`), and adds an attribute ([`Declaration::attribute`]) or removes the
 //! declaration ([`Api::remove`]). [`main`] runs a composition as an extractor.
 //!
 //! ```no_run
-//! use projections_extractor_openapi::{PASS_SECURITY, Pass, defaults};
+//! use projections_extractor_openapi::{STAGE_SECURITY, Stage, defaults};
 //!
 //! fn main() -> std::process::ExitCode {
 //!     // Operations marked `x-internal: true` aren't part of the published API.
-//!     let internal = Pass::new("internal", |api| {
+//!     let internal = Stage::new("internal", |api| {
 //!         let hidden: Vec<String> = api
 //!             .declarations
 //!             .iter()
@@ -32,7 +34,7 @@
 //!         }
 //!         Ok(())
 //!     });
-//!     projections_extractor_openapi::main(|options| defaults(&options.extensions).after(PASS_SECURITY, [internal]))
+//!     projections_extractor_openapi::main(|options| defaults(options).after(STAGE_SECURITY, [internal]))
 //! }
 //! ```
 
@@ -45,6 +47,7 @@ mod json;
 mod media;
 mod messages;
 mod operations;
+mod options;
 mod schemas;
 mod security;
 mod shared;
@@ -52,18 +55,18 @@ mod text;
 mod types;
 
 pub use api::{
-    Api, Apis, Declaration, PASS_EXTENSIONS, PASS_OPERATIONS, PASS_SCHEMAS, PASS_SECURITY, PASS_SHARED, Pass, Passes, defaults,
-    extensions as keep_extensions,
+    Api, Apis, Declaration, Pipeline, STAGE_EXTENSIONS, STAGE_OPERATIONS, STAGE_SCHEMAS, STAGE_SECURITY, STAGE_SHARED, Stage, defaults,
+    extensions, operations, schemas, security, shared,
 };
 pub use document::{Document, Shared, Specification};
 // How the built-in writes what it reads, for an extension's own declarations to read alike.
 pub use messages::{parameter_text, request_body_text, response_text};
+pub use options::{Options, options};
 pub use schemas::{own_properties, schema_id};
 pub use types::{member, type_of};
 
-use anyhow::ensure;
 use anyhow::{Context as _, Result};
-use projections_extractor_sdk::{Context, KeyLines, extraction, input, parse_yaml, strings, without_bom};
+use projections_extractor_sdk::{Context, KeyLines, extraction, parse_yaml, without_bom};
 use serde_json::{Map, Value, json};
 use std::process::ExitCode;
 
@@ -98,20 +101,28 @@ fn is_json(path: &str, source: &str) -> bool {
 /// reading it left out, keeping the `x-` extensions `extensions` names (see `extensions`).
 /// Its evidence has no lines: [`extract_source`] reads them from the document's text.
 pub fn extract(root: &Value, path: &str, extensions: &[String]) -> Result<(Value, Vec<String>)> {
-    run(root, path, KeyLines::default(), defaults(extensions))
+    run(root, path, KeyLines::default(), defaults(&keeping(path, extensions)))
 }
 
 /// The `api/v0` extraction of the document whose text is `source`, read from `path`, as [`extract`] gives it, with
 /// each declaration's evidence at the line of the key that declares it: an operation's method under its path, a
 /// schema's, property's, shared component's or security scheme's name.
 pub fn extract_source(path: &str, source: &str, extensions: &[String]) -> Result<(Value, Vec<String>)> {
-    extract_with(path, source, defaults(extensions))
+    extract_with(path, source, defaults(&keeping(path, extensions)))
 }
 
-/// The extraction `passes` make of the document whose text is `source`, read from `path`, and what reading it left
+/// The options of the document at `path`, keeping the `x-` extensions `extensions` names.
+fn keeping(path: &str, extensions: &[String]) -> Options {
+    Options {
+        document: path.to_owned(),
+        extensions: extensions.to_vec(),
+    }
+}
+
+/// The extraction `pipeline` make of the document whose text is `source`, read from `path`, and what reading it left
 /// out, with each declaration's evidence at the line of the key that declares it.
-pub fn extract_with(path: &str, source: &str, passes: Passes) -> Result<(Value, Vec<String>)> {
-    passes.check()?;
+pub fn extract_with(path: &str, source: &str, pipeline: Pipeline) -> Result<(Value, Vec<String>)> {
+    pipeline.check()?;
     let root = parse(path, source)?;
     let source = without_bom(source);
     let lines = if is_json(path, source) {
@@ -119,11 +130,11 @@ pub fn extract_with(path: &str, source: &str, passes: Passes) -> Result<(Value, 
     } else {
         KeyLines::yaml(source)
     };
-    run(&root, path, lines, passes)
+    run(&root, path, lines, pipeline)
 }
 
-/// The extraction `passes` make of the document `root`, read from `path`, whose text writes its keys at `lines`.
-fn run(root: &Value, path: &str, lines: KeyLines, passes: Passes) -> Result<(Value, Vec<String>)> {
+/// The extraction `pipeline` make of the document `root`, read from `path`, whose text writes its keys at `lines`.
+fn run(root: &Value, path: &str, lines: KeyLines, pipeline: Pipeline) -> Result<(Value, Vec<String>)> {
     let mut api = Api {
         document: Document::new(root, path)?.with_lines(lines),
         source: path.to_owned(),
@@ -131,8 +142,8 @@ fn run(root: &Value, path: &str, lines: KeyLines, passes: Passes) -> Result<(Val
         relationships: vec![],
         metadata: Map::new(),
     };
-    for pass in &passes.0 {
-        pass.run(&mut api)?;
+    for stage in &pipeline.0 {
+        stage.run(&mut api)?;
     }
     let info = |key: &str| root.pointer(&format!("/info/{key}")).cloned().unwrap_or(Value::Null);
     let specification = match api.document.specification {
@@ -154,33 +165,19 @@ fn run(root: &Value, path: &str, lines: KeyLines, passes: Passes) -> Result<(Val
     ))
 }
 
-/// The built-in's inputs: the document (`inputs.document`) and the `x-` extensions to keep (`inputs.extensions`).
-pub struct Options {
-    pub document: String,
-    pub extensions: Vec<String>,
-}
-
-/// The built-in's inputs, read from the definition, failing as the built-in does on an invalid one.
-pub fn options(definition: &Value) -> Result<Options> {
-    Ok(Options {
-        document: input(definition, "document", None)?.to_owned(),
-        extensions: extensions(definition)?,
-    })
-}
-
 /// The extraction `compose(options)` makes of the document the definition names, at the revision `cx` examines: absent,
 /// without declarations, when the revision doesn't have it. What reading it left out is reported as diagnostics.
-pub fn collect(cx: &Context, compose: impl FnOnce(&Options) -> Passes) -> Result<Value> {
+pub fn collect(cx: &Context, compose: impl FnOnce(&Options) -> Pipeline) -> Result<Value> {
     let options = options(cx.definition())?;
-    let passes = compose(&options);
-    passes.check()?;
+    let pipeline = compose(&options);
+    pipeline.check()?;
     let path = options.document.as_str();
     // A revision before the document was added (or after it was removed) has no API.
     if !cx.subject_exists(path)? {
         let metadata = json!({"document": path, "limitations": LIMITATIONS});
         return Ok(extraction("api/v0", vec![], vec![], Some(metadata)));
     }
-    let (extraction, notes) = extract_with(path, &cx.read_source(path)?, passes)?;
+    let (extraction, notes) = extract_with(path, &cx.read_source(path)?, pipeline)?;
     for note in notes {
         cx.diagnose(&note);
     }
@@ -188,24 +185,9 @@ pub fn collect(cx: &Context, compose: impl FnOnce(&Options) -> Passes) -> Result
 }
 
 /// Runs `compose(options)` as an extractor process: reads the request on stdin and writes the extraction on stdout
-/// (see [`projections_extractor_sdk::main`]). The built-in is `main(|options| defaults(&options.extensions))`.
-pub fn main(compose: impl FnOnce(&Options) -> Passes) -> ExitCode {
-    projections_extractor_sdk::main(EXTRACTOR, |cx| collect(cx, compose))
-}
-
-/// `inputs.extensions`: the `x-` extensions to keep, each a name (`x-permission`) or a prefix ending in `*` (`x-acme-*`).
-pub fn extensions(definition: &Value) -> Result<Vec<String>> {
-    let Some(value) = definition["inputs"].get("extensions").filter(|value| !value.is_null()) else {
-        return Ok(vec![]);
-    };
-    let names = strings(value, "inputs.extensions")?;
-    for name in &names {
-        ensure!(
-            name.starts_with("x-"),
-            "inputs.extensions names x- extensions, each exact or a prefix ending in *; {name:?} doesn't start with x-"
-        );
-    }
-    Ok(names)
+/// (see [`projections_extractor_sdk::main`]). The built-in is `main(defaults)`.
+pub fn main(compose: impl FnOnce(&Options) -> Pipeline) -> ExitCode {
+    projections_extractor_sdk::main_with(projections_extractor_sdk::Summaries::Messages, EXTRACTOR, |cx| collect(cx, compose))
 }
 
 /// An ID segment for a name: `%` and spaces percent-encoded, since a space

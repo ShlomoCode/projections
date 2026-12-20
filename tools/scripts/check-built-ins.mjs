@@ -1,6 +1,6 @@
-// Decomposable built-ins (docs/design/decomposable-built-ins.md): every built-in extractor and renderer is a thin,
+// Built-ins from public parts (docs/design/built-ins-from-public-parts.md): every built-in extractor and renderer is a thin,
 // documented composition of public, typed utilities, so a team can use it as is or compose the same utilities with a
-// little code of its own. .built-ins/ declares each decomposed built-in's parts, and this checks, per built-in:
+// little code of its own. .built-ins/ declares each built-in's parts, and this checks, per built-in:
 //   (a) its library is public: a Go package of a module `go get` resolves from this repository (never `internal` or
 //       `main`) with exported names, a Rust library crate, or an export of @githubnext/projections-sdk;
 //   (b) its entry (the built-in's own code) uses only that public API: no first-party import, crate or module beyond
@@ -8,27 +8,32 @@
 //   (c) a conformance test composes a convention of its own on top of the built-in's default composition, through the
 //       library, without changing the built-in: a test case uses the composition through the library's import, in code
 //       the test case runs, not only in a comment, a string or an unused helper (check-built-ins/conformance.mjs);
-//   (d) its README has an "Extending" section.
+//   (d) its README has an "Extending" section;
+//   (e) for an extractor, its library has an exported factory for each exported stage name, and (f) only its options
+//       module reads the definition's inputs (decision 0019; check-built-ins/stages.mjs). Libraries that don't yet are
+//       listed in .built-ins/stages-pending.json, which only shrinks as `pending` does.
 // Each language's library, entry and test are read by its adapter, check-built-ins/languages/<language>.mjs, which its
 // SDK's .sdks/<language>.yaml names (`gate`): a new language is a new adapter, not edits across the check.
-// Built-ins not yet decomposed are listed under `pending`, a ratchet: an entry is removed once its built-in is
+// Built-ins without public parts yet are listed under `pending`, a ratchet: an entry is removed once its built-in is
 // declared, a stale entry fails, and an entry can never be added (it must be in the base revision's list, or, before
-// the list existed, its built-in must exist in the base revision), so every new built-in is decomposable from the start.
+// the list existed, its built-in must exist in the base revision), so every new built-in is made of public parts from the start.
 // Usage: node tools/scripts/check-built-ins.mjs [--base <revision>]
 import {spawnSync} from 'node:child_process'
 import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parse} from 'yaml'
-import {decompositionProblems, design, firstPartyScope, npmSdk, registryFile} from './check-built-ins/decomposition.mjs'
+import {partsProblems, design, firstPartyScope, npmSdk, registryFile} from './check-built-ins/parts.mjs'
 import {baseRevision} from './check-built-ins/base.mjs'
 import {registryFromFiles, registryPaths} from './check-built-ins/registry.mjs'
 import {scriptImports} from './check-built-ins/sources.mjs'
+import {stagesFile, stagesProblems} from './check-built-ins/stages.mjs'
 
 export * from './check-built-ins/base.mjs'
-export * from './check-built-ins/decomposition.mjs'
+export * from './check-built-ins/parts.mjs'
 export * from './check-built-ins/registry.mjs'
 export * from './check-built-ins/sources.mjs'
+export * from './check-built-ins/stages.mjs'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The built-ins.
@@ -48,23 +53,27 @@ export function rendererBuiltIns(inspectorManifest) {
     .map(id => `renderers/${id}`)
 }
 
-export function check({builtIns, registry, repo, context, basePending, existedInBase}) {
-  const decomposed = registry?.decomposed ?? {}
+/**
+ * Every problem with the built-ins. `stages` is the stage rules' pending file (its lists), checked when given, and
+ * `baseStages` the base revision's, which it may only shrink from.
+ */
+export function check({builtIns, registry, repo, context, basePending, existedInBase, stages, baseStages}) {
+  const declared = registry?.parts ?? {}
   const pending = registry?.pending ?? []
   const known = new Set(builtIns)
   const problems = []
   for (const name of builtIns) {
-    if (name in decomposed && pending.includes(name)) {
-      problems.push(`${registryFile}: ${name} is decomposed: remove it from pending`)
-    } else if (!(name in decomposed) && !pending.includes(name)) {
+    if (name in declared && pending.includes(name)) {
+      problems.push(`${registryFile}: ${name} declares its parts: remove it from pending`)
+    } else if (!(name in declared) && !pending.includes(name)) {
       problems.push(
-        `${registryFile}: ${name} is a built-in without a decomposition; declare its library, entry, composition and conformance test under decomposed (${design})`,
+        `${registryFile}: ${name} is a built-in without declared parts; declare its library, entry, composition and conformance test under parts (${design})`,
       )
     }
   }
-  for (const name of Object.keys(decomposed)) {
-    if (!known.has(name)) problems.push(`${registryFile}: ${name} is declared under decomposed but is not a built-in`)
-    else problems.push(...decompositionProblems(repo, name, decomposed[name], context))
+  for (const name of Object.keys(declared)) {
+    if (!known.has(name)) problems.push(`${registryFile}: ${name} is declared under parts but is not a built-in`)
+    else problems.push(...partsProblems(repo, name, declared[name], context))
   }
   const listed = new Set()
   for (const name of pending) {
@@ -74,11 +83,22 @@ export function check({builtIns, registry, repo, context, basePending, existedIn
     const added = basePending ? !basePending.includes(name) : existedInBase && !existedInBase(name)
     if (added) {
       problems.push(
-        `${registryFile}: ${name} was added to pending; the list only shrinks, so a new built-in is decomposable from the start (${design})`,
+        `${registryFile}: ${name} was added to pending; the list only shrinks, so a new built-in is made of public parts from the start (${design})`,
       )
     }
   }
+  if (stages) problems.push(...stagesProblems(repo, declared, stages, baseStages))
   return problems
+}
+
+/** A JSON file's value, or undefined when it's absent; a file that isn't JSON fails, naming it. */
+function readJson(text, path) {
+  if (text === undefined) return undefined
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    throw new Error(`${path} isn't valid JSON: ${error.message}`, {cause: error})
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -95,6 +115,13 @@ export function diskRepository(root) {
       if (!existsSync(directory) || !statSync(directory).isDirectory()) return undefined
       return readdirSync(directory, {withFileTypes: true})
         .filter(entry => entry.isFile())
+        .map(entry => entry.name)
+    },
+    directories: path => {
+      const directory = join(root, path)
+      if (!existsSync(directory) || !statSync(directory).isDirectory()) return []
+      return readdirSync(directory, {withFileTypes: true})
+        .filter(entry => entry.isDirectory())
         .map(entry => entry.name)
     },
   }
@@ -159,7 +186,10 @@ if (import.meta.main) {
   const revision = baseRevision(git, process.argv, process.env)
   let basePending
   let existedInBase
+  let baseStages
   if (revision) {
+    const shownStages = git('show', `${revision}:${stagesFile}`)
+    baseStages = shownStages.ok ? readJson(shownStages.output, `${stagesFile} at ${revision}`) : undefined
     const legacy = git('show', `${revision}:.built-ins.yaml`)
     const listed = git('ls-tree', '-r', '--name-only', revision, '--', registryFile)
     if (!listed.ok) {
@@ -173,6 +203,7 @@ if (import.meta.main) {
           if (!file.ok) throw new Error(`Cannot read ${path} at ${revision}`)
           return [path, file.output]
         }),
+        {base: true},
       )
       if (base.problems.length) {
         throw new Error(`Invalid base registry at ${revision}: ${base.problems.join('; ')}`)
@@ -195,13 +226,17 @@ if (import.meta.main) {
     console.log(`No base revision to compare ${registryFile} with: fetch the base branch, or pass --base <revision>`)
     process.exitCode = 1
   } else console.log(`No base revision to compare ${registryFile} with, so additions to pending go unchecked`)
-  const problems = [...loaded.problems, ...check({builtIns, registry, repo, context, basePending, existedInBase})]
+  const stages = readJson(repo.read(stagesFile), stagesFile) ?? {factories: [], options: []}
+  const problems = [...loaded.problems, ...check({builtIns, registry, repo, context, basePending, existedInBase, stages, baseStages})]
   for (const problem of problems) console.log(problem)
   if (problems.length) process.exitCode = 1
   else {
-    const done = Object.keys(registry.decomposed ?? {}).length
+    const done = Object.keys(registry.parts ?? {}).length
     console.log(
-      `Built-ins: ${done} of ${builtIns.length} decomposed; ${(registry.pending ?? []).length} pending in ${registryFile}, which only shrinks`,
+      `Built-ins: ${done} of ${builtIns.length} with declared parts; ${(registry.pending ?? []).length} pending in ${registryFile}, which only shrinks`,
+    )
+    console.log(
+      `Stage rules: ${stages.factories.length} libraries pending a factory per stage and ${stages.options.length} reading inputs outside options, in ${stagesFile}, which only shrinks`,
     )
   }
 }

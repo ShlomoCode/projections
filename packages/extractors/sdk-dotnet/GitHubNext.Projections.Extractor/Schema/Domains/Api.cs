@@ -14,7 +14,7 @@ public static class Api
     /// What an entity's <c>data</c> holds when its kind is <c>export</c>, <c>type</c>, <c>member</c>, <c>function</c>,
     /// <c>class</c>, <c>interface</c>, <c>method</c>, <c>property</c>, <c>enum</c>.
     /// </summary>
-    public sealed class ExportData
+    public sealed partial class ExportData
     {
         /// <summary>
         /// The declaration as source shows it, such as <c>(a: string) =&gt; void</c>.
@@ -40,7 +40,7 @@ public static class Api
     /// The language-neutral facts compatibility rules read about one declaration. Booleans that are absent are false.
     /// Facts only one ecosystem's rules read are in <c>native</c>.
     /// </summary>
-    public sealed class Contract
+    public sealed partial class Contract
     {
         /// <summary>
         /// What kind of declaration it is.
@@ -211,7 +211,7 @@ public static class Api
     /// A type where values flow: its text as the language writes it, and, when the extractor resolves it, its union
     /// constituents.
     /// </summary>
-    public sealed class TypeRef
+    public sealed partial class TypeRef
     {
         /// <summary>
         /// The type as the language writes it, such as <c>System.Int32</c> or <c>number | undefined</c>.
@@ -231,7 +231,7 @@ public static class Api
     /// <summary>
     /// One member of a union type.
     /// </summary>
-    public sealed class Constituent
+    public sealed partial class Constituent
     {
         /// <summary>
         /// The constituent as the language writes it, such as <c>"low"</c>.
@@ -246,12 +246,22 @@ public static class Api
         [JsonPropertyName("primitive")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Primitive { get; set; }
+
+        /// <summary>
+        /// The language's own array it is, as the compiler recognizes it, when its text writes it as one with its
+        /// elements: <c>mutable</c> (TypeScript's <c>T[]</c>, written <c>Array&lt;T&gt;</c>) or <c>readonly</c>
+        /// (<c>readonly T[]</c>, written <c>ReadonlyArray&lt;T&gt;</c>); absent for other types, including an array
+        /// written by an alias's name and a type of the project's that has an array's name.
+        /// </summary>
+        [JsonPropertyName("array")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Array { get; set; }
     }
 
     /// <summary>
     /// A property's accessors, each with who can use it; an accessor that is absent doesn't exist.
     /// </summary>
-    public sealed class Access
+    public sealed partial class Access
     {
         /// <summary>
         /// The getter.
@@ -278,7 +288,7 @@ public static class Api
     /// <summary>
     /// One way to call or construct a declaration.
     /// </summary>
-    public sealed class Signature
+    public sealed partial class Signature
     {
         /// <summary>
         /// Its parameters, in order.
@@ -310,7 +320,7 @@ public static class Api
     /// <summary>
     /// A parameter, in position order.
     /// </summary>
-    public sealed class Parameter
+    public sealed partial class Parameter
     {
         /// <summary>
         /// The parameter's name.
@@ -361,7 +371,7 @@ public static class Api
     /// <summary>
     /// A generic parameter.
     /// </summary>
-    public sealed class TypeParameter
+    public sealed partial class TypeParameter
     {
         /// <summary>
         /// The parameter's name, such as <c>T</c> or Rust's lifetime <c>'a</c>.
@@ -394,7 +404,7 @@ public static class Api
     /// <summary>
     /// A type a declaration derives from or implements.
     /// </summary>
-    public sealed class Supertype
+    public sealed partial class Supertype
     {
         /// <summary>
         /// Whether it derives from the type (a base class, a supertrait, an interface an interface extends) or

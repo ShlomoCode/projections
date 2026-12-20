@@ -18,6 +18,7 @@ import {
   ValueChange,
   type RendererProps,
   useSelectControl,
+  Interactive,
 } from '@githubnext/projections-renderer-kit/react'
 import {Breakable, RowText} from './measure.js'
 import {textMetrics} from './text.js'
@@ -123,7 +124,7 @@ function ValueRow({card, row}: {card: Card; row: FrameColumn}) {
           <Breakable lines={wrap('value', version.label, fits)} text={version.label} />
         </code>
       </RowText>
-      <GlyphStatus change={column} emphasis={valueEmphasis} />
+      <GlyphStatus change={column} emphasis={valueEmphasis} comparing={props.comparing} />
     </div>
   )
 }
@@ -170,7 +171,7 @@ function KeyRow({card, row, keyRow}: {card: Card; row: FrameColumn; keyRow: NonN
               </code>
             )}
           </RowText>
-          <GlyphStatus change={column} emphasis={rowBadges ? emphasis : 0} />
+          <GlyphStatus change={column} emphasis={rowBadges ? emphasis : 0} comparing={props.comparing} />
           {!rowBadges && isAnnounced(emphasis) && isChanged(column) && <span className="sr-only">{describeChange(column)}</span>}
         </>,
         lines,
@@ -221,6 +222,44 @@ function Marker({
 }
 
 /**
+ * A fold's control: its icon and what it folds, a button that opens or closes it. In a still image (`Interactive`),
+ * only what it folds, as text in the button's place, the icon's room given to the text: nothing opens it there.
+ */
+function FoldButton({
+  open,
+  title,
+  onClick,
+  children,
+}: {
+  open: boolean
+  title: string
+  onClick: (event: MouseEvent) => void
+  children: ReactNode
+}) {
+  return (
+    <Interactive
+      still={
+        <span className="database-fold-button" data-still="">
+          {children}
+        </span>
+      }
+    >
+      <button
+        type="button"
+        className="database-fold-button"
+        aria-expanded={open}
+        title={title}
+        onClick={onClick}
+        data-projections-control=""
+      >
+        <FoldIcon open={open} />
+        {children}
+      </button>
+    </Interactive>
+  )
+}
+
+/**
  * The columns the Changes scope leaves out of a shown table, folded into one row: a button that opens them in place (the
  * table grows to hold them, and the schema lays out again around it). Once open, the row stays below them as "Hide 7
  * unchanged columns", which folds them again.
@@ -236,10 +275,8 @@ function FoldRow({card, row}: {card: Card; row: FrameColumn}) {
       data-fold={open ? 'open' : 'closed'}
       {...placeAttributes(card.places.get(fold.id))}
     >
-      <button
-        type="button"
-        className="database-fold-button"
-        aria-expanded={open}
+      <FoldButton
+        open={open}
         onClick={event => {
           event.stopPropagation()
           // After the click is handled: the new layout replaces this button, and the shell would read a click on a
@@ -248,9 +285,8 @@ function FoldRow({card, row}: {card: Card; row: FrameColumn}) {
         }}
         title={open ? label : `Show ${label[0]!.toLowerCase()}${label.slice(1)}`}
       >
-        <FoldIcon open={open} />
         <span>{label}</span>
-      </button>
+      </FoldButton>
     </div>
   )
 }
@@ -277,17 +313,10 @@ function MassFoldRow({card, row}: {card: Card; row: FrameColumn}) {
       style={{top, height, opacity, ...marked.style}}
       {...marked.attributes}
     >
-      <button
-        type="button"
-        className="database-fold-button"
-        aria-expanded={open}
-        title={open ? version.label : `Show ${version.label}`}
-        onClick={select(props, fold.id)}
-      >
-        <FoldIcon open={open} />
+      <FoldButton open={open} title={open ? version.label : `Show ${version.label}`} onClick={select(props, fold.id)}>
         <span className="pk-label">{version.label}</span>
-      </button>
-      <GlyphStatus change={fold} emphasis={rowBadges ? emphasis : 0} />
+      </FoldButton>
+      <GlyphStatus change={fold} emphasis={rowBadges ? emphasis : 0} comparing={props.comparing} />
     </div>
   )
 }
@@ -351,7 +380,7 @@ function ColumnRow({card, row}: {card: Card; row: FrameColumn}) {
               <Breakable lines={wrap('type', type, fits)} text={type} font={typeFont} />
             </code>
           </RowText>
-          <GlyphStatus change={glyph.change} emphasis={glyph.emphasis} />
+          <GlyphStatus change={glyph.change} emphasis={glyph.emphasis} comparing={props.comparing} />
           {/* A row of a wholly added or removed table shows its table's status; assistive technology still hears its own. */}
           {!rowBadges && isAnnounced(emphasis) && isChanged(shown) && <span className="sr-only">{describeColumn(shown)}</span>}
         </>,
@@ -439,16 +468,9 @@ function MassFoldCard({table, props, diff}: {table: SchemaFrame['tables'][number
         className="database-row"
         style={{height: `calc(${header}px - var(--projections-border-width))`, '--database-status-width': `${status}px`} as CSSProperties}
       >
-        <button
-          type="button"
-          className="database-fold-button"
-          aria-expanded={open}
-          title={open ? entity.label : `Show ${entity.label}`}
-          onClick={select(props, change.id)}
-        >
-          <FoldIcon open={open} />
+        <FoldButton open={open} title={open ? entity.label : `Show ${entity.label}`} onClick={select(props, change.id)}>
           <span className="database-name pk-label">{entity.label}</span>
-        </button>
+        </FoldButton>
         <ChangeStatus change={change} emphasis={emphasis} className={`database-status${status ? '' : ' empty'}`} />
       </header>
     </section>

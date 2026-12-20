@@ -1,5 +1,5 @@
 import type {ComputedComparison, RendererEntry, RulesRuntime} from '@githubnext/projections-host'
-import {runChecks, selectedChecks} from '@githubnext/projections-renderer-testing'
+import {allChecks, runChecks, selectedChecks} from '@githubnext/projections-renderer-testing'
 import type {CheckDriver, CheckId, CheckResult, StageApi, StageLoad, StageSubject} from '@githubnext/projections-renderer-testing'
 import type {ProjectionEngine} from '@githubnext/projections-schemas'
 import type {RendererProjection} from '@githubnext/projections-renderer-sdk/protocol'
@@ -150,7 +150,7 @@ export async function checkScenario(
     ...(scenario.presentation?.rendererOptions ? {options: scenario.presentation.rendererOptions} : {}),
   }
   const driver: CheckDriver = {
-    load: (subject, {progress, width, height, highlighting, comparisonMode, colorMode, reuse, pane, selectable, filter, tokens}) =>
+    load: (subject, {progress, width, height, highlighting, comparisonMode, colorMode, reuse, pane, selectable, medium, filter, tokens}) =>
       stage.load(
         {
           ...base,
@@ -164,6 +164,7 @@ export async function checkScenario(
           ...(reuse ? {reuse} : {}),
           ...(pane ? {pane} : {}),
           ...(selectable === false ? {selectable} : {}),
+          ...(medium === 'static' ? {medium} : {}),
           ...(filter ? {filter} : {}),
           ...(tokens ? {tokens} : {}),
         },
@@ -173,6 +174,7 @@ export async function checkScenario(
     select: id => stage.select(id),
     hover: id => stage.hover(id),
     action: id => stage.action(id),
+    filter: payload => stage.filter(payload),
     state: () => stage.state(),
     measure: (call, args) => stage.measure(call, args),
     compare: (before, after) => context.engine.compare(before, after),
@@ -237,7 +239,11 @@ export function stageApi(stage: Stage, store: FixturesStore, context: FixturesCo
       store.catalog.scenarios.map(item => ({key: item.key, id: item.id, title: item.title, ...(item.error ? {error: item.error} : {})})),
     runChecks: (name, {shareLayouts = true, ...options} = {}) =>
       checkScenario(stage, store, context, store.scenario(name), {...options, ...(shareLayouts ? {layouts} : {})}),
-    startChecks(name, {shareLayouts = true, ...options} = {}) {
+    startChecks(name, {shareLayouts = true, part, ...given} = {}) {
+      // A part runs every `of`th check, unless the checks asked for name one that doesn't exist: then each runs them all,
+      // so the run fails naming every unknown one, as a run of one page does.
+      const known = (given.checks ?? []).every(id => (allChecks as readonly string[]).includes(id))
+      const options = part && known ? {...given, checks: selectedChecks(given).filter((_, index) => index % part.of === part.index)} : given
       const run = progress.start(selectedChecks(options).length)
       const {end, ...callbacks} = run
       checkScenario(stage, store, context, store.scenario(name), {...options, ...callbacks, ...(shareLayouts ? {layouts} : {})}).then(

@@ -1,6 +1,6 @@
 import type {Entity} from '@githubnext/projections-schemas'
 import {describeChange, type ListChange} from '@githubnext/projections-renderer-kit'
-import {ChangeGlyph, ListChangeMark, ValueChange} from '@githubnext/projections-renderer-kit/react'
+import {ChangeGlyph, Code, ListChangeMark, ValueChange} from '@githubnext/projections-renderer-kit/react'
 import {changedValue, changedValueOf, identifier, keyed, type EntityChange} from '@githubnext/projections-renderer-sdk/presentation'
 import type {ReactNode} from 'react'
 import {Breakable} from './measure.js'
@@ -19,12 +19,14 @@ export const oneLine = (height: number) => height <= 2 * textMetrics.rowPad + te
 
 /**
  * A column row's status as its icon alone, tinted and faded with emphasis, in
- * a fixed two-character cell reserved on every row so names and types keep
- * nearly all their room. A renamed and changed column shows the change's icon
- * (its new name already shows the rename). The word stays in the DOM for
- * assistive technology, and as the cell's tooltip; table headers show it.
+ * a fixed two-character cell reserved on every row of a comparison so names and
+ * types keep nearly all their room; a single extraction has no status to show,
+ * so it reserves none (`withoutStatus`). A renamed and changed column shows the
+ * change's icon (its new name already shows the rename). The word stays in the
+ * DOM for assistive technology, and as the cell's tooltip; table headers show it.
  */
-export function GlyphStatus({change, emphasis}: {change: EntityChange<Entity>; emphasis: number}) {
+export function GlyphStatus({change, emphasis, comparing}: {change: EntityChange<Entity>; emphasis: number; comparing: boolean}) {
+  if (!comparing) return null
   return <ChangeGlyph className="database-glyph" change={change} emphasis={emphasis} description={describeColumn(change)} />
 }
 
@@ -65,7 +67,7 @@ export function ChangeLines({
     if (line.list) {
       return (
         <span key={line.key} className={`database-slot database-change-line${fits ? '' : ' wrapped'}`}>
-          <span className="database-change-word">{line.word}</span>
+          <ChangeWord line={line} />
           <ListChangeText list={line.list} fits={fits} wrap={wrap} />
         </span>
       )
@@ -77,9 +79,7 @@ export function ChangeLines({
         {...(line.of ? changedValueOf(line.of) : {})}
       >
         {/* A field's line without values names what changed in its words (`Options details changed: retry.limit`). */}
-        <span className="database-change-word" {...(namesChange(line) ? changedValue : {})}>
-          {line.word}
-        </span>
+        <ChangeWord line={line} changed={namesChange(line)} />
         {(line.before !== undefined || line.after !== undefined) && (
           <ValueChange
             code
@@ -93,6 +93,21 @@ export function ChangeLines({
       </span>
     )
   })
+}
+
+/** A change line's words: its lead (`Foreign key`), the field it is about in code as written (`maxLength`), then its word. */
+function ChangeWord({line, changed = false}: {line: ChangeLine; changed?: boolean}) {
+  return (
+    <span className="database-change-word" {...(changed ? changedValue : {})}>
+      {line.lead !== undefined && `${line.lead} `}
+      {line.field !== undefined && (
+        <>
+          <Code>{line.field}</Code>{' '}
+        </>
+      )}
+      {line.word}
+    </span>
+  )
 }
 
 /**

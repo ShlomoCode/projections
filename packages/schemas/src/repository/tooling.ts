@@ -7,6 +7,16 @@ import {fullPercent} from '../constants.js'
 const Text = Type.String({minLength: 1, pattern: '\\S'})
 const RepositoryPath = Type.String({minLength: 1, pattern: '^[^/\\\\][^\\\\]*$', description: 'A repository-relative path.'})
 
+/**
+ * `.built-ins/stages-pending.json`: the extractor libraries that don't follow decision 0019's stage rules yet, by rule;
+ * the lists only shrink (tools/scripts/check-built-ins/stages.mjs).
+ */
+export const StagesPendingSchema = Closed({
+  description: Type.Array(Text, {minItems: 1, description: 'What the lists are, one line each.'}),
+  factories: Type.Array(Text, {description: 'Libraries with a stage name no exported factory builds.'}),
+  options: Type.Array(Text, {description: "Libraries that read the definition's inputs outside their options module."}),
+})
+
 /** `.portability.yaml`: the operating-system assumptions in shipped code that are intended (tools/scripts/check-portability.mjs). */
 export const PortabilitySchema = Closed({
   allow: Type.Array(
@@ -63,11 +73,11 @@ const OneOrMore = <T extends ReturnType<typeof Type.String>>(item: T) =>
   Type.Union([item, Type.Array(item, {minItems: 1, uniqueItems: true})])
 
 /**
- * `.built-ins/`: each decomposed built-in's parts, and the built-ins not decomposed yet, a list that only shrinks
- * (tools/scripts/check-built-ins.mjs, docs/design/decomposable-built-ins.md).
+ * `.built-ins/`: each built-in's public parts, and the built-ins without public parts yet, a list that only shrinks
+ * (tools/scripts/check-built-ins.mjs, docs/design/built-ins-from-public-parts.md).
  */
 export const BuiltInsSchema = Closed({
-  decomposed: Dictionary(
+  parts: Dictionary(
     Closed({
       library: OneOrMore(LibraryPath),
       entry: OneOrMore(RepositoryPath),
@@ -96,12 +106,12 @@ const SdkCommand = Closed({
  * `.sdks/<language>.yaml`: an extractor SDK, as `.built-ins/` declares each built-in. Its root, packages, published
  * name and manifest; its conformance driver (built once, then run once per case, `{out}` naming a directory the runner
  * makes for its build, `{cargo-target}` Cargo's target directory and `{python}` the Python 3 launcher the runner finds);
- * the conformance tiers it implements (docs/contracts/extractors.md#conformance); and the decomposable built-ins check's
+ * the conformance tiers it implements (docs/contracts/extractors.md#conformance); and the built-ins check's
  * adapter for its language (`gate`), when a built-in's library may be in it. The
  * conformance runner (tools/scripts/sdk-conformance.mjs) and extractor-sdks.test.mjs read it.
  */
 export const SdkSchema = Closed({
-  language: Type.Enum(['typescript', 'python', 'rust', 'go']),
+  language: Type.Enum(['typescript', 'python', 'rust', 'go', 'dotnet']),
   title: Text,
   root: RepositoryPath,
   packages: Type.Array(RepositoryPath, {minItems: 1, description: "The directories of the SDK's public sources."}),
@@ -109,7 +119,7 @@ export const SdkSchema = Closed({
   manifest: Type.Optional(RepositoryPath),
   driver: Closed({build: Type.Optional(SdkCommand), run: SdkCommand}),
   tiers: Type.Array(Type.String({pattern: '^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$'}), {minItems: 1, uniqueItems: true}),
-  /** The decomposable built-ins check's adapter for the language, when a built-in's library may be in this SDK. */
+  /** The built-ins check's adapter for the language, when a built-in's library may be in this SDK. */
   gate: Type.Optional(Type.String({pattern: '^tools/scripts/check-built-ins/languages/[a-z]+\\.mjs$'})),
 })
 

@@ -84,6 +84,7 @@ function spanFont(span: DiffCardSpan): object {
  */
 export function DiffCardLines({card, top, left, fieldOffset = 0}: {card: DiffCardText; top: number; left: number; fieldOffset?: number}) {
   const tones = {was: 'pk-svg-was', now: 'pk-svg-now', arrow: 'pk-svg-arrow', note: 'node-note'} as const
+  // A code run is marked as code itself: a tone sets its own font (a note's is sans), and a line in sans doesn't give it.
   return (
     <g className="node-text">
       {/* A line's key is its text as read, its method's pill's included (`keyed` numbers any that repeat). */}
@@ -117,11 +118,17 @@ export function DiffCardLines({card, top, left, fieldOffset = 0}: {card: DiffCar
                     {...spanFont(span)}
                     {...(span.tone === 'note' && line.className === 'node-kind' ? kindNoteOf(span) : {})}
                     {...(span.tone === 'was' || span.tone === 'now' || span.changed ? changedValueFor(line) : {})}
+                    {...(span.font === 'code' ? identifier : {})}
                   >
                     {span.text}
                   </tspan>
                 ) : (
-                  <tspan key={at} {...(line.className === 'node-kind' ? kindAttributes : {})} {...spanFont(span)}>
+                  <tspan
+                    key={at}
+                    {...(line.className === 'node-kind' ? kindAttributes : {})}
+                    {...(span.font === 'code' && !line.identifier ? identifier : {})}
+                    {...spanFont(span)}
+                  >
                     {span.text}
                   </tspan>
                 ),

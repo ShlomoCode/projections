@@ -52,6 +52,7 @@ The VS Code extension also opens these pages when you select a built-in part.
 | [`django-schema`](extractors/django-schema.md) | Initialized Django application model registry. | `database/v0` | [`database`](renderers/database.md) |
 | [`code-statistics`](extractors/code-statistics.md) | Counted files, code, comment and blank lines by language, split into test and other files. | `metrics/v0` | [`code-statistics`](renderers/code-statistics.md) |
 | [`prisma-schema`](extractors/prisma-schema.md) | Prisma data model: tables, columns, keys, indexes, relations and enums. | `database/v0` | [`database`](renderers/database.md) |
+| [`drizzle-schema`](extractors/drizzle-schema.md) | Database schema from Drizzle ORM migration snapshots for PostgreSQL, MySQL and SQLite. | `database/v0` | [`database`](renderers/database.md) |
 | [`jpa-schema`](extractors/jpa-schema.md) | JPA and Hibernate entities in Java and Kotlin sources: tables, columns, keys, indexes, foreign keys and join tables. | `database/v0` | [`database`](renderers/database.md) |
 | [`rails-schema`](extractors/rails-schema.md) | Rails db/schema.rb or db/structure.sql: tables, columns, keys, indexes, foreign keys and enums. | `database/v0` | [`database`](renderers/database.md) |
 | [`rails-routes`](extractors/rails-routes.md) | Rails config/routes.rb: each route's verb, path, controller action and name. | `api/v0` | [`api`](renderers/api.md) |
@@ -59,6 +60,7 @@ The VS Code extension also opens these pages when you select a built-in part.
 | [`phoenix-routes`](extractors/phoenix-routes.md) | A Phoenix router: each route's verb, path, controller or LiveView action and pipelines. | `api/v0` | [`api`](renderers/api.md) |
 | [`laravel-schema`](extractors/laravel-schema.md) | The tables a Laravel application's migrations build: columns, keys, indexes and foreign keys. | `database/v0` | [`database`](renderers/database.md) |
 | [`laravel-routes`](extractors/laravel-routes.md) | A Laravel application's routes: each route's verbs, path, controller action, name and middleware. | `api/v0` | [`api`](renderers/api.md) |
+| [`nestjs-routes`](extractors/nestjs-routes.md) | A NestJS application's controllers: each route's method, path, controller handler, version and guards. | `api/v0` | [`api`](renderers/api.md) |
 | [`go-orm-schema`](extractors/go-orm-schema.md) | Tables, columns, keys and indexes of the xorm and GORM models a Go application registers, read from their struct tags. | `database/v0` | [`database`](renderers/database.md) |
 | [`sql-schema`](extractors/sql-schema.md) | The tables a schema written in SQL declares, or its migrations build: columns, keys, indexes, checks, foreign keys, views and enums. | `database/v0` | [`database`](renderers/database.md) |
 | [`openapi-spec`](extractors/openapi-spec.md) | The operations, schemas, shared parameters and responses, and security schemes an OpenAPI 3.x or Swagger 2.0 document declares, read from the committed JSON or YAML. | `api/v0` | [`api`](renderers/api.md) |

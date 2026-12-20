@@ -219,6 +219,10 @@ fn the_runners_list_taken_before_prepare_is_the_revisions_files_in_every_mode() 
         )
         .unwrap();
         assert_eq!(cx.files().unwrap(), [".gitignore", "a.txt", "src/b.json"], "{mode}");
+        // What a prepare step left on disk is no part of the revision, a copy's included: nor its subject.
+        assert!(!cx.exists("generated.txt").unwrap(), "{mode}");
+        assert!(!cx.subject_exists("generated.txt").unwrap(), "{mode}");
+        assert!(cx.subject_exists("a.txt").unwrap(), "{mode}");
         // Prepare output stays on disk, to read by path.
         assert_eq!(fs::read_to_string(cx.root().join("node_modules/x/index.js")).unwrap(), "installed");
     }
@@ -319,6 +323,36 @@ fn alternative_discovery_globs_anchor_those_the_revision_uses_or_every_one_when_
     let absent = cx.finish(empty()).unwrap();
     assert_eq!(absent["presence"], "absent");
     assert_eq!(absent["missingInputs"], json!(["**/*.prisma", "**/*.yaml"]));
+}
+
+#[test]
+fn alternative_anchors_outside_the_scope_are_left_out_unless_every_one_is() {
+    let (root, tree) = repository();
+    let cx = objects(root.path(), &tree, Some(json!(["src"])));
+    let files = cx.files().unwrap().to_vec();
+    assert!(!cx.subject_matches_any(&["src/a.yaml", "deploy/app.yaml"], &files).unwrap());
+    let absent = cx.finish(empty()).unwrap();
+    assert_eq!(absent["presence"], "absent");
+    assert_eq!(absent["missingInputs"], json!(["src/a.yaml"]));
+    let cx = objects(root.path(), &tree, Some(json!(["src"])));
+    let error = cx
+        .subject_matches_any(&["deploy/app.yaml", "ci.yml"], &files)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        error,
+        "The anchor \"deploy/app.yaml\" is outside the declared scope (src); declare it in the definition's scope"
+    );
+    // Only an alternative outside the scope is left out: one that isn't an anchor is still an error.
+    let cx = objects(root.path(), &tree, Some(json!(["src"])));
+    let error = cx
+        .subject_matches_any(&["/tmp/schema", "src/missing.json"], &files)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        error,
+        "The anchor \"/tmp/schema\" isn't within the project; name it relative to the project"
+    );
 }
 
 #[test]

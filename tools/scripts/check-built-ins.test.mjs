@@ -34,7 +34,7 @@ function repository(files) {
 
 const context = {sdkExports: {'./kit': {}, './extractor': {}}, sdkBundled: new Set(['@githubnext/projections-renderer-kit'])}
 
-/** A decomposed Go built-in: a Rust runner, a library package in the Go SDK, a one-line program and an extension test. */
+/** A Go built-in with public parts: a Rust runner, a library package in the Go SDK, a one-line program and an extension test. */
 const goFiles = {
   'packages/extractors/sdk-go/go.mod': 'module github.com/githubnext/projections/packages/extractors/sdk-go\n\ngo 1.24.0\n',
   'packages/extractors/sdk-go/flows/flows.go':
@@ -74,38 +74,45 @@ test('the built-ins are the catalog’s extractors and the renderers the Inspect
   assert.deepEqual(rendererBuiltIns(inspector), ['renderers/graph'])
 })
 
-test('a decomposed Go built-in passes every check', () => {
-  assert.deepEqual(run(goFiles, {decomposed: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']}), [])
+test('a Go built-in with public parts passes every check', () => {
+  assert.deepEqual(run(goFiles, {parts: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']}), [])
 })
 
-test('every built-in is decomposed or pending, never both, and pending names only built-ins', () => {
-  assert.deepEqual(run(goFiles, {decomposed: {}, pending: ['renderers/graph', 'renderers/gone']}), [
-    '.built-ins: extractors/flows is a built-in without a decomposition; declare its library, entry, composition and conformance test under decomposed (docs/design/decomposable-built-ins.md)',
+test('every built-in declares its parts or is pending, never both, and pending names only built-ins', () => {
+  assert.deepEqual(run(goFiles, {parts: {}, pending: ['renderers/graph', 'renderers/gone']}), [
+    '.built-ins: extractors/flows is a built-in without declared parts; declare its library, entry, composition and conformance test under parts (docs/design/built-ins-from-public-parts.md)',
     '.built-ins: renderers/gone is not a built-in; remove it from pending',
   ])
-  assert.deepEqual(run(goFiles, {decomposed: {'extractors/flows': goDeclaration}, pending: ['extractors/flows', 'renderers/graph']}), [
-    '.built-ins: extractors/flows is decomposed: remove it from pending',
+  assert.deepEqual(run(goFiles, {parts: {'extractors/flows': goDeclaration}, pending: ['extractors/flows', 'renderers/graph']}), [
+    '.built-ins: extractors/flows declares its parts: remove it from pending',
   ])
 })
 
 test('split registry files own exactly one matching identity', () => {
   const files = [
-    ['.built-ins/extractors/flows.yaml', 'decomposed: {}\npending: [extractors/flows]\n'],
-    ['.built-ins/renderers/graph.yaml', 'decomposed:\n  renderers/graph:\n    library: x\npending: []\n'],
+    ['.built-ins/extractors/flows.yaml', 'parts: {}\npending: [extractors/flows]\n'],
+    ['.built-ins/renderers/graph.yaml', 'parts:\n  renderers/graph:\n    library: x\npending: []\n'],
   ]
   const loaded = registryFromFiles(files)
   assert.deepEqual(loaded.problems, [])
   assert.deepEqual(loaded.registry.pending, ['extractors/flows'])
-  assert.deepEqual(Object.keys(loaded.registry.decomposed), ['renderers/graph'])
+  assert.deepEqual(Object.keys(loaded.registry.parts), ['renderers/graph'])
   assert.match(
-    registryFromFiles([['.built-ins/extractors/flows.yaml', 'decomposed: {}\npending: [renderers/graph]']]).problems[0],
+    registryFromFiles([['.built-ins/extractors/flows.yaml', 'parts: {}\npending: [renderers/graph]']]).problems[0],
     /exactly extractors\/flows/u,
   )
   assert.match(
-    registryFromFiles([['.built-ins/extractors/flows.yaml', 'decomposed: {}\npending: [extractors/flows, renderers/graph]']]).problems[0],
+    registryFromFiles([['.built-ins/extractors/flows.yaml', 'parts: {}\npending: [extractors/flows, renderers/graph]']]).problems[0],
     /exactly extractors\/flows/u,
   )
   assert.match(registryFromFiles([['.built-ins/extractors/flows.yaml', 'pending: [']]).problems[0], /invalid YAML/u)
+  // A base revision's files may name the parts key differently; the working tree's may not.
+  const renamed = [['.built-ins/renderers/graph.yaml', 'earlier:\n  renderers/graph:\n    library: x\npending: []\n']]
+  assert.deepEqual(registryFromFiles(renamed, {base: true}), {
+    registry: {parts: {'renderers/graph': {library: 'x'}}, pending: []},
+    problems: [],
+  })
+  assert.deepEqual(registryFromFiles(renamed).problems, ['.built-ins/renderers/graph.yaml: expected parts and pending'])
   assert.match(registryFromFiles([['.built-ins/extractors/flows.txt', '']]).problems[0], /expected .built-ins/u)
 })
 
@@ -123,7 +130,7 @@ test('registry discovery treats working and base trees alike', () => {
 })
 
 test('pending only shrinks: an entry missing from the base list, or a built-in new since the base, is an addition', () => {
-  const registry = {decomposed: {}, pending: ['extractors/flows', 'renderers/graph']}
+  const registry = {parts: {}, pending: ['extractors/flows', 'renderers/graph']}
   assert.deepEqual(run(goFiles, registry, {basePending: ['extractors/flows', 'renderers/graph', 'renderers/old']}), [])
   assert.match(
     run(goFiles, registry, {basePending: ['renderers/graph']})[0],
@@ -136,7 +143,7 @@ test('pending only shrinks: an entry missing from the base list, or a built-in n
 })
 
 test('a Go library is a public, importable package with exported names', () => {
-  const declared = library => ({decomposed: {'extractors/flows': {...goDeclaration, library}}, pending: ['renderers/graph']})
+  const declared = library => ({parts: {'extractors/flows': {...goDeclaration, library}}, pending: ['renderers/graph']})
   const files = {
     ...goFiles,
     'packages/extractors/sdk-go/internal/core/core.go': 'package core\n\nfunc Core() {}\n',
@@ -159,7 +166,7 @@ test('a Go entry imports only public API and uses nothing declared beside it', (
       'package main\n\nimport "github.com/githubnext/projections/packages/extractors/sdk-go/internal/core"\n\n// convention uses the private helper.\nfunc main() { core.Run(convention(), "convention") }\n',
     'packages/extractors/sdk-go/cmd/flows/convention.go': 'package main\n\nfunc convention() int { return 0 }\n',
   }
-  const problems = run(files, {decomposed: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']})
+  const problems = run(files, {parts: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']})
   assert.ok(
     problems.some(problem => problem.includes('imports github.com/githubnext/projections/packages/extractors/sdk-go/internal/core')),
   )
@@ -175,7 +182,7 @@ test('a Rust entry declares no private modules and depends only on its library, 
     'packages/extractors/flows/Cargo.toml':
       '[package]\nname = "projections-extractor-flows"\n\n[dependencies]\nprojections-extractor-sdk = { path = "../sdk" }\nprojections-extractor-ruby-support = { path = "../ruby-support" }\n',
   }
-  const problems = run(files, {decomposed: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']})
+  const problems = run(files, {parts: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']})
   assert.ok(problems.some(problem => problem.includes('declares module detail')))
   assert.ok(problems.some(problem => problem.includes('depends on packages/extractors/ruby-support')))
 })
@@ -197,7 +204,7 @@ test('a renderer entry imports its library and the published SDK, nothing privat
   }
   const problems = check({
     builtIns: ['renderers/graph'],
-    registry: {decomposed: {'renderers/graph': declaration}},
+    registry: {parts: {'renderers/graph': declaration}},
     repo: repository(files),
     context,
   })
@@ -215,11 +222,11 @@ test('the conformance test composes the default composition through the library,
     'packages/extractors/sdk-go/flows/extend_test.go': 'package flows\n\nfunc helper() {}\n',
     'packages/extractors/flows/README.md': '# Flows\n\n## Extended reading\n',
   }
-  const problems = run(files, {decomposed: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']})
+  const problems = run(files, {parts: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']})
   assert.ok(problems.some(problem => problem.includes('is not a test')))
   assert.ok(problems.some(problem => problem.includes('has no "## Extending" section')))
   assert.match(
-    run(goFiles, {decomposed: {'extractors/flows': {library: 'x'}}, pending: ['renderers/graph']})[0],
+    run(goFiles, {parts: {'extractors/flows': {library: 'x'}}, pending: ['renderers/graph']})[0],
     /declares no entry, composition, conformance/u,
   )
 })
@@ -232,7 +239,7 @@ test('an entry stays a composition: its code lines, tests aside, stay under the 
   )
   const files = {...goFiles, 'packages/extractors/flows/src/lib.rs': `//! Flows.\npub fn collect() {\n${body}\n}\n`}
   assert.ok(
-    run(files, {decomposed: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']}).some(problem =>
+    run(files, {parts: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']}).some(problem =>
       problem.includes(`more than the ${entryLineCeiling} a composition needs`),
     ),
   )
@@ -319,7 +326,7 @@ test('an entry may import only the SDK entries the SDK publishes, and a Go confo
     conformance: 'packages/renderers/graph/test/extend.test.mjs',
   }
   assert.deepEqual(
-    check({builtIns: ['renderers/graph'], registry: {decomposed: {'renderers/graph': declaration}}, repo: repository(files), context}),
+    check({builtIns: ['renderers/graph'], registry: {parts: {'renderers/graph': declaration}}, repo: repository(files), context}),
     [
       "renderers/graph: packages/renderers/graph/src/main.tsx imports @githubnext/projections-renderer-kit/policy, which @githubnext/projections-sdk doesn't publish",
     ],
@@ -330,7 +337,7 @@ test('an entry may import only the SDK entries the SDK publishes, and a Go confo
       'package flows\n\nimport "testing"\n\nfunc TestExtend(t *testing.T) { _ = append(Default(), nil) // flows.Default\n}\n',
   }
   assert.ok(
-    run(internal, {decomposed: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']}).some(problem =>
+    run(internal, {parts: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']}).some(problem =>
       problem.includes('from an external test package'),
     ),
   )
@@ -365,7 +372,7 @@ test('review regressions, round two: references after a colon, literals in Rust,
   const checked = entry =>
     check({
       builtIns: ['renderers/graph'],
-      registry: {decomposed: {'renderers/graph': {...declaration, entry}}},
+      registry: {parts: {'renderers/graph': {...declaration, entry}}},
       repo: repository(files),
       context: published,
     })
@@ -405,7 +412,7 @@ test('review regressions, round four: a Rust conformance test is an integration 
   const checked = conformance =>
     check({
       builtIns: ['extractors/flows'],
-      registry: {decomposed: {'extractors/flows': declaration(conformance)}},
+      registry: {parts: {'extractors/flows': declaration(conformance)}},
       repo: repository(files),
       context,
     })
@@ -420,7 +427,7 @@ test('the conformance test must use the composition in a test case, through the 
     check({
       builtIns: ['renderers/graph'],
       registry: {
-        decomposed: {
+        parts: {
           'renderers/graph': {
             library: '@githubnext/projections-sdk/kit',
             entry: 'packages/renderers/graph/src/main.tsx',
@@ -481,7 +488,7 @@ test('the conformance test must use the composition in a test case, through the 
   const go = text =>
     run(
       {...goFiles, 'packages/extractors/sdk-go/flows/extend_test.go': text},
-      {decomposed: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']},
+      {parts: {'extractors/flows': goDeclaration}, pending: ['renderers/graph']},
     )
   const header = (alias = '') =>
     `package flows_test\n\nimport (\n\t"testing"\n\n\t${alias}"github.com/githubnext/projections/packages/extractors/sdk-go/flows"\n\tother "example.com/other"\n)\n\n`
@@ -513,7 +520,7 @@ test('the conformance test must use the composition in a test case, through the 
   const notTest = run(
     {...goFiles, 'packages/extractors/sdk-go/flows/extend.go': goFiles['packages/extractors/sdk-go/flows/extend_test.go']},
     {
-      decomposed: {'extractors/flows': {...goDeclaration, conformance: 'packages/extractors/sdk-go/flows/extend.go'}},
+      parts: {'extractors/flows': {...goDeclaration, conformance: 'packages/extractors/sdk-go/flows/extend.go'}},
       pending: ['renderers/graph'],
     },
   )
@@ -524,7 +531,7 @@ test('the conformance test must use the composition in a test case, through the 
     check({
       builtIns: ['extractors/flows'],
       registry: {
-        decomposed: {
+        parts: {
           'extractors/flows': {
             library: 'packages/extractors/core',
             entry: 'packages/extractors/flows/src/lib.rs',
@@ -626,12 +633,22 @@ test("a push that created its branch, or a run with no push, compares with HEAD'
   }
 })
 
-test("a pull request compares with its base branch's tip; --base and a local merge base still win", () => {
+test('a pull request compares with the base its merge commit has, never a live tip that moved on since', () => {
+  const head = 'h'.repeat(40)
+  const base = 'p'.repeat(40)
+  for (const event of ['pull_request', 'merge_group']) {
+    const {git, calls} = shallow(head, {commits: {'HEAD^': base}, tip: 't'.repeat(40)})
+    assert.equal(baseRevision(git, [], {CI: 'true', GITHUB_EVENT_NAME: event, GITHUB_BASE_REF: 'main'}), base, event)
+    assert.ok(!calls.some(call => call.endsWith('origin main')), `${event}: the live tip is never fetched`)
+  }
+})
+
+test("a pull request without its merge commit's parent compares with its base branch's tip; --base and a local merge base still win", () => {
   const tip = 't'.repeat(40)
   const {git} = shallow('h'.repeat(40), {tip})
   assert.equal(baseRevision(git, [], {CI: 'true', GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main'}), tip)
   assert.equal(baseRevision(git, ['--base', 'abc'], {CI: 'true', GITHUB_EVENT_NAME: 'push'}), 'abc')
-  assert.equal(baseRevision(git, [], {}), '', 'outside CI nothing is fetched')
+  assert.equal(baseRevision(shallow('h'.repeat(40), {tip}).git, [], {}), '', 'outside CI nothing is fetched')
   const local = (...args) => (args[0] === 'merge-base' ? {ok: true, output: 'm'.repeat(40)} : {ok: true, output: 'h'.repeat(40)})
   assert.equal(baseRevision(local, [], {CI: 'true', GITHUB_EVENT_NAME: 'push'}), 'm'.repeat(40))
 })

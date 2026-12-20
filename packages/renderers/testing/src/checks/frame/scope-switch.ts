@@ -1,25 +1,10 @@
 // The check that a switch between the Changes scope and All moves the picture from one view to the other, rather than
 // drawing the new view at once: every item both views draw in view passes through frames between where it was and
 // where it goes.
-import {changeContext, presentComparison, scopeRows} from '@githubnext/projections-renderer-sdk/presentation'
-import type {FilterPayload} from '@githubnext/projections-renderer-sdk/protocol'
-import {Skip, limit, primaryMode, until, type Checks} from '../support.js'
-import type {CheckDriver} from '../catalog.js'
+import {limit, type Checks} from '../support.js'
 import type {MotionFrame} from '../../types.js'
-import {
-  MS_PER_SECOND,
-  motionBetween,
-  motionFrame,
-  motionJumpMs,
-  motionLeastMovePx,
-  motionRestTimeoutMs,
-  motionWatchMs,
-  namedItems,
-  scopeLandingTimeoutMs,
-} from '../../constants.js'
-
-const changesOnly: FilterPayload = {query: '', changesOnly: true, ids: null, scope: null}
-const everything: FilterPayload = {query: '', changesOnly: false, ids: null, scope: null}
+import {MS_PER_SECOND, motionBetween, motionJumpMs, motionLeastMovePx, namedItems, scopeLandingTimeoutMs} from '../../constants.js'
+import {recordSwitch, scopeSwitches, switchable} from './switches.js'
 
 type Box = readonly [number, number, number, number]
 
@@ -83,54 +68,11 @@ export function jumpedItems(frames: readonly MotionFrame[], viewport: {width: nu
   return jumps.toSorted((a, b) => b.px - a.px)
 }
 
-/** A switch's recording: each frame's items, and the view they were drawn in. */
-interface Recording {
-  frames: MotionFrame[]
-  viewport: {width: number; height: number}
-}
-
-/**
- * Records one switch to `filter`: the frames from the one before it until the new view has rested. Undefined when the
- * new scope is still drawn busy after `scopeLandingTimeoutMs`: a switch that never lands has no move to read.
- */
-async function recordSwitch(
-  driver: CheckDriver & {filter: NonNullable<CheckDriver['filter']>},
-  filter: FilterPayload,
-): Promise<Recording | undefined> {
-  await driver.measure('motionStart')
-  await driver.filter(filter)
-  // Read once the renderer has drawn the switch: a read before then would find the old scope idle.
-  await driver.measure('motionFrames')
-  // A scope laid out in the background is drawn busy until it arrives; the change starts then.
-  const landed = await until(async () => !(await driver.measure<{waiting: boolean}>('frameState')).waiting, driver, scopeLandingTimeoutMs)
-  if (!landed) {
-    await driver.measure('motionRead')
-    return undefined
-  }
-  await driver.sleep(motionWatchMs)
-  // Then until it rests: on a machine that draws few frames a view change steps on for longer than it would take.
-  await until(() => driver.measure<boolean>('motionStill'), driver, motionRestTimeoutMs)
-  return driver.measure<Recording>('motionRead')
-}
-
 export const scopeSwitchChecks: Pick<Checks, 'scope-switch'> = {
   async 'scope-switch'(driver, subject, {modes}) {
-    if (subject.mode !== 'comparison') throw new Skip('A single extraction has no Changes scope.')
-    const {filter} = driver
-    if (!filter) throw new Skip("The driver can't send the host's scope after a presentation opens.")
-    const presented = presentComparison(subject.before, subject.after, subject.comparison)
-    const {changes} = changeContext(scopeRows(presented), {before: subject.before, after: subject.after})
-    if (!changes.size) throw new Skip('The comparison has no changes, so the Changes scope and All draw the same.')
-    const loaded = await driver.load(subject, {progress: 1, ...motionFrame, ...primaryMode(subject, modes), filter: changesOnly})
-    if (!loaded.capabilities?.changesScope) {
-      throw new Skip('The renderer ignores the Changes scope (no `changesScope`), so switching it changes nothing.')
-    }
-    await driver.measure('settle')
+    const filter = await switchable(driver, subject, modes)
     const failures: string[] = []
-    for (const [where, to] of [
-      ['from the Changes scope to All', everything],
-      ['from All to the Changes scope', changesOnly],
-    ] as const) {
+    for (const [where, to] of scopeSwitches) {
       const recording = await recordSwitch({...driver, filter}, to)
       if (!recording) {
         failures.push(

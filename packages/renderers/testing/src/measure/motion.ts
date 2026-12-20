@@ -2,10 +2,11 @@
 // `motionStart` and `motionRead`): what the `scope-switch` check reads a view change from.
 import type {MotionFrame} from '../types.js'
 import {motionBand, motionStillFrames} from '../constants.js'
+import {shownRoutes} from './routes.js'
 
 declare global {
   /** The recording under way in this renderer document, if one is. */
-  var projectionsMotion: {frames: MotionFrame[]; start: number; stop: () => void} | undefined
+  var projectionsMotion: {frames: MotionFrame[]; start: number; stop: () => void; drawn: (ms: number) => MotionFrame} | undefined
 }
 
 /**
@@ -43,19 +44,26 @@ function drawnItems(): Record<string, [number, number, number, number]> {
   return items
 }
 
-/** Starts recording where every item is drawn in each animation frame, from this one on, ending any recording before. */
-export function motionStart(): void {
+/** Each routed link drawn now, by its key, as its path data (see `shownRoutes`). */
+const drawnRoutes = (): Record<string, string> => Object.fromEntries(shownRoutes().map(({key, d}) => [key, d]))
+
+/**
+ * Starts recording where every item is drawn in each animation frame, from this one on, ending any recording before;
+ * with `routes`, each routed link's path data too (`MotionFrame.routes`).
+ */
+export function motionStart({routes = false}: {routes?: boolean} = {}): void {
   globalThis.projectionsMotion?.stop()
   const frames: MotionFrame[] = []
   const start = performance.now()
   let handle = 0
+  const drawn = (ms: number): MotionFrame => (routes ? {ms, items: drawnItems(), routes: drawnRoutes()} : {ms, items: drawnItems()})
   const record = (now: number) => {
-    frames.push({ms: now - start, items: drawnItems()})
+    frames.push(drawn(now - start))
     handle = requestAnimationFrame(record)
   }
-  frames.push({ms: 0, items: drawnItems()})
+  frames.push(drawn(0))
   handle = requestAnimationFrame(record)
-  globalThis.projectionsMotion = {frames, start, stop: () => cancelAnimationFrame(handle)}
+  globalThis.projectionsMotion = {frames, start, stop: () => cancelAnimationFrame(handle), drawn}
 }
 
 /** Ends the recording and returns its frames, the last drawn now; none when no recording was started. */
@@ -65,7 +73,7 @@ export function motionRead(): {frames: MotionFrame[]; viewport: {width: number; 
   recording?.stop()
   const frames = recording?.frames ?? []
   // Drawn now, however long after the last frame: a layout that held up the frames shows as the wait it was.
-  if (recording) frames.push({ms: performance.now() - recording.start, items: drawnItems()})
+  if (recording) frames.push(recording.drawn(performance.now() - recording.start))
   return {frames, viewport: {width: innerWidth, height: innerHeight}}
 }
 
@@ -86,14 +94,16 @@ export function motionFrames(): Promise<void> {
 }
 
 /**
- * Whether the view has come to rest: once `motionStillFrames` more frames are recorded, every item is drawn in the same
- * place in each of them. False without a recording.
+ * Whether the view has come to rest: once `motionStillFrames` more frames are recorded, every item (and every route,
+ * where the recording reads them) is drawn in the same place in each of them. False without a recording.
  */
 export async function motionStill(): Promise<boolean> {
   const recording = globalThis.projectionsMotion
   if (!recording) return false
   await afterFrames(motionStillFrames)
   const last = recording.frames.slice(-motionStillFrames)
-  const first = JSON.stringify(last[0]?.items)
-  return last.length === motionStillFrames && last.every(frame => JSON.stringify(frame.items) === first)
+  // Its routes too, where it records them: a route can still be moving into place round cards at rest.
+  const drawn = (frame: MotionFrame | undefined) => JSON.stringify([frame?.items, frame?.routes])
+  const first = drawn(last[0])
+  return last.length === motionStillFrames && last.every(frame => drawn(frame) === first)
 }

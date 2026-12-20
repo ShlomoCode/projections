@@ -130,3 +130,49 @@ test('a switch is read once the renderer has drawn it, and recorded until its vi
     mock.timers.reset()
   }
 })
+
+test('link-shape reads the routes drawn while a switch moves them, and fails a renderer whose routes are square at rest', async () => {
+  const {runChecks} = await import('../dist/src/checks/runner.js')
+  const extraction = ids => ({
+    protocolVersion: 0,
+    schema: 'graph/v0',
+    entities: ids.map(id => ({id, kind: 'item', label: id})),
+    relationships: [],
+  })
+  const subject = {
+    mode: 'comparison',
+    before: extraction(['b']),
+    after: extraction(['a', 'b']),
+    comparison: {
+      protocolVersion: 0,
+      changes: [{id: 'a', collection: 'entities', before: [], after: ['a'], status: 'added', correspondence: 'exact'}],
+      steps: [{changes: ['a']}],
+    },
+  }
+  const square = 'M0,0 C0,33 0,67 0,100'
+  // Mid-switch the route is blended point by point into a diagonal: from straight down to straight down further right.
+  const slanted = 'M0,0 C10,30 20,60 30,90'
+  const frames = [
+    {ms: 0, items: {}, routes: {link: square}},
+    {ms: 16, items: {}, routes: {link: slanted}},
+    {ms: 600, items: {}, routes: {link: 'M60,0 C60,33 60,67 60,100'}},
+  ]
+  const driver = resting => ({
+    load: async () => ({capabilities: {changesScope: 'supported'}}),
+    filter: async () => undefined,
+    async measure(call) {
+      if (call === 'frameState') return {waiting: false}
+      if (call === 'motionStill') return true
+      if (call === 'motionRead') return {frames, viewport}
+      if (call === 'routes') return {count: 1, crossing: [], craft: [], shape: resting}
+      return undefined
+    },
+    sleep: async () => undefined,
+  })
+  const [binding] = await runChecks(driver([]), subject, {checks: ['link-shape']})
+  assert.equal(binding.status, 'fail', 'routes square at rest bind it')
+  assert.match(binding.details[0], /^Switching from the Changes scope to All, 16 ms in, link runs diagonally/u)
+  const [advice] = await runChecks(driver([{id: 'other', diagonal: [12]}]), subject, {checks: ['link-shape']})
+  assert.equal(advice.status, 'advice', 'a renderer whose routes break the shape at rest is advised')
+  assert.ok(advice.details.some(detail => detail.startsWith('Switching')))
+})

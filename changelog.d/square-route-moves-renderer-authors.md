@@ -1,0 +1,5 @@
+---
+section: renderer-authors
+---
+
+- **The kit keeps square routes square while they move, and `link-shape` checks every frame of a scope switch** (#PR). `morphRoute` moves a square route corner by corner and `followEndpoints` carries one run by run, each frame drawn as the kit drew the route; `routesMorph` says when two routes can't be matched that way, so a renderer redraws the route at `redrawPresence` instead, and `pathSpline` reads a route back from its path data. `link-shape` now also reads the routes drawn while a switch between the Changes scope and All moves them, and fails, rather than advises, a renderer whose routes are all square at rest when one leaves its shape mid-move. See [renderer kit: scope switches](docs/guides/renderer-kit-scope-switches.md#arrows-stay-square-while-they-move).

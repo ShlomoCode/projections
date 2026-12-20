@@ -3,8 +3,10 @@
 import type {RouteCraft, RouteMeasurement, RouteShape, StageSubject} from '../../types.js'
 import {routeCraftLimits} from '../../measure/route-craft.js'
 import {routeShapeLimits} from '../../measure/route-craft/constants.js'
+import {routeShapeOf} from '../../measure/route-shape.js'
 import type {CheckDriver} from '../catalog.js'
-import {Skip, limit, primaryMode, type Checks, type Settings} from '../support.js'
+import {Skip, binding, limit, primaryMode, type Checks, type Settings} from '../support.js'
+import {recordSwitch, scopeSwitches, switchable} from './switches.js'
 
 /** The link routes in the diff, when the subject has one, and at the end of the animation. */
 async function measured(
@@ -68,6 +70,42 @@ function craftLines(where: string, link: RouteCraft): string[] {
   return lines
 }
 
+/**
+ * How the routes drawn while each switch between the Changes scope and All moves the picture break the kit's shape: in
+ * the frames between where a route was drawn before the switch and where it rests after it, each link the first time
+ * its drawing breaks the shape, one line for each way it does. None where no switch can be recorded (see `switchable`)
+ * or one never lands (`scope-switch` reports that).
+ */
+async function movingShapeLines(driver: CheckDriver, subject: StageSubject, {modes}: Settings): Promise<string[]> {
+  let filter
+  try {
+    filter = await switchable(driver, subject, modes)
+  } catch (error) {
+    if (error instanceof Skip) return []
+    throw error
+  }
+  const lines: string[] = []
+  for (const [where, to] of scopeSwitches) {
+    const recording = await recordSwitch({...driver, filter}, to, {routes: true})
+    if (!recording) break
+    const [first, last] = [recording.frames[0]?.routes ?? {}, recording.frames.at(-1)?.routes ?? {}]
+    const read = new Map<string, RouteShape | undefined>()
+    const broken = new Set<string>()
+    for (const frame of recording.frames.slice(1, -1)) {
+      for (const [key, d] of Object.entries(frame.routes ?? {})) {
+        // A route drawn as it was before the switch or as it rests after it isn't moving: `measured` reads it at rest.
+        if (broken.has(key) || d === first[key] || d === last[key]) continue
+        if (!read.has(d)) read.set(d, routeShapeOf(key, d))
+        const shape = read.get(d)
+        if (!shape) continue
+        broken.add(key)
+        lines.push(...shapeLines(`Switching ${where}, ${Math.round(frame.ms)} ms in`, {...shape, id: key}))
+      }
+    }
+  }
+  return lines
+}
+
 /** How a link's shape breaks the kit's, one line each. */
 function shapeLines(where: string, link: RouteShape): string[] {
   const {standardRadius} = routeShapeLimits
@@ -121,11 +159,15 @@ export const routeChecks: Pick<Checks, 'link-routes' | 'link-craft' | 'link-shap
     return failures.length > limit ? [...failures.slice(0, limit), `… and ${failures.length - limit} more.`] : failures
   },
   async 'link-shape'(driver, subject, settings) {
-    const failures: string[] = []
+    const resting: string[] = []
     for (const {where, routes} of await measured(driver, subject, settings)) {
       if (!routes.shape) throw new Skip("The probe doesn't measure the shape of links (the 'routes' call's shape).")
-      for (const link of routes.shape) failures.push(...shapeLines(where, link))
+      for (const link of routes.shape) resting.push(...shapeLines(where, link))
     }
-    return failures.length > limit ? [...failures.slice(0, limit), `… and ${failures.length - limit} more.`] : failures
+    const moving = await movingShapeLines(driver, subject, settings)
+    const failures = [...resting, ...moving]
+    const listed = failures.length > limit ? [...failures.slice(0, limit), `… and ${failures.length - limit} more.`] : failures
+    // A renderer whose routes are all square at rest routes square, so a route that leaves its shape while it moves fails.
+    return resting.length ? listed : binding(listed)
   },
 }

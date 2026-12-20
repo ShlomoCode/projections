@@ -12,7 +12,7 @@ import {axisOf, courseOf, draws, unit} from './course.js'
 import {endsWithLeadIn, squareSpline} from './square-drawing.js'
 import {noteDrawnSquare} from './drawn-square.js'
 import {arrowHeadReach} from '../arrowhead.js'
-import {freeEndRuns, positionTolerance, routeRadius} from '../constants.js'
+import {cornerFidelity, freeEndRuns, positionTolerance, routeRadius} from '../constants.js'
 
 /** A square route as its course: the corners it rounds (its start and end first and last), and how the kit draws them. */
 export interface SquareRoute {
@@ -63,12 +63,20 @@ export function squareRoute(route: Spline): SquareRoute | undefined {
   return known.get(route) ?? undefined
 }
 
+/** Whether two chains are the same, point for point, within `cornerFidelity`: the drawing a route was made with. */
+const sameSpline = (a: Spline, b: Spline) =>
+  a.length === b.length &&
+  a.every((point, index) => {
+    const other = b[index]
+    return other !== undefined && Math.abs(point.x - other.x) <= cornerFidelity && Math.abs(point.y - other.y) <= cornerFidelity
+  })
+
 function readSquare(route: Spline): SquareRoute | undefined {
   const corners = courseOf(route)
   if (!corners || corners.length < 2) return undefined
   for (const [drawing, drawOf] of Object.entries(drawings)) {
     const drawn = drawOf(corners)
-    if (!drawn || !draws(drawn, route) || !draws(route, drawn)) continue
+    if (!drawn || !(sameSpline(drawn, route) || (draws(drawn, route) && draws(route, drawn)))) continue
     const lead = endsWithLeadIn(route)
     const square: SquareRoute = {
       corners,

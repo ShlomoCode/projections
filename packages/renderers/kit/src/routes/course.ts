@@ -7,6 +7,7 @@ import {
   cornerCell,
   cornerFidelity,
   cubicPoints,
+  drawsWindow,
   layoutEpsilon,
   morphSampleSpacing,
   positionTolerance,
@@ -99,11 +100,19 @@ export function courseOf(route: Spline): Point[] | undefined {
   return cleanPolyline(corners)
 }
 
-/** Whether a spline draws, to within `cornerFidelity`, every point of another: so drawing one for the other never jumps. */
-export function draws(drawn: Spline, route: Spline): boolean {
-  const course = sampleSpline(drawn, morphSampleSpacing)
-  // Each stretch of the course by the cells its ends fall in; a point within `cornerFidelity` of it is in one of those
-  // cells or a neighbour, since stretches (at most `morphSampleSpacing`) are shorter than a cell.
+const distance = (point: Point, [p, q]: readonly [Point, Point]) => {
+  const [dx, dy] = [q.x - p.x, q.y - p.y]
+  const length = dx * dx + dy * dy
+  const t = length ? Math.max(0, Math.min(1, ((point.x - p.x) * dx + (point.y - p.y) * dy) / length)) : 0
+  return Math.hypot(point.x - (p.x + dx * t), point.y - (p.y + dy * t))
+}
+
+/**
+ * Whether every point of `points` lies within `cornerFidelity` of `course`, indexing the course's stretches by the
+ * cells their ends fall in: a point within reach of a stretch is in one of those cells or a neighbour, since stretches
+ * (at most `morphSampleSpacing`) are shorter than a cell.
+ */
+function withinCells(course: readonly Point[], points: readonly Point[]): boolean {
   const cells = new Map<string, [Point, Point][]>()
   const keyOf = (x: number, y: number) => `${Math.floor(x / cornerCell)},${Math.floor(y / cornerCell)}`
   for (const [index, p] of course.entries()) {
@@ -115,11 +124,31 @@ export function draws(drawn: Spline, route: Spline): boolean {
     const [column, row] = [Math.floor(point.x / cornerCell), Math.floor(point.y / cornerCell)]
     return [-1, 0, 1].flatMap(dx => [-1, 0, 1].flatMap(dy => cells.get(`${column + dx},${row + dy}`) ?? []))
   }
-  const distance = (point: Point, [p, q]: [Point, Point]) => {
-    const [dx, dy] = [q.x - p.x, q.y - p.y]
-    const length = dx * dx + dy * dy
-    const t = length ? Math.max(0, Math.min(1, ((point.x - p.x) * dx + (point.y - p.y) * dy) / length)) : 0
-    return Math.hypot(point.x - (p.x + dx * t), point.y - (p.y + dy * t))
+  return points.every(point => near(point).some(stretch => distance(point, stretch) <= cornerFidelity))
+}
+
+/**
+ * Whether a spline draws, to within `cornerFidelity`, every point of another: so drawing one for the other never jumps.
+ * Both are read in order, so each point of the route is looked for near where the last was found along the drawing
+ * (`drawsWindow`); a point a little out of reach there is looked for anywhere along it (`withinCells`), and one far out
+ * of reach means it doesn't.
+ */
+export function draws(drawn: Spline, route: Spline): boolean {
+  const course = sampleSpline(drawn, morphSampleSpacing)
+  const points = sampleSpline(route, morphSampleSpacing)
+  let at = 0
+  let unsure = false
+  for (const point of points) {
+    let [best, found] = [Infinity, at]
+    const last = Math.min(course.length - 1, at + drawsWindow.ahead)
+    for (let index = Math.max(0, at - drawsWindow.back); index < last; index++) {
+      const [p, q] = [course[index], course[index + 1]]
+      const gap = p && q ? distance(point, [p, q]) : Infinity
+      if (gap < best) [best, found] = [gap, index]
+    }
+    if (best > cornerFidelity * drawsWindow.far) return false
+    unsure ||= best > cornerFidelity
+    at = found
   }
-  return sampleSpline(route, morphSampleSpacing).every(point => near(point).some(stretch => distance(point, stretch) <= cornerFidelity))
+  return !unsure || withinCells(course, points)
 }

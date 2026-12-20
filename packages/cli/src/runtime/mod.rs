@@ -246,6 +246,9 @@ pub struct ExecutionPolicy {
     pub workspace: Option<crate::workspaces::Strategy>,
     /// Generate every generated value again (`--regenerate`).
     pub regenerate: bool,
+    /// Keeps workspaces, downloads and logs under another per-user cache base, as [`Runner::with_cache_base`] does: for
+    /// tests, which never use the user's own.
+    pub cache_base: Option<PathBuf>,
 }
 
 /// A definition prepared to extract revisions with ([`Runner::prepare`]).
@@ -354,6 +357,9 @@ impl Runner {
             .with_in_place(policy.in_place)
             .with_workspace(policy.workspace)
             .with_ci_artifacts(policy.artifacts.clone(), download, workflows);
+        if let Some(base) = &policy.cache_base {
+            runner = runner.with_cache_base(base);
+        }
         if policy.cache {
             runner = runner.with_cache_if_possible();
         }

@@ -3,6 +3,8 @@
 //! file; `projections check` runs the rule tests and the rules; `show --all`,
 //! the projection step, carries each verification document.
 
+mod support;
+
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command, process::Output};
 
@@ -30,7 +32,7 @@ fn cli(root: &Path, args: &[&str]) -> Output {
 
 /// The CLI's output, its colour left to the test: none unless `vars` force it.
 fn cli_with(root: &Path, args: &[&str], vars: &[(&str, &str)]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_projections"))
+    crate::support::projections()
         .args(args)
         .current_dir(root)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")

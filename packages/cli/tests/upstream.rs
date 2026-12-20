@@ -3,7 +3,8 @@
 
 #![cfg(unix)]
 
-use projections_cli::runtime::Runner;
+mod support;
+
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::Path, process::Command};
 
@@ -49,7 +50,7 @@ fn repository(extractor: Value, execution: Value) -> (tempfile::TempDir, tempfil
 
 fn show(root: &Path, requests: &Path) -> anyhow::Result<Value> {
     let probe = requests.join("request.json");
-    Runner::new(root.into(), true)
+    crate::support::runner(root.into(), true)
         .with_executable(env!("CARGO_BIN_EXE_projections"))
         .with_variables(BTreeMap::from([("PROBE".to_owned(), probe.to_string_lossy().into_owned())]))
         .show("composed", "working-tree", None)?;

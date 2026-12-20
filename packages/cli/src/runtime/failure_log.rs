@@ -11,8 +11,7 @@ use std::{
 use serde_json::Value;
 
 use super::constants::{
-    CI, ERROR_LOG_VARIABLE, GITHUB_ACTIONS, HOME_VARIABLES, KEPT_LOGS, LOG_NAME_ATTEMPTS, LOG_RETENTION, LOGS_DIRECTORY, NOT_CI,
-    NOTHING_ON_STDERR,
+    CI, GITHUB_ACTIONS, HOME_VARIABLES, KEPT_LOGS, LOG_NAME_ATTEMPTS, LOG_RETENTION, LOGS_DIRECTORY, NOT_CI, NOTHING_ON_STDERR,
 };
 
 /// Whether the CLI runs in CI, as `variable` says: in a GitHub Actions job ([`GITHUB_ACTIONS`], or the variables the
@@ -53,50 +52,42 @@ fn prune(directory: &Path, now: SystemTime) {
     }
 }
 
+/// `error`, a failed run of `definition`'s extractor (`argv`), with its whole error written to a new log under `base`
+/// ([`create`], [`record`]), which its failure then names. As it is in CI, whose run's log holds the whole error, when
+/// it is no extractor's failure, or when the cache can't hold the log: the failure then names the run's log.
+pub(super) fn recorded(base: Option<PathBuf>, definition: &Value, argv: &[String], error: anyhow::Error) -> anyhow::Error {
+    if error.downcast_ref::<super::ProcessFailure>().is_none() {
+        return error;
+    }
+    match create(base, definition, &extractor_name(definition, argv)) {
+        Some(log) => record(&log, definition["id"].as_str().unwrap_or_default(), error),
+        None => error,
+    }
+}
+
 /// A new, empty file for the whole error of an extraction of `definition` by `extractor` (a built-in's ID, or a custom
-/// extractor's program), in the logs under `base` ([`logs`]): named by when it started, the projection and the
-/// extractor (`2026-12-20T10-49-59Z-api-typescript-public-api.log`), readable and writable only by its owner. Made
-/// before the extractor runs, so what a built-in cuts from a tool's output can name it ([`ERROR_LOG_VARIABLE`]). `None`
-/// in CI, whose run's log holds the whole error, or when the cache can't hold it: the failure then names the run's log.
+/// extractor's program), in the logs under `base` ([`logs`]): named by when it ran, the projection and the extractor
+/// (`2026-12-20T10-49-59Z-api-typescript-public-api.log`), readable and writable only by its owner. `None` in CI, or
+/// when the cache can't hold it.
 fn create(base: Option<PathBuf>, definition: &Value, extractor: &str) -> Option<PathBuf> {
     if in_ci(|name| std::env::var(name).ok()) {
         return None;
     }
-    create_in(&logs(&base?)?, definition, extractor)
+    let base = base?;
+    // A unit test's runner never writes to the user's own cache.
+    #[cfg(test)]
+    if !temporary(&base) {
+        return None;
+    }
+    create_in(&logs(&base)?, definition, extractor)
 }
 
-/// The log [`create`] made for a run, removed when the run ends unless [`Pending::record`] wrote its failure there.
-pub(super) struct Pending(Option<PathBuf>);
-
-impl Pending {
-    /// [`create`]'s log for a run of `definition`'s extractor, `argv`, pending the run's end.
-    pub(super) fn create(base: Option<PathBuf>, definition: &Value, argv: &[String]) -> Self {
-        Self(create(base, definition, &extractor_name(definition, argv)))
-    }
-
-    /// Tells a built-in extractor (not `custom`) where the log is, in its `environment`, when it may be told
-    /// ([`variable`]).
-    pub(super) fn tell(&self, custom: bool, environment: &mut std::collections::BTreeMap<String, String>) {
-        if let Some((name, value)) = self.0.as_deref().filter(|_| !custom).and_then(variable) {
-            environment.insert(name, value);
-        }
-    }
-
-    /// `error`, the run's, with its whole error written to the log ([`record`]), kept, for an extraction of `id`.
-    pub(super) fn record(&mut self, id: &str, error: anyhow::Error) -> anyhow::Error {
-        match self.0.take() {
-            Some(log) => record(&log, id, error),
-            None => error,
-        }
-    }
-}
-
-impl Drop for Pending {
-    fn drop(&mut self) {
-        if let Some(log) = self.0.take() {
-            discard(&log);
-        }
-    }
+/// Whether `base` is under the temporary directory, as a test's cache is.
+#[cfg(test)]
+fn temporary(base: &Path) -> bool {
+    let temp = std::env::temp_dir();
+    let canonical = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    base.starts_with(&temp) || canonical(base).starts_with(canonical(&temp))
 }
 
 /// What names `definition`'s extractor in the file of a failure's whole error: a built-in's ID, else the file name of
@@ -196,7 +187,7 @@ pub(super) fn forget(error: &anyhow::Error) {
     }
 }
 
-/// Removes `log`, made by [`create`] for an extraction that didn't fail.
+/// Removes `log`, made by [`create`].
 fn discard(log: &Path) {
     let _ = fs::remove_file(log);
 }
@@ -222,13 +213,6 @@ fn home() -> Option<PathBuf> {
         .filter_map(std::env::var_os)
         .map(PathBuf::from)
         .find(|path| path.is_absolute())
-}
-
-/// What a built-in extractor is told of `log` ([`ERROR_LOG_VARIABLE`]): its path as a failure names it, when that is
-/// under the home directory and so the same for every user of the machine (`.decisions/0032`).
-fn variable(log: &Path) -> Option<(String, String)> {
-    let shown = shown(log);
-    shown.starts_with('~').then(|| (ERROR_LOG_VARIABLE.to_owned(), shown))
 }
 
 #[cfg(test)]
@@ -324,11 +308,38 @@ mod tests {
             super::super::shared::shared_reason_in(failure, None),
             "projections exited with 1. It didn't report why. An extractor that reports its failure with a summary (an SDK's `fail`) is named here by it. The whole error is in the run's log."
         );
-        // A failure that isn't an extractor's removes the file made for it.
+        // A failure that isn't an extractor's has no log, and one made for it is removed.
+        assert!(
+            super::recorded(
+                Some(base.path().to_path_buf()),
+                &json!({"id": "api"}),
+                &[],
+                anyhow::anyhow!("not a process")
+            )
+            .to_string()
+                == "not a process"
+        );
         let directory = super::logs(base.path()).unwrap();
         let log = super::create_in(&directory, &json!({"id": "api"}), "node").unwrap();
         let _ = super::record(&log, "api", anyhow::anyhow!("not a process"));
         assert!(!log.exists());
+    }
+
+    #[test]
+    fn a_unit_test_s_runner_never_writes_a_log_to_the_user_s_own_cache() {
+        let failed = || anyhow::Error::from(super::super::ProcessFailure::exited("projections exited with 1", "boom\n", false));
+        let definition = json!({"id": "api"});
+        // A runner without a cache of its own uses the user's, which gets no log.
+        if let Ok(user) = super::super::Runner::new(std::env::temp_dir(), false).cache_base()
+            && !super::temporary(&user)
+        {
+            let error = super::recorded(Some(user), &definition, &[], failed());
+            assert_eq!(error.downcast_ref::<super::super::ProcessFailure>().unwrap().log, None);
+        }
+        let base = tempfile::tempdir().unwrap();
+        let error = super::recorded(Some(base.path().to_path_buf()), &definition, &[], failed());
+        let in_ci = super::in_ci(|name| std::env::var(name).ok());
+        assert_eq!(error.downcast_ref::<super::super::ProcessFailure>().unwrap().log.is_some(), !in_ci);
     }
 
     #[test]
@@ -358,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn a_log_under_the_home_directory_is_named_from_tilde_and_only_then_told_to_a_built_in() {
+    fn a_log_under_the_home_directory_is_named_from_tilde() {
         let home = std::env::temp_dir().join("home");
         let log = ["Library", "Caches", "projections", "logs", "x.log"]
             .iter()
@@ -371,17 +382,5 @@ mod tests {
         let elsewhere = std::env::temp_dir().join("elsewhere.log");
         assert_eq!(super::shown_from(&elsewhere, Some(&home)), elsewhere.display().to_string());
         assert_eq!(super::shown_from(&log, None), log.display().to_string());
-        // A built-in is told of a log only from `~`, and a custom extractor never. Never dropped, so nothing is removed.
-        let pending = |path: std::path::PathBuf| std::mem::ManuallyDrop::new(super::Pending(Some(path)));
-        let mut environment = std::collections::BTreeMap::new();
-        pending(elsewhere.clone()).tell(false, &mut environment);
-        assert!(environment.is_empty());
-        if let Some(home) = super::home() {
-            let under = home.join("x.log");
-            pending(under.clone()).tell(true, &mut environment);
-            assert!(environment.is_empty());
-            pending(under).tell(false, &mut environment);
-            assert_eq!(environment[super::ERROR_LOG_VARIABLE], format!("~{separator}x.log"));
-        }
     }
 }

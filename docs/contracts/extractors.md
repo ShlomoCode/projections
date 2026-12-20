@@ -296,9 +296,10 @@ you can read them (the directory is mode 700 and each file 600 on Unix), and the
 directory keeps the latest 32 logs and none older than 14 days. Nothing is sent
 anywhere. If the file can't be written, the failure names the run's log instead,
 and the extraction fails as it would have anyway. A built-in that cuts a tool's
-output says where all of it is the same way:
-`[34 more lines of output omitted; the whole error is in ~/Library/Caches/projections/logs/….log]`,
-or `the run's log` in CI.
+output says where all of it is:
+`[34 more lines of output omitted; the whole error is in the run's log]`. It
+writes all the tool said to stderr too, so locally that's in the file the
+failure names.
 
 An extractor that doesn't report one is said, where others read it, by how it
 exited (`python3 exited with exit status: 1`), with a note that it didn't report

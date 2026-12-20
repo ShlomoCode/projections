@@ -60,13 +60,6 @@ pub(super) const KEPT_LOGS: usize = 32;
 /// How long [`LOGS_DIRECTORY`] keeps a log, at most: an older one is removed when a new one is made.
 pub(super) const LOG_RETENTION: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 60 * 60);
 
-/// The variable a built-in extractor is given, outside CI, naming the file of its run's whole error as a failure shows
-/// it (`~/Library/Caches/projections/logs/….log`), so what it cuts from a tool's output says where all of it is; without
-/// it, the run's log. Read by `projections-extractor-dotnet-support` (`ERROR_LOG_VARIABLE`) and the .NET built-ins
-/// (`DotnetOutput.ErrorLogVariable`). Given only when its path is under the home directory, written with `~`: the same
-/// for every user of the machine (`.decisions/0032`).
-pub(super) const ERROR_LOG_VARIABLE: &str = "PROJECTIONS_ERROR_LOG";
-
 /// How many names [`super::failure_log`] tries for a log made in the same second as others of the same projection and
 /// extractor (`….log`, then `…-2.log` and on) before it makes none, and the failure names the run's log.
 pub(super) const LOG_NAME_ATTEMPTS: usize = 100;

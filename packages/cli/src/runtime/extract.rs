@@ -345,9 +345,6 @@ impl Runner {
         // Stdout is the extraction, bounded by the definition; stderr is never a
         // failure, its end kept and the rest written to this run's log.
         let log = super::limits::extraction_log(self, definition);
-        // Outside CI, a failure's whole error goes to a file of its own, which a built-in names in what it cuts.
-        let mut failure_log = super::failure_log::Pending::create(self.cache_base().ok(), definition, argv);
-        failure_log.tell(custom, &mut environment);
         // A built-in extractor's own process, run here, may hold only so much memory: its conventions' hooks run in
         // it, bounded by their cost budget in work but not in what CEL allocates. A container has its own limits.
         let memory = match (custom, &self.isolation) {
@@ -412,7 +409,8 @@ impl Runner {
             .map_err(|error| start_advice(definition, error))
             .map_err(|error| super::temporary::disk_advice(error, &parent))
         };
-        let output = output.map_err(|error| failure_log.record(definition["id"].as_str().unwrap_or_default(), error))?;
+        // Outside CI, a failure's whole error goes to a file of its own, which the failure names.
+        let output = output.map_err(|error| super::failure_log::recorded(self.cache_base().ok(), definition, argv, error))?;
         self.record_output(
             self.current.lock().expect("revision lock")["ref"].as_str().unwrap_or(""),
             &output.stdout,

@@ -363,8 +363,6 @@ pub fn program(cx: &Context, contract: &Contract, assembly: &str) -> Result<Valu
         ("DOTNET_NOLOGO".to_owned(), "1".to_owned()),
     ]);
     environment.extend(FIRST_RUN.map(|(name, value)| (name.to_owned(), value.to_owned())));
-    // What the program cuts from its helper's output says where the whole error is.
-    environment.insert(output::ERROR_LOG_VARIABLE.to_owned(), output::whole_error_place(cx));
     if Path::new(&executable).is_absolute() {
         let root = Path::new(&executable).parent().unwrap_or(Path::new(""));
         environment.insert("DOTNET_ROOT".into(), root.to_string_lossy().into_owned());

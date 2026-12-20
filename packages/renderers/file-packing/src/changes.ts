@@ -171,10 +171,13 @@ export function widestText(part: ChangePart): string {
   )
 }
 
-/** A change part as plain text, for measuring and for keys: `61 → 70 lines`, `+9 lines`, `+ Pre-release`. */
+/**
+ * A change part as plain text, for measuring, keys, tooltips and accessible names: `61 → 70 lines`, `+9 lines`, and a
+ * flag in words (`Pre-release added`), never a sign before it.
+ */
 export function changeText(part: ChangePart): string {
   const key = 'key' in part && part.key ? `${part.key} ` : ''
-  if (part.type === 'flag') return `${part.gained ? '+' : '−'} ${part.flag}`
+  if (part.type === 'flag') return `${part.flag} ${part.gained ? 'added' : 'removed'}`
   if (part.type === 'delta') return `${key}${part.delta}`
   return `${key}${part.before} → ${part.after}${part.unit ? ` ${part.unit}` : ''}`
 }

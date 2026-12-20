@@ -129,13 +129,19 @@ test('the diff keeps removed files where they were and marks every change', asyn
   await expect(removed).toHaveAttribute('aria-label', /Removed/u)
   await expect(removed.locator('.fp-emphasis.removed')).toHaveCount(1)
   await expect(renderer.frame.locator('[data-entity-id="file:src/search/rank.ts"] .fp-emphasis.added')).toHaveCount(1)
-  await expect(renderer.frame.locator('.fp-labels .pk-status-part.modified').first()).toBeVisible()
   // A modified file's status line names how its size changed, in place of `Modified`: old → new where that fits, else
   // the difference alone.
   const status = (id: string) => renderer.frame.locator(`.fp-labels [data-label-for="${id}"] .fp-status`)
   await expect(status('file:src/api/client.ts')).toHaveText(/2\.4 KB → 4\.8 KB/u)
   await expect(status('file:README.md')).toHaveText(/\+340 B/u)
   await expect(renderer.frame.locator('.fp-labels .fp-status', {hasText: 'Modified'})).toHaveCount(0)
+  // Words that state the change draw no icon; a word (`Removed`) follows its change's circled icon, never a text glyph.
+  await expect(status('file:src/api/client.ts').locator('.pk-svg-icon')).toHaveCount(0)
+  const removedStatus = status('file:src/vendor/moment.js')
+  await expect(removedStatus.locator('.pk-status-part.removed .pk-svg-icon[data-icon="removed"]')).toHaveCount(1)
+  await expect(removedStatus.locator('text')).toHaveText('Removed')
+  // A circle too small for its line shows its icon alone, never a glyph in text.
+  await expect(renderer.frame.locator('.fp-labels .fp-glyph text')).toHaveCount(0)
 })
 
 // The skill's frame review, as a regression: 2% steps through this repository's own tree there and back, every

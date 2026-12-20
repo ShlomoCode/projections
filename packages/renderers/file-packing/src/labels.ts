@@ -11,7 +11,6 @@ import {
   statusLineRadius,
   folderArc,
   folderNameRadius,
-  glyphEms,
   glyphPadding,
   leastFitted,
   nameBoxPadding,
@@ -20,6 +19,7 @@ import {
   namePadding,
   nameRadius,
   statusAdvance,
+  statusIcon,
   statusHalfLine,
   statusLinePadding,
   statusPartGap,
@@ -72,27 +72,36 @@ function namedGlyphY(r: number, font: number): number {
 }
 
 /**
- * The words a status line draws after each status part's glyph: its word (`Added`), or for a modified item what
- * changed in it (`61 → 70 lines`), when `changes` names any, in place of `Modified`. Each change is measured at its
- * widest (`widestText`): a difference a held pane draws as its side's value, so a line placed fits there too.
+ * The words a status line draws for each status part: its word (`Added`), or for a modified item what changed in it
+ * (`61 → 70 lines`), when `changes` names any, in place of `Modified`. Each change is measured at its widest
+ * (`widestText`): a difference a held pane draws as its side's value, so a line placed fits there too.
  */
 export function statusWords(row: Circle['row'], changes: readonly ChangePart[]): string[] {
-  return statusPhrases(row, changes).map(phrase => phrase.join(' '))
-}
-
-/** Each status part's words: its word alone, or for a modified item each change it names, apart. */
-function statusPhrases(row: Circle['row'], changes: readonly ChangePart[]): string[][] {
-  return statusParts(row).map(part => (part.status === 'modified' && changes.length ? changes.map(widestText) : [part.label]))
+  return statusParts(row).map(part => (part.status === 'modified' && changes.length ? changes.map(widestText).join(' ') : part.label))
 }
 
 /**
- * Width of a status line in CSS px, estimated from the label size (sans, about 0.56 em per character). Each status part
- * after the first, and each change after the first, is drawn `statusPartGap` after the one before it.
+ * The pieces a status line draws, as `StatusLine` does: each status part's word after its change's icon; or for a
+ * modified item each change it names, a value's change without an icon (it states the change), a flag gained or lost
+ * by name after its icon.
+ */
+function statusPieces(row: Circle['row'], changes: readonly ChangePart[]): {text: string; icon: boolean}[] {
+  return statusParts(row).flatMap(part =>
+    part.status === 'modified' && changes.length
+      ? changes.map(change => (change.type === 'flag' ? {text: change.flag, icon: true} : {text: widestText(change), icon: false}))
+      : [{text: part.label, icon: true}],
+  )
+}
+
+/**
+ * Width of a status line in CSS px, its words estimated from the label size (sans, about 0.56 em per character), each
+ * piece's icon and its gap where it has one (`statusIcon`), and `statusPartGap` between pieces.
  */
 export function statusWidth(row: Circle['row'], font: number, changes: readonly ChangePart[] = []): number {
-  const phrases = statusPhrases(row, changes)
-  const width = (phrase: readonly string[]) => (phrase.join('').length + 2) * font * statusAdvance + (phrase.length - 1) * statusPartGap
-  return phrases.reduce((sum, phrase) => sum + width(phrase), 0) + (phrases.length - 1) * statusPartGap
+  const pieces = statusPieces(row, changes)
+  const width = ({text, icon}: {text: string; icon: boolean}) =>
+    text.length * font * statusAdvance + (icon ? font * (statusIcon.size + statusIcon.gap) : 0)
+  return pieces.reduce((sum, piece) => sum + width(piece), 0) + (pieces.length - 1) * statusPartGap
 }
 
 /** Chord length of a circle of radius `r` at distance `y` from its centre. */
@@ -186,7 +195,8 @@ interface StatusCandidate {
 function statusCandidates(circle: Circle, named: boolean, font: number, changes: ChangeWordings): StatusCandidate[] {
   const {r} = circle
   const {filledLine, namedGlyph, unnamedGlyph, folderLine, folderGlyph} = statusPlacement
-  const glyph = statusParts(circle.row).length * font * glyphEms + glyphPadding
+  const icons = statusParts(circle.row).length
+  const glyph = icons * font * statusIcon.size + (icons - 1) * statusPartGap + glyphPadding
   // A line at `y` in each wording whose width `fits`, most complete first.
   const lines = (y: number, fits: (width: number) => boolean): StatusCandidate[] =>
     lineWordings(changes).flatMap(([wording, parts]) => {
@@ -209,9 +219,9 @@ function statusCandidates(circle: Circle, named: boolean, font: number, changes:
  * Which circles are labelled, and where change status goes. A file's name
  * goes across its middle when it fits, a folder's along the top of its
  * outline when it fits a 110° arc (abbreviated when it doesn't). Status
- * goes in a band reserved inside the circle (`+ Added` below a file's name, at
+ * goes in a band reserved inside the circle (its icon and `Added` below a file's name, at
  * the bottom of a folder; for a modified item, what changed in it as
- * `changesOf` names it, `~ 61 → 70 lines`), or as its glyph alone where the
+ * `changesOf` names it, `61 → 70 lines`), or as its icon alone where the
  * band doesn't fit.
  * Names are placed first (shallow folders, then larger files), then status;
  * anything that would overlap text already placed is left out or falls back

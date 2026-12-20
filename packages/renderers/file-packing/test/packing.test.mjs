@@ -329,7 +329,7 @@ test("a modified file's status line names how its size changed, and a settings k
   assert.deepEqual(
     wordings('k', 'bytes', 'kind', () => flagged),
     {
-      full: ['weight 1 → 2', '− hidden', '+ secret'],
+      full: ['weight 1 → 2', 'hidden removed', 'secret added'],
       compact: ['weight +1'],
     },
   )
@@ -377,35 +377,39 @@ test('a status line is measured at its widest: a difference a held pane draws as
   assert.deepEqual(statusWords(row, [delta]), ['1,000,000,000 B'])
 })
 
-test('a status line is measured with the gap drawn between its changes', async () => {
-  const {statusAdvance, statusPartGap} = await import('../node_modules/.cache/test/constants.js')
+test('a status line is measured with the gap drawn between its changes, a flag after its change icon', async () => {
+  const {statusAdvance, statusIcon, statusPartGap} = await import('../node_modules/.cache/test/constants.js')
   const row = {id: 's', status: 'modified', before: {id: 's', kind: 'setting', label: 's'}, after: {id: 's', kind: 'setting', label: 's'}}
   const changes = [
     {type: 'flag', flag: 'Secret', gained: true},
     {type: 'flag', flag: 'Beta', gained: false},
   ]
-  const characters = changes.reduce((sum, change) => sum + changeText(change).length, 0)
-  // The glyph and its space, each change's text, and the gap `StatusLine` draws between the two changes.
-  assert.equal(statusWidth(row, 12, changes), (characters + 2) * 12 * statusAdvance + statusPartGap)
+  // Each flag's name after its icon (no sign), and the gap `StatusLine` draws between the two.
+  const icon = 12 * (statusIcon.size + statusIcon.gap)
+  assert.equal(statusWidth(row, 12, changes), 'SecretBeta'.length * 12 * statusAdvance + 2 * icon + statusPartGap)
+  // A value's change states itself: no icon.
+  const value = [{type: 'value', before: '61', after: '70', unit: 'lines'}]
+  assert.equal(statusWidth(row, 12, value), changeText(value[0]).length * 12 * statusAdvance)
 })
 
 /**
  * A modified file names its change as fully as its circle fits: old → new on a large one, its size's difference on a
- * smaller one, and its glyph, below its name, where neither fits; never `Modified` alone.
+ * smaller one, and its icon, below its name, where neither fits; never `Modified` alone.
  */
-test('a modified file takes the most complete wording that fits, else its glyph below its name', () => {
+test('a modified file takes the most complete wording that fits, else its icon below its name', () => {
   const row = {id: 'f', status: 'modified', before: {id: 'f', kind: 'file', label: 'f'}, after: {id: 'f', kind: 'file', label: 'f'}}
   const circle = r => ({id: 'f', row, x: 0, y: 0, r, value: 1, depth: 1, filled: true, local: 1, opacity: 1})
   const changes = () => ({
-    full: [{type: 'value', before: '2.1 KB', after: '2.4 KB'}],
-    compact: [{type: 'delta', delta: '+340 B', values: {type: 'value', before: '2.1 KB', after: '2.4 KB'}}],
+    full: [{type: 'value', before: '12.1 KB', after: '12.4 KB'}],
+    compact: [{type: 'delta', delta: '+12,340 B', values: {type: 'value', before: '12.1 KB', after: '12.4 KB'}}],
   })
   const placed = r => placeLabels([circle(r)], new Map([['f', 'README.md']]), 7.44, 12, changes).get('f')
   assert.deepEqual([placed(90).status, placed(90).wording], ['line', 'full'])
   assert.deepEqual([placed(42).status, placed(42).wording], ['line', 'compact'])
+  // Where neither wording fits, its icon alone.
   const tight = placed(31)
   assert.equal(tight.status, 'glyph')
-  assert.ok(tight.statusY > tight.labelY, `the glyph sits below the lifted name (${tight.statusY}, ${tight.labelY})`)
+  assert.ok(tight.statusY > tight.labelY, `the icon sits below the lifted name (${tight.statusY}, ${tight.labelY})`)
 })
 
 test("kinds take the definition's colors as theme tokens, and the rest the most distinct free slots", async () => {

@@ -188,7 +188,7 @@ export function FilePackingRenderer(props: RendererProps<typeof accepts>) {
               onFocus={focus}
               onBlur={unfocus}
             >
-              <Circles drawn={drawn} selectedId={selectedId} arcIds={doc.arcIds} />
+              <Circles drawn={drawn} selectedId={selectedId} arcIds={doc.arcIds} font={font} />
             </svg>
             {tip && (
               <Tooltip

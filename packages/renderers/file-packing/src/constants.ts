@@ -181,6 +181,8 @@ export const leastFitted = 3
  */
 export const statusAdvance = 0.56
 export const statusPartGap = 8
+/** A status's change icon (the kit's `statusIcons`), in ems of the label size: its size, and the gap before its word. */
+export const statusIcon = {size: 1, gap: 0.3}
 /** A filled circle is named from this radius, the chord measured this many ems below its centre, less this padding. */
 export const nameRadius = 20
 export const nameChordDepth = 0.6
@@ -188,9 +190,8 @@ export const namePadding = 6
 /** A folder is named along its outline from this radius, on an arc of 110 degrees: 1.92 of its radius long. */
 export const folderNameRadius = 24
 export const folderArc = 1.92
-/** Room around a status line, and a status glyph's width per part (ems) and padding, CSS px. */
+/** Room around a status line, and around a status's icons alone, CSS px. */
 export const statusLinePadding = 6
-export const glyphEms = 0.7
 export const glyphPadding = 4
 /**
  * Where a changed circle's status may go and from what radius: a filled circle's status line (its chord measured

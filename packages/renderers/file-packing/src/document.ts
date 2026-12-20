@@ -172,7 +172,7 @@ export function sizeWords(
 
 /**
  * A circle's change in words, for its tooltip and accessible name: a file's size change (`+340 B (was 2.1 KB)`); a
- * weighted hierarchy's item's every change (`hidden → pre-release, + Secret`), as its weight is rarely what changed.
+ * weighted hierarchy's item's every change (`hidden → pre-release, Secret added`), as its weight is rarely what changed.
  * A file says the change its status line names, as that line is hidden from assistive technology, where its sizes
  * read the same rounded (`31.6 KB`) and the line names the exact bytes (`32,387 → 32,397 B`), or where what its
  * circles are sized by didn't change.

@@ -1,158 +1,13 @@
 import {memo, useEffect, type CSSProperties, type KeyboardEvent} from 'react'
-import {classifyChange, isDrawn, otherToken, statusParts} from '@githubnext/projections-renderer-kit'
-import {categoryOf, changedValueOf, identifier, statusOf} from '@githubnext/projections-renderer-sdk/presentation'
+import {classifyChange, isDrawn, otherToken} from '@githubnext/projections-renderer-kit'
+import {categoryOf, identifier} from '@githubnext/projections-renderer-sdk/presentation'
 import type {Circle} from './transition.js'
-import {plainBorderProps, useHeldPane, useSelectControl} from '@githubnext/projections-renderer-kit/react'
-import {flagLimit, flagDotMetrics, offsetRing, offsetRingShare, removedGhostFade, ringClearance, statusPartGap} from './constants.js'
-import {changeText, type ChangePart, type ValueChangePart} from './changes.js'
+import {plainBorderProps, useSelectControl} from '@githubnext/projections-renderer-kit/react'
+import {flagLimit, flagDotMetrics, offsetRing, offsetRingShare, removedGhostFade, ringClearance} from './constants.js'
+import type {ChangePart} from './changes.js'
+import {StatusGlyph, StatusLine} from './status.js'
 import type {Ink} from './ink.js'
 import type {MutedPaint} from './accent.js'
-
-/**
- * One change a modified item's status line names (`circleChanges`): an old value struck through and its new one; a
- * value's difference alone (`+340 B`); or a flag gained or lost, its sign before it. All unpainted, as the kit's
- * `ValueText paint={false}` is: the circle's change ring is drawn around them, and change colors never nest. A held
- * pane shows its own side's value alone, and the flags its side has.
- */
-function ChangeSpans({part, pane}: {part: ChangePart; pane: 'before' | 'after' | undefined}) {
-  if (part.type === 'flag') {
-    // A held pane shows the flags its side has: a gained flag in After, a lost one in Before.
-    if (!pane) {
-      return (
-        <>
-          <tspan className="fp-change-sign">{part.gained ? '+ ' : '− '}</tspan>
-          <tspan className={part.gained ? 'fp-change-now' : 'fp-change-was'}>{part.flag}</tspan>
-        </>
-      )
-    }
-    if (pane !== (part.gained ? 'after' : 'before')) {
-      return null
-    }
-    return <tspan className="fp-change-now">{part.flag}</tspan>
-  }
-  if (part.type === 'delta' && !pane) {
-    return <tspan className="fp-change-now">{changeText(part)}</tspan>
-  }
-  return <ValueSpans part={part.type === 'delta' ? part.values : part} pane={pane} />
-}
-
-/** A changed value as `ChangeSpans` draws it: what it is (`weight`), the old value struck through, the new, its unit. */
-function ValueSpans({part, pane}: {part: ValueChangePart; pane: 'before' | 'after' | undefined}) {
-  const key = part.key ? <tspan className="fp-change-key">{`${part.key} `}</tspan> : null
-  const unit = part.unit ? <tspan className="fp-change-key">{` ${part.unit}`}</tspan> : null
-  if (pane) {
-    return (
-      <>
-        {key}
-        <tspan className="fp-change-now">{pane === 'before' ? part.before : part.after}</tspan>
-        {unit}
-      </>
-    )
-  }
-  return (
-    <>
-      {key}
-      <tspan className="fp-change-was">{part.before}</tspan>
-      <tspan className="fp-change-sign"> → </tspan>
-      <tspan className="fp-change-now">{part.after}</tspan>
-      {unit}
-    </>
-  )
-}
-
-/**
- * A change's status as one centred line (`+ Added`), for a circle's reserved status band. A modified item's line names
- * what changed in it (`~ 61 → 70 lines`) in place of `Modified`, marked as that item's change (the SDK's
- * `changedValueOf`); the line names the item whose status it is (`statusOf`), as it is drawn apart from its circle.
- */
-function StatusLine({
-  id,
-  row,
-  changes,
-  emphasis,
-  y,
-  marks,
-}: {
-  id: string
-  row: Circle['row']
-  changes: readonly ChangePart[]
-  emphasis: number
-  y: number
-  marks: Readonly<Record<string, string>>
-}) {
-  const pane = useHeldPane()
-  const parts = isDrawn(emphasis) ? statusParts(row) : []
-  if (!parts.length) return null
-  return (
-    <text
-      y={y}
-      textAnchor="middle"
-      dominantBaseline="central"
-      className="pk-svg-status fp-status"
-      opacity={Math.min(1, emphasis)}
-      aria-hidden="true"
-      {...statusOf([id])}
-      {...marks}
-    >
-      {parts.map((part, index) =>
-        part.status === 'modified' && changes.length ? (
-          <tspan key={part.status} dx={index ? statusPartGap : 0}>
-            <tspan className={`pk-status-part ${part.status}`} data-change-status={part.status}>{`${part.glyph} `}</tspan>
-            <tspan {...(pane ? {} : changedValueOf([id]))}>
-              {changes.map((change, at) => (
-                <tspan key={changeText(change)} dx={at ? statusPartGap : 0}>
-                  <ChangeSpans part={change} pane={pane} />
-                </tspan>
-              ))}
-            </tspan>
-          </tspan>
-        ) : (
-          <tspan
-            key={part.status}
-            className={`pk-status-part ${part.status}`}
-            data-change-status={part.status}
-            dx={index ? statusPartGap : 0}
-          >
-            {`${part.glyph} ${part.label}`}
-          </tspan>
-        ),
-      )}
-    </text>
-  )
-}
-
-/** A change's glyph alone (`+`, `−`, `~`, `→`), for a circle too small for its status line. */
-function StatusGlyph({
-  row,
-  emphasis,
-  y,
-  marks,
-}: {
-  row: Circle['row']
-  emphasis: number
-  y: number
-  marks: Readonly<Record<string, string>>
-}) {
-  const parts = isDrawn(emphasis) ? statusParts(row) : []
-  if (!parts.length) return null
-  return (
-    <text
-      y={y}
-      textAnchor="middle"
-      dominantBaseline="central"
-      className="pk-svg-status fp-glyph"
-      opacity={Math.min(1, emphasis)}
-      aria-hidden="true"
-      {...marks}
-    >
-      {parts.map(part => (
-        <tspan key={part.status} className={`pk-status-part ${part.status}`} data-change-status={part.status}>
-          {part.glyph}
-        </tspan>
-      ))}
-    </text>
-  )
-}
 
 /** A flag a leaf carries (`data.flags`) as drawn: its key and its palette paint. */
 export interface DrawnFlag {
@@ -291,7 +146,18 @@ export const drawMark = 'file-packing:draw'
  * each circle's accessible name carries both. Memoized: hover and tooltips never redraw the circles.
  */
 export const Circles = memo(
-  ({drawn, selectedId, arcIds}: {drawn: readonly Drawn[]; selectedId: string | null; arcIds: ReadonlyMap<string, string>}) => {
+  ({
+    drawn,
+    selectedId,
+    arcIds,
+    font,
+  }: {
+    drawn: readonly Drawn[]
+    selectedId: string | null
+    arcIds: ReadonlyMap<string, string>
+    /** The label size (CSS px), which status icons are drawn at. */
+    font: number
+  }) => {
     const selectControl = useSelectControl()
     useEffect(() => {
       performance.mark(drawMark)
@@ -383,6 +249,8 @@ export const Circles = memo(
                 const marks = accent && circle.category !== undefined ? categoryOf(id, circle.category) : {}
                 // Status words are the category's only where they lie on its fill: elsewhere they keep their change's hue.
                 const statusMarks = statusOnFill ? marks : {}
+                // On its fill, in its label's accent: a fading ghost's status keeps its change's hue.
+                const onFill = statusOnFill && accent !== undefined
                 return (
                   <g
                     key={id}
@@ -423,9 +291,20 @@ export const Circles = memo(
                         </text>
                       ))}
                     {status === 'line' && (
-                      <StatusLine id={id} row={row} changes={changes} emphasis={emphasis} y={statusY} marks={statusMarks} />
+                      <StatusLine
+                        id={id}
+                        row={row}
+                        changes={changes}
+                        emphasis={emphasis}
+                        y={statusY}
+                        font={font}
+                        onFill={onFill}
+                        marks={statusMarks}
+                      />
                     )}
-                    {status === 'glyph' && <StatusGlyph row={row} emphasis={emphasis} y={statusY} marks={statusMarks} />}
+                    {status === 'glyph' && (
+                      <StatusGlyph id={id} row={row} emphasis={emphasis} y={statusY} font={font} onFill={onFill} marks={statusMarks} />
+                    )}
                   </g>
                 )
               },

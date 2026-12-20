@@ -16,7 +16,7 @@ test.use({...devices['Desktop Chrome']})
 const findings = (results: readonly CheckResult[]) =>
   results.map(({durationMs: _, ...result}) => {
     const details = result.details.filter(detail => !detail.startsWith('Switching '))
-    return {...result, details, status: details.length || result.status !== 'fail' ? result.status : 'pass'}
+    return {...result, details, status: details.length || !result.details.length ? result.status : 'pass'}
   })
 
 for (const scenario of ['graph/module-graph-layered-now', 'graph/module-graph-layered']) {

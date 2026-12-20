@@ -55,11 +55,11 @@ links:
 
 ## Decision
 
-Every network access Projections starts is part of an obviously remote command
-or sits behind a named flag or setting, through one lint-enforced gate.
-`--trust` isn't network permission: built-ins declare `execution.network`. The
-CLI prints a line before each access, and hosts label results that came from the
-network. One `--offline` switch turns every gated access off.
+Every network access the Projections CLI and hosts start is part of an obviously
+remote command or sits behind a named flag or setting, through one lint-enforced
+gate. `--trust` isn't network permission: built-ins declare `execution.network`.
+The CLI prints a line before each access, and hosts label results that came from
+the network. One `--offline` switch turns every gated access off.
 
 ## Why
 
@@ -77,6 +77,11 @@ asked for it by name, been told as it happened, and been able to turn it off.
   The one exception is the fetches a partial clone makes anyway. Every gated
   access goes through one module in the CLI, which the process runner enforces
   and a lint checks, so the list can't grow by accident.
+- The GitHub Action is outside the CLI's gate: it runs in CI, which is remote by
+  name, and downloads and verifies the CLI before there is a CLI to gate
+  anything. Its workflow file and log show its network use,
+  `PROJECTIONS_OFFLINE` doesn't apply to its bootstrap, and the CLI it then runs
+  honors `--offline` like any other.
 - Trust isn't network: `--trust` lets repository code and ecosystem tools run. A
   built-in declares, for its inputs, whether it needs the network, and a mode
   that calls a live service requires `execution.network: true` in the

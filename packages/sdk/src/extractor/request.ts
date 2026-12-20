@@ -8,6 +8,7 @@ import {join, sep} from 'node:path'
 import {isatty} from 'node:tty'
 import type {Definition, Extraction, ExtractorRequest} from '@githubnext/projections-schemas'
 import {quoted, say} from './messages.ts'
+import {reportFailures} from './report.ts'
 import {PROTOCOL_VERSION} from './result.ts'
 import {anchorName, byBytes, globExpression, recordAnchor, requireInScope} from './subject.ts'
 import {type TokenEstimate, estimateTokens} from './tokens.ts'
@@ -167,7 +168,7 @@ export class Request {
    */
   subjectExists(path: string): boolean {
     const name = anchorName(path)
-    requireInScope(name, this.project, this.repository.scope)
+    requireInScope(name, this.project, this.repository)
     const files = this.#listing()
     const exists = !name || files.some(file => file === name || file.startsWith(`${name}/`))
     recordAnchor(name, exists)
@@ -182,7 +183,7 @@ export class Request {
    */
   subjectMatches(pattern: string): boolean {
     const name = anchorName(pattern, {glob: true})
-    requireInScope(name, this.project, this.repository.scope, {glob: true})
+    requireInScope(name, this.project, this.repository, {glob: true})
     const files = this.#listing()
     const expression = globExpression(name)
     const matches = files.some(file => expression.test(file))
@@ -253,6 +254,8 @@ export class Request {
  * with a clear message when there is none, it isn't JSON or it speaks another protocol version.
  */
 export function readRequest(fd = 0): Request {
+  // An extractor reads its request from stdin; from there on, an error it doesn't catch is its failure report.
+  if (fd === 0) reportFailures()
   if (isatty(fd)) {
     throw new Error(say('noRequest'))
   }

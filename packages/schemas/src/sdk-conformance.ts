@@ -41,10 +41,24 @@ export const sdkFamilies: readonly SdkFamily[] = [
       'A request (or text) and a revision; the accessors, subject checks, warnings, failure or extraction it gives, or the shared message it fails with.',
   },
   {
+    name: 'scope-globs',
+    tier: 'core',
+    cases: 'sdk/scope-globs.json',
+    description:
+      "Protocol cases whose request declares its scope with globs: the subject anchors it holds, as the runner's own matcher answers, and those it doesn't. Generated from the runner's matcher.",
+  },
+  {
     name: 'round-trip',
     tier: 'core',
     cases: 'sdk/round-trip.json',
     description: "A request or an extraction using every property, decoded into the SDK's types and encoded again, unchanged.",
+  },
+  {
+    name: 'failures',
+    tier: 'core',
+    cases: 'sdk/failures.json',
+    description:
+      'An extractor that ends with an error, raised as its language raises one; the failure report it writes and its exit status.',
   },
   {
     name: 'contract',

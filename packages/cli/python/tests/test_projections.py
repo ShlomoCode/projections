@@ -113,6 +113,20 @@ class ExtractionTest(unittest.TestCase):
         ]:
             with self.subTest(message=message), self.assertRaisesRegex(error, message):
                 call()
+        # A duplicate ID names both items, so a reader can find the two declarations.
+        located = {**entity, "evidence": [{"kind": "source", "source": "src/a.ts", "location": {"line": 3}}]}
+        with self.assertRaisesRegex(ValueError, r'"A" \(src/a\.py:3\)'):
+            whole = {**entity, "evidence": [{"kind": "source", "source": "src/a.py", "location": {"line": 3.0}}]}
+            extraction(entities=[whole], relationships=[{"id": "a", "kind": "k", "from": "a", "to": "a"}])
+        # Malformed evidence is the runner's to report: with unique IDs, nothing here reads it.
+        for evidence in [{}, [None], [{"kind": "source", "source": "a.py", "location": 3}]]:
+            extraction(entities=[{**entity, "evidence": evidence}])
+        with self.assertRaises(ValueError) as raised:
+            extraction(entities=[located], relationships=[{"id": "a", "kind": "k", "from": "a", "to": "a"}])
+        self.assertEqual(
+            str(raised.exception),
+            'Two items have the id "a": "A" (src/a.ts:3) and "a" \u2192 "a"; entities and relationships share one set of IDs',
+        )
 
     def test_leaves_the_callers_items_alone(self):
         entities = {"a": {"kind": "k", "label": "A"}}

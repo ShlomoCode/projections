@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 mod custom;
+mod fonts;
 mod pr_artifact;
 
 use custom::custom_renderer;
@@ -134,6 +135,7 @@ fn builtin_renderers(document: &Value, nested: &Nested) -> Result<(Value, serde_
     );
     let manifests = catalog["renderers"].as_array().cloned().unwrap_or_default();
     let names = needed(&manifests, document, nested);
+    let fonts = fonts::of_script(&text_asset("export/page.js")?);
     let kept: Vec<Value> = manifests
         .into_iter()
         .filter(|manifest| manifest["name"].as_str().is_some_and(|name| names.contains(name)))
@@ -144,7 +146,8 @@ fn builtin_renderers(document: &Value, nested: &Nested) -> Result<(Value, serde_
             .as_str()
             .filter(|name| crate::headless::asset_path(name) && !name.contains('/'))
             .context("The Inspector's renderers/index.json names an invalid renderer")?;
-        documents.insert(name.to_owned(), json!(packed(&asset(&format!("renderers/{name}/index.html"))?)?));
+        let html = text_asset(&format!("renderers/{name}/index.html"))?;
+        documents.insert(name.to_owned(), json!(packed(fonts::shared(&html, &fonts).as_bytes())?));
     }
     catalog["renderers"] = Value::Array(kept);
     Ok((catalog, documents))

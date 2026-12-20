@@ -174,11 +174,16 @@ const knownIssues: Record<string, Partial<Record<CheckId, string | ScopedIssue>>
       {'link-shape': graphMovingShape},
     ]),
   ),
-  'graph/identical-timeouts': {
-    'link-shape': movingShape(
-      "Switching scope, a containment link into an identical-jobs summary card is carried against the card's box as laid out, not as drawn while it moves: its end leaves the card, and the arrowhead falls back to a straight line from the route's start.",
-    ),
-  },
+  ...Object.fromEntries(
+    ['identical-timeouts', 'identical-timeouts-by-task'].map(id => [
+      `graph/${id}`,
+      {
+        'link-shape': movingShape(
+          "Switching scope, a containment link into an identical-jobs summary card is carried against the card's box as laid out, not as drawn while it moves: its end leaves the card, and the arrowhead falls back to a straight line from the route's start.",
+        ),
+      },
+    ]),
+  ),
   ...Object.fromEntries(
     ['column-defaults', 'enum-value'].map(id => [
       `database/${id}`,

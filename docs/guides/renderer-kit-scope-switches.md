@@ -52,8 +52,9 @@ move and fails a renderer whose routes are square at rest when one turns
 diagonal while it moves. Move routes with the kit, never by blending their
 points:
 
-- `morphRoute(from, to, mix)` moves a square route corner by corner and draws
-  each frame as the kit drew it.
+- `morphRoute(from, to, mix)` moves a square route corner by corner, a jog only
+  one route has widening out of its run, and draws each frame with standard
+  quarter turns.
 - `followEndpoints(route, source, target)` carries a route with its cards, run
   by run, so it stays square and attached to both.
 - Where `routesMorph(from, to)` is false (say, one route leaves its card

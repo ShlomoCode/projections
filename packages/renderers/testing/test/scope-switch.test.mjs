@@ -26,6 +26,15 @@ test('an item drawn at its new place for a frame, then back where it was before 
   assert.deepEqual(jumpedItems(path([100, 300, 100, ...glide(100, 300, 25)]), viewport), [{item: 'row', px: 200, ms: 0}])
 })
 
+test('an item that fades out where it was and back in where it goes, drawn in no frame between, is drawn again, not moved', () => {
+  const frames = [100, 100, undefined, undefined, 300, 300].map((y, index) => ({
+    ms: index * 40,
+    items: y === undefined ? {} : {row: [10, y, 200, 30]},
+  }))
+  assert.deepEqual(jumpedItems(frames, viewport), [])
+  assert.deepEqual(jumpedItems(path([100, 100, 300, 300], 40), viewport), [{item: 'row', px: 200, ms: 40}], 'drawn in each frame, it jumps')
+})
+
 test('only items in view at either end that move at least a few pixels are read', () => {
   assert.deepEqual(jumpedItems(path([100, 104]), viewport), [], 'a nudge is no move')
   assert.deepEqual(jumpedItems(path([900, 1400]), viewport), [], 'out of view at both ends')

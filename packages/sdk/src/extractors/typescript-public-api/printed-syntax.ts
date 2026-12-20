@@ -29,6 +29,12 @@ export function elementKey(ts: typeof TypeScript, element: Node): MemberKey | un
   return `${isStatic ? 'static' : 'instance'} ${name}`
 }
 
+/** Whether a class's member belongs to its value, the class itself: a constructor, or a static member. */
+export function valueSide(ts: typeof TypeScript, element: Node): boolean {
+  if (ts.isConstructorDeclaration(element)) return true
+  return ts.canHaveModifiers(element) && (ts.getModifiers(element) ?? []).some(m => m.kind === ts.SyntaxKind.StaticKeyword)
+}
+
 /** A class's or interface's member's name, or none (a constructor, an index or call signature). */
 export function memberNameOf(ts: typeof TypeScript, node: Node): TypeScript.PropertyName | undefined {
   return ts.isClassElement(node) || ts.isTypeElement(node) ? node.name : undefined
@@ -40,14 +46,20 @@ export function elementsOf(ts: typeof TypeScript, statement: Node): readonly Nod
   return []
 }
 
-/** Whether a class has a member compared by where the class is declared: private (`private`, `#x`) or protected. */
-export function hasNominalMembers(ts: typeof TypeScript, declaration: TypeScript.ClassDeclaration): boolean {
-  return declaration.members.some(
-    member =>
-      (member.name !== undefined && ts.isPrivateIdentifier(member.name)) ||
-      (ts.canHaveModifiers(member) &&
-        (ts.getModifiers(member) ?? []).some(m => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword)),
-  )
+/**
+ * Whether a class has a member compared by where the class is declared: private (`private`, `#x`) or protected,
+ * including a constructor's parameter properties, which are instance members. With `instanceOnly`, as for a class
+ * exported only as a type, its constructors and statics, which aren't exported, don't count themselves.
+ */
+export function hasNominalMembers(ts: typeof TypeScript, declaration: TypeScript.ClassDeclaration, instanceOnly = false): boolean {
+  const restricted = (node: Node) =>
+    ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node) ?? []).some(m => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword)
+  return declaration.members.some(member => {
+    if (ts.isConstructorDeclaration(member) && member.parameters.some(restricted)) return true
+    if (instanceOnly && valueSide(ts, member)) return false
+    return (member.name !== undefined && ts.isPrivateIdentifier(member.name)) || restricted(member)
+  })
 }
 
 /** The name a member's name resolves to (`m`, `'m'` and `"m"` are one; `1` and `1.0` are one), or none when computed. */

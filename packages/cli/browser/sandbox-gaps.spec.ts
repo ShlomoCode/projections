@@ -193,7 +193,7 @@ for (const surface of surfaces) {
       tab
         .frames()
         .map(each => each.url())
-        .filter(url => url.startsWith(remote)),
+        .filter(url => URL.canParse(url) && new URL(url).origin === new URL(remote).origin),
     ).toEqual([])
   })
 }

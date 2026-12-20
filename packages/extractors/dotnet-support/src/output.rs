@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(summary_first(whole).unwrap(), "System.InvalidOperationException: it failed\n");
         let cx = context();
         let failure = Failure {
-            message: "dotnet exited with exit status: 1".into(),
+            message: "dotnet exited with exit code 1".into(),
             stdout: vec![],
             stderr: whole.as_bytes().to_vec(),
         };

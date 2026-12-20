@@ -305,7 +305,7 @@ mod tests {
         let error = helper_summary_first(
             &cx,
             Failure {
-                message: "dotnet exited with exit status: 1".into(),
+                message: "dotnet exited with exit code 1".into(),
                 stdout: vec![],
                 stderr: stderr.as_bytes().to_vec(),
             }

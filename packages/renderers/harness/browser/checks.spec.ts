@@ -76,7 +76,7 @@ const scopeJumps: Record<string, string> = {
   ...Object.fromEntries(
     ['delivery', 'fanout', 'many', 'pipeline', 'release', 'steps', 'wide'].map(id => [`github-actions/${id}`, actionsScopeJump]),
   ),
-  ...Object.fromEntries(['aspire-ordering', 'long-identifiers'].map(id => [`graph/${id}`, graphScopeJump])),
+  ...Object.fromEntries(['aspire-ordering', 'long-identifiers', 'service-containers'].map(id => [`graph/${id}`, graphScopeJump])),
   'graph/large-workspace':
     "Past the graph canvas's entity limit, switching scope draws some cards and relationships at their new places for a frame before the move draws them back where they were; not yet investigated.",
   'database/laravel-helpdesk':
@@ -167,6 +167,7 @@ const knownIssues: Record<string, Partial<Record<CheckId, string | ScopedIssue>>
   'graph/go-request-flows-band': {'link-craft': canvasBoundaries},
   'graph/module-architecture-now': {'link-craft': canvasBoundaries},
   'graph/openrewrite-junit5-migration': {'link-craft': canvasBoundaries},
+  'graph/service-containers': {'link-craft': canvasBoundaries},
   'graph/terraform-database-replacement': {'link-craft': canvasBoundaries},
   'graph/terraform-modules-nat-per-az': {'link-craft': canvasBoundaries},
   'graph/terraform-plan-snapshot': {'link-craft': canvasBoundaries},

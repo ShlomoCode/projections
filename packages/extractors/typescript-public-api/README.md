@@ -246,7 +246,20 @@ top in a custom extractor, without forking or patching the built-in.
   `typescript-public-api/members` (`TYPESCRIPT_PUBLIC_API.MEMBERS`, each class's
   and interface's public members). Put a stage of your own before or after one
   of them, or replace or remove one, with `before`, `after`, `replace` and
-  `without`.
+  `without`. A stage that sets `context.metadata.limitations` adds to the
+  built-in's.
+- **The printed declaration.** `printed(options)`, after `members`
+  (`defaults().after(TYPESCRIPT_PUBLIC_API.MEMBERS, printed())`), records each
+  entity's declaration as TypeScript's declaration emit prints it, as
+  `contract.printed`: the re-export hops from its entry point (a hop to one of
+  the package's own modules written `"<module>"`), then every declaration merged
+  into it, without comments or the members drawn as entities of their own. A
+  change no other fact shows, such as a re-export made `export type` or a merged
+  namespace's value side, changes it, and `api-compatibility` reports it as
+  `unknown` ([decision 0043](../../../.decisions/0043-public-api-fidelity.md)).
+  Its options `unions` and `members` (both on) order union members and members
+  by name, so a reordering doesn't change the text. `defaults()` doesn't include
+  it yet: a release that reads the fact comes first.
 - **Changing the API.** A stage after `exports` can filter `api.exports`: an
   export left out there is never read, so an unresolved type or an error in its
   file no longer fails the extraction (an error outside the API's declarations

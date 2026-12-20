@@ -22,23 +22,24 @@ const inView = (box: Box, viewport: {width: number; height: number}) =>
   box[0] + box[2] > 0 && box[0] < viewport.width && box[1] + box[3] > 0 && box[1] < viewport.height
 
 /**
- * How an item crossed its path in a recording, as `[ms, share, frame]` (its share of the way along its longer axis, in
- * the recording's frame `frame`): in one step between two consecutive frames drawn within `motionJumpMs` of each other
- * (one that fades out where it was and back in where it goes, drawn in no frame between, is drawn again, not moved), from where it was (`motionBetween.from` of
+ * How an item crossed its path in a recording, as `[ms, share, frame, fading]` (its share of the way along its longer
+ * axis, in the recording's frame `frame`, and whether it is drawn fading): in one step between two frames drawn within
+ * `motionJumpMs` of each other (but for one drawn fading out where it was and fading back in where it goes, in no frame
+ * between, which is drawn again, not moved), from where it was (`motionBetween.from` of
  * the way, or less) to where it goes (`motionBetween.to`, or more), the gap between them, ms; 0 when it is drawn where
  * it goes before a later frame draws it back where it was (the new view shown at rest for a frame before the move);
  * undefined when it moved through the frames between, or crossed only between frames too far apart to tell.
  */
-function jumpMs(path: readonly (readonly [number, number, number])[]): number | undefined {
+function jumpMs(path: readonly (readonly [number, number, number, boolean])[]): number | undefined {
   let jumped: number | undefined
   let arrived = false
-  for (const [index, [ms, share, frame]] of path.entries()) {
+  for (const [index, [ms, share, frame, fading]] of path.entries()) {
     if (arrived && share <= motionBetween.from) return 0
     if (share >= motionBetween.to) arrived = true
     const previous = path[index - 1]
-    // Only from one recorded frame to the next: an item no frame between draws is drawn again there, not moved.
-    const adjacent = previous !== undefined && frame - previous[2] === 1
-    if (!previous || !adjacent || previous[1] > motionBetween.from || share < motionBetween.to || ms - previous[0] > motionJumpMs) continue
+    // Faded out where it was and back in where it goes, drawn in no frame between: drawn again, not moved.
+    const redrawn = previous !== undefined && frame - previous[2] > 1 && previous[3] && fading
+    if (!previous || redrawn || previous[1] > motionBetween.from || share < motionBetween.to || ms - previous[0] > motionJumpMs) continue
     jumped ??= ms - previous[0]
   }
   return jumped
@@ -63,7 +64,8 @@ export function jumpedItems(frames: readonly MotionFrame[], viewport: {width: nu
     const axis = Math.abs(dx) >= Math.abs(dy) ? 0 : 1
     const path = frames.flatMap((frame, index) => {
       const box = frame.items[item]
-      return box ? [[frame.ms, (box[axis] - was[axis]) / (now[axis] - was[axis]), index] as const] : []
+      const fading = frame.fading?.includes(item) ?? false
+      return box ? [[frame.ms, (box[axis] - was[axis]) / (now[axis] - was[axis]), index, fading] as const] : []
     })
     const ms = jumpMs(path)
     if (ms !== undefined) jumps.push({item, px: Math.round(Math.hypot(dx, dy)), ms: Math.round(ms)})

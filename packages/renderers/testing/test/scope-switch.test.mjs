@@ -30,9 +30,13 @@ test('an item that fades out where it was and back in where it goes, drawn in no
   const frames = [100, 100, undefined, undefined, 300, 300].map((y, index) => ({
     ms: index * 40,
     items: y === undefined ? {} : {row: [10, y, 200, 30]},
+    // Fading out on the frame before the gap, and in on the frame after it.
+    ...(index === 1 || index === 4 ? {fading: ['row']} : {}),
   }))
   assert.deepEqual(jumpedItems(frames, viewport), [])
-  assert.deepEqual(jumpedItems(path([100, 100, 300, 300], 40), viewport), [{item: 'row', px: 200, ms: 40}], 'drawn in each frame, it jumps')
+  // Drawn whole either side of a blank frame, it jumps: the view was drawn blank, and then the new one at once.
+  const blank = frames.map(({fading: _fading, ...frame}) => frame)
+  assert.deepEqual(jumpedItems(blank, viewport), [{item: 'row', px: 200, ms: 120}])
 })
 
 test('only items in view at either end that move at least a few pixels are read', () => {

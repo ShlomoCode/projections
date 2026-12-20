@@ -1,7 +1,8 @@
 // Where every item is drawn in each animation frame, from when a recording starts until it is read (for the probe's
 // `motionStart` and `motionRead`): what the `scope-switch` check reads a view change from.
 import type {MotionFrame} from '../types.js'
-import {motionBand, motionStillFrames} from '../constants.js'
+import {motionBand, motionFadingOpacity, motionStillFrames} from '../constants.js'
+import {effectiveOpacity, type OpacityCache} from './opacity.js'
 import {shownRoutes} from './routes.js'
 
 declare global {
@@ -24,11 +25,14 @@ function drawnAs(element: Element, id: string): string {
 /**
  * Every item drawn and visible (`data-entity-id`, each of its named drawings apart, see `drawnAs`, and the second of a
  * repeated one keyed `id#1`, and so on) within
- * `motionBand` viewports of the view, by its box on screen, CSS px: `[x, y, width, height]`.
+ * `motionBand` viewports of the view, by its box on screen, CSS px: `[x, y, width, height]`; and the keys of those drawn
+ * part-transparent, fading in or out (`motionFadingOpacity`).
  */
-function drawnItems(): Record<string, [number, number, number, number]> {
+function drawnItems(): Pick<MotionFrame, 'items' | 'fading'> {
   const items: Record<string, [number, number, number, number]> = {}
+  const fading: string[] = []
   const seen = new Map<string, number>()
+  const cache: OpacityCache = new Map()
   const [top, bottom] = [-innerHeight * motionBand, innerHeight * (1 + motionBand)]
   for (const element of document.querySelectorAll('[data-entity-id]')) {
     const entity = element.getAttribute('data-entity-id') ?? ''
@@ -39,9 +43,11 @@ function drawnItems(): Record<string, [number, number, number, number]> {
     if ((!width && !height) || y + height < top || y > bottom) continue
     // What no one sees (hidden, or wholly transparent until it fades in) isn't drawn anywhere yet.
     if (!element.checkVisibility({visibilityProperty: true, opacityProperty: true})) continue
-    items[repeat ? `${id}#${repeat}` : id] = [x, y, width, height]
+    const key = repeat ? `${id}#${repeat}` : id
+    items[key] = [x, y, width, height]
+    if (effectiveOpacity(element, cache) < motionFadingOpacity) fading.push(key)
   }
-  return items
+  return fading.length ? {items, fading} : {items}
 }
 
 /** Each routed link drawn now, by its key, as its path data (see `shownRoutes`). */
@@ -56,7 +62,7 @@ export function motionStart({routes = false}: {routes?: boolean} = {}): void {
   const frames: MotionFrame[] = []
   const start = performance.now()
   let handle = 0
-  const drawn = (ms: number): MotionFrame => (routes ? {ms, items: drawnItems(), routes: drawnRoutes()} : {ms, items: drawnItems()})
+  const drawn = (ms: number): MotionFrame => (routes ? {ms, ...drawnItems(), routes: drawnRoutes()} : {ms, ...drawnItems()})
   const record = (now: number) => {
     frames.push(drawn(now - start))
     handle = requestAnimationFrame(record)

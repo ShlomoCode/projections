@@ -328,6 +328,20 @@ func TestNumbersKeepTheirPrecision(t *testing.T) {
 	}
 }
 
+func TestPartsJoinRunsIntoALabel(t *testing.T) {
+	label, format, parts := Parts(LabelPart{"GET", Text}, LabelPart{" ", Text}, LabelPart{"/users", Code}, LabelPart{"", Code})
+	if label != "GET /users" || format != "" || len(parts) != 2 || parts[0] != (LabelPart{"GET ", Text}) || parts[1] != (LabelPart{"/users", Code}) {
+		t.Errorf("got %q %q %v", label, format, parts)
+	}
+	label, format, parts = Parts(LabelPart{"Every ", Text}, LabelPart{"6 h", Text})
+	if label != "Every 6 h" || format != Text || parts != nil {
+		t.Errorf("got %q %q %v", label, format, parts)
+	}
+	if label, format, parts = Parts(); label != "" || format != "" || parts != nil {
+		t.Errorf("got %q %q %v", label, format, parts)
+	}
+}
+
 // An error says only its type, never its message: one could repeat what a program was given or wrote, or a secret.
 func TestAnErrorSaysOnlyItsType(t *testing.T) {
 	_, opened := os.Open(filepath.Join(t.TempDir(), "s3cr3t-file"))

@@ -202,6 +202,14 @@ pub struct Entity {
     /// The entity's name as people read it.
     #[serde(rename = "label")]
     pub label: String,
+    /// What the whole label is, `code` or `text`. Absent: the default the item's kind has in a vocabulary the
+    /// extraction declares, else `code`.
+    #[serde(rename = "labelFormat", default, skip_serializing_if = "Option::is_none")]
+    pub label_format: Option<LabelFormat>,
+    /// The label as runs of code and text, in order, for a label that mixes them, such as a route `GET /users` (text,
+    /// then code). Their texts joined must equal `label`. Takes precedence over `labelFormat`.
+    #[serde(rename = "labelParts", default, skip_serializing_if = "Option::is_none")]
+    pub label_parts: Option<Vec<LabelPart>>,
     /// What the renderer shows, as JSON.
     #[serde(rename = "data", default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Map<String, Value>>,
@@ -214,6 +222,27 @@ pub struct Entity {
     /// How the item is known.
     #[serde(rename = "confidence", default, skip_serializing_if = "Option::is_none")]
     pub confidence: Option<Confidence>,
+}
+
+/// `code`: an identifier, a path, a route, a package ID, set in the code font. `text`: words people wrote (a display
+/// name, a task name, a schedule), set in the UI font.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LabelFormat {
+    #[serde(rename = "code")]
+    Code,
+    #[serde(rename = "text")]
+    Text,
+}
+
+/// One run of a label, in one format.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LabelPart {
+    /// The run's text; never empty.
+    #[serde(rename = "text")]
+    pub text: String,
+    /// What the run is.
+    #[serde(rename = "format")]
+    pub format: LabelFormat,
 }
 
 /// Where an item was found: a file and, optionally, a place in it.
@@ -271,6 +300,14 @@ pub struct Relationship {
     /// The link's name as people read it, if it has one.
     #[serde(rename = "label", default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// What the whole label is, `code` or `text`. Absent: the default the item's kind has in a vocabulary the
+    /// extraction declares, else `code`.
+    #[serde(rename = "labelFormat", default, skip_serializing_if = "Option::is_none")]
+    pub label_format: Option<LabelFormat>,
+    /// The label as runs of code and text, in order, for a label that mixes them, such as a route `GET /users` (text,
+    /// then code). Their texts joined must equal `label`. Takes precedence over `labelFormat`.
+    #[serde(rename = "labelParts", default, skip_serializing_if = "Option::is_none")]
+    pub label_parts: Option<Vec<LabelPart>>,
     /// What the renderer shows, as JSON.
     #[serde(rename = "data", default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Map<String, Value>>,
@@ -613,6 +650,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "export".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -626,6 +665,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "type".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -639,6 +680,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "member".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -652,6 +695,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "function".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -665,6 +710,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "class".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -678,6 +725,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "interface".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -691,6 +740,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "method".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -704,6 +755,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "property".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -717,6 +770,8 @@ pub mod api {
             id: id.to_owned(),
             kind: "enum".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -817,6 +872,8 @@ pub mod database {
             id: id.to_owned(),
             kind: "column".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -830,6 +887,8 @@ pub mod database {
             id: id.to_owned(),
             kind: "constraint".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -843,6 +902,8 @@ pub mod database {
             id: id.to_owned(),
             kind: "primary-key".to_owned(),
             label: label.to_owned(),
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -858,6 +919,8 @@ pub mod database {
             from: from.to_owned(),
             to: to.to_owned(),
             label: None,
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,
@@ -873,6 +936,8 @@ pub mod database {
             from: from.to_owned(),
             to: to.to_owned(),
             label: None,
+            label_format: None,
+            label_parts: None,
             data: Some(data_of(data)),
             previous_ids: None,
             evidence: None,

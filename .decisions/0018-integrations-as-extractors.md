@@ -77,8 +77,10 @@ there, and the lockfile pins the extractor's version.
   commit.
 - How an extractor reads its source, and any helper it runs, are its own: a .NET
   extractor's helper output is private to it, not a contract core carries.
-- Extractors combine only through `extractor.upstream`
-  ([0028](0028-extractors-are-self-contained.md)). What ships bundled is
+- One extractor's output reaches another only through `extractor.upstream`
+  ([0028](0028-extractors-are-self-contained.md)). Within one extractor, a team
+  may compose parts of any published extractors
+  ([0037](0037-compose-parts-of-any-extractors.md)). What ships bundled is
   [0030](0030-bundled-extractors.md).
 
 ## Rejected alternatives

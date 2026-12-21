@@ -1,6 +1,6 @@
 //! The factories work as their inputs do: a stage made by hand reads what the definition's inputs would have it read.
 
-use projections_extractor_mix::{Options, Pipeline, defaults, extract, graph_stage, lockfile, projects};
+use projections_extractor_mix::{Options, Pipeline, defaults, extract, graph_stage, lockfile, options, projects};
 use projections_extractor_sdk::{repository_files, testing};
 use serde_json::{Value, json};
 use std::fs;
@@ -29,5 +29,18 @@ fn the_projects_stage_normalizes_its_root_as_inputs_root_is() {
     for root in ["./apps/ledger", "apps/./ledger/", "apps/ledger"] {
         let by_hand = Pipeline::from(vec![projects(root.into()), lockfile(), graph_stage()]);
         assert_eq!(extraction(directory.path(), by_hand), built_in, "{root}");
+    }
+}
+
+#[test]
+fn the_projects_stage_rejects_what_inputs_root_rejects() {
+    let directory = tempfile::tempdir().unwrap();
+    let definition = json!({"id": "mix", "extractor": "mix-dependencies", "inputs": {}});
+    for root in ["", " ", "../elsewhere", "apps/\0ledger"] {
+        let cx = testing::context(directory.path(), definition.clone()).with_files(vec![]);
+        let by_hand = Pipeline::from(vec![projects(root.into()), lockfile(), graph_stage()]);
+        let failure = extract(&cx, |_| by_hand).expect_err(root);
+        let input = options(&json!({"inputs": {"root": root}})).unwrap_err();
+        assert_eq!(format!("{failure:#}"), format!("{input:#}"), "{root:?}");
     }
 }

@@ -51,7 +51,7 @@ pub use read::{Dependency, Locked, Manifest, dependency, lockfile as parse_lockf
 pub use term::Term;
 
 use anyhow::{Context as _, Result};
-use projections_extractor_sdk::{Context, extraction, key, repository_path};
+use projections_extractor_sdk::{Context, extraction, key};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
@@ -136,7 +136,7 @@ impl<'c> Database<'c> {
     /// umbrella's applications, each `<apps_path>/<name>/mix.exs`.
     pub fn read_projects(&mut self, root: &str) -> Result<()> {
         let cx = self.cx;
-        self.root = repository_path(root)?;
+        self.root = options::project_root(root)?;
         let (manifest_path, lock_path) = (self.join("mix.exs"), self.join("mix.lock"));
         self.lock_path = lock_path.clone();
         let files: BTreeSet<&str> = cx.files()?.iter().map(String::as_str).collect();

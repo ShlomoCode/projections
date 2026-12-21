@@ -1,7 +1,7 @@
 //! The factories work as their inputs do: a stage made by hand reads what the definition's inputs would have it read,
 //! and each stage keeps the part of the options it was made with.
 
-use projections_extractor_php_api::{Options, Pipeline, STAGE_MANIFEST, declarations, defaults, extract, manifest, parse};
+use projections_extractor_php_api::{Options, Pipeline, STAGE_MANIFEST, declarations, defaults, extract, manifest, options, parse};
 use projections_extractor_sdk::{repository_files, testing};
 use serde_json::{Value, json};
 use std::fs;
@@ -73,4 +73,33 @@ fn the_namespaces_belong_to_the_declarations_stage_so_replacing_the_manifest_kee
     assert!(!ids(&built_in).contains(&"php:Acme\\Shop\\Cart"), "{built_in}");
     let replaced = defaults(&options).replace(STAGE_MANIFEST, manifest("./packages/shop".into()));
     assert_eq!(extraction(root.path(), replaced), built_in);
+}
+
+#[test]
+fn the_manifest_stage_rejects_what_inputs_root_rejects() {
+    let root = package();
+    let definition = json!({"id": "api", "extractor": "php-public-api", "inputs": {}});
+    for written in ["", " ", "../elsewhere", "apps/\0ledger"] {
+        let cx = testing::context(root.path(), definition.clone()).with_files(repository_files(root.path()).unwrap());
+        let by_hand = Pipeline::from(vec![manifest(written.into()), parse(), declarations(vec![])]);
+        let failure = extract(&cx, |_| by_hand).expect_err(written);
+        let input = options(&json!({"inputs": {"root": written}})).unwrap_err();
+        assert_eq!(format!("{failure:#}"), format!("{input:#}"), "{written:?}");
+    }
+}
+
+#[test]
+fn the_declarations_stage_checks_its_namespaces_as_inputs_namespaces_is() {
+    let empty = tempfile::tempdir().unwrap();
+    let definition = json!({"id": "api", "extractor": "php-public-api", "inputs": {}});
+    for root in [package(), empty] {
+        for namespaces in [vec!["Bad-Name"], vec![""], vec!["Acme\\Shop", "Bad-Name", " "], vec!["\\"]] {
+            let cx = testing::context(root.path(), definition.clone()).with_files(repository_files(root.path()).unwrap());
+            let given = namespaces.iter().map(|namespace| (*namespace).to_owned()).collect();
+            let by_hand = Pipeline::from(vec![manifest(".".into()), parse(), declarations(given)]);
+            let failure = extract(&cx, |_| by_hand).expect_err(&format!("{namespaces:?}"));
+            let input = options(&json!({"inputs": {"namespaces": namespaces}})).unwrap_err();
+            assert_eq!(format!("{failure:#}"), format!("{input:#}"), "{namespaces:?}");
+        }
+    }
 }

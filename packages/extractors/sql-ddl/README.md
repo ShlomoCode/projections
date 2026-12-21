@@ -78,7 +78,10 @@ Each part is public and typed, and usable without the others:
   dialect does: without the dialect's own default schema (PostgreSQL's `public`,
   and SQL Server's `dbo` and SQLite's `main` in any case), and with a quoted
   identifier that holds a dot (`"main.users"`, `[dbo.x]`) kept as one name,
-  written quoted. `names::split(name)` gives a name's schema and the rest.
+  written quoted. `names::split(name)` gives a name's schema and the rest, and
+  `model::namespace(name)` the schema a table or view is in, which the model
+  draws as its `data.namespace`. An enum's is read from its identifiers when
+  it's created (`billing."invoice.state"` is in `billing`) and kept in its data.
 - **Types**: `types::unknown(schema, dialect, declared)` lists the columns whose
   type PostgreSQL or MySQL doesn't have and nothing declares, most often a typo
   that still parses (`ADD COLUM oops` adds a column `colum` of type `oops`).

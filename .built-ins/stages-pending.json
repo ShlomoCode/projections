@@ -8,26 +8,16 @@
     "Tracked in https://github.com/githubnext/projections/issues/1494."
   ],
   "factories": [
-    "packages/extractors/code-counts",
-    "packages/extractors/django",
     "packages/extractors/nuget",
-    "packages/extractors/openrewrite",
     "packages/extractors/rails-routing",
-    "packages/extractors/repository-layout",
     "packages/extractors/rust-api",
-    "packages/extractors/scenario-catalog",
     "packages/extractors/spring-beans",
     "packages/extractors/xcode-project"
   ],
   "options": [
-    "packages/extractors/code-counts",
-    "packages/extractors/django",
     "packages/extractors/nuget",
-    "packages/extractors/openrewrite",
     "packages/extractors/rails-routing",
-    "packages/extractors/repository-layout",
     "packages/extractors/rust-api",
-    "packages/extractors/scenario-catalog",
     "packages/extractors/spring-beans",
     "packages/extractors/xcode-project"
   ]

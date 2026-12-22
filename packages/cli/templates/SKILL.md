@@ -879,9 +879,15 @@ animated from the same view if time allows. The starter does this:
   has one size and place in the diff and either held pane.
 - Say every change in words too (`ChangeFooter`, `sr-only` text), and let the
   marks follow `emphasis(row)`, so highlighting off draws the union plain.
+- Mark a change with the kit's change icons (`statusIcons`), never a text
+  `+`, `−`, `~` or `→`: the icon's filled badge beside a status word
+  (`StatusPart.icon`), its bare variant (not encircled, the kit's
+  `ChangeSign`) as a mark before what changed, and no icon where the words
+  state the change as a quantity or a before and after (`+9 lines`,
+  `77 → 158 lines`).
 - `projections check` warns when a renderer has no diff mode, and its
-  `diff-changes`, `diff-neutral`, `diff-clipping`, `stable-layout` and
-  `status-text` checks hold the diff to these rules.
+  `diff-changes`, `diff-neutral`, `diff-clipping`, `stable-layout`,
+  `status-text` and `status-glyphs` checks hold the diff to these rules.
 
 **Fold what didn't change, from the first version.** Most of a real
 comparison is unchanged: drawn whole, a small change is lost in thousands of

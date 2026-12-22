@@ -28,7 +28,7 @@ test('connectInspector builds page URLs on the workbench origin', () => {
 })
 
 test('check failures are flattened with their titles; samples round trip', () => {
-  assert.equal(allChecks.length, 59)
+  assert.equal(allChecks.length, 60)
   const failures = checkFailures([
     {id: 'legend', title: checkTitles.legend, status: 'fail', details: ['two legends'], durationMs: 1},
     {id: 'selection', title: checkTitles.selection, status: 'pass', details: [], durationMs: 1},
@@ -1175,6 +1175,70 @@ test("subject-icons reads every view, and the probe's subjects are the SDK's", a
   assert.match(misplaced.details[0], /shows the job icon to assistive technology: mark it aria-hidden="true"/u)
   assert.match(misplaced.details[1], /shows the package icon with no word beside it/u)
   assert.match(misplaced.details[2], /shows the table icon in a row, cell, chip, value or status/u)
+})
+
+test('status-glyphs reads a text glyph as a status only where it says one: before a status word, or alone where a change is marked', async () => {
+  const {statusGlyphProblem} = await import('../dist/src/measure/status-glyphs.js')
+  // A glyph before a status word, anywhere, its word in the same run or not.
+  for (const text of ['− Removed', '~ Modified', '+Added', '→ Renamed', '−/+ Replaced']) {
+    assert.equal(statusGlyphProblem(text, false), 'before-word', text)
+  }
+  // Where a change is marked: a sign alone, a sign before what changed, a tilde before a count.
+  for (const text of ['+', ' − ', '~', '-', '±', '−/+']) assert.equal(statusGlyphProblem(text, true), 'alone', text)
+  assert.equal(statusGlyphProblem('+ lodash', true), 'before-value')
+  assert.equal(statusGlyphProblem('~3', true), 'count')
+  // Quantities and transitions state the change, and a lone glyph outside a change is the document's own text.
+  for (const text of ['+9 lines', '−340 B', '+3', '77 → 158 lines', '→', 'Removed', 'a-b', '-v']) {
+    assert.equal(statusGlyphProblem(text, true), undefined, text)
+  }
+  for (const text of ['-', '~', '+ lodash', '~3']) assert.equal(statusGlyphProblem(text, false), undefined, text)
+})
+
+test('status-glyphs fails a status drawn as a text glyph in the diff and the animation, and skips an extraction', async () => {
+  const loads = []
+  const glyphDriver = (found, comparisonModes = ['diff', 'animated']) => ({
+    async load(_subject, options) {
+      loads.push(options.comparisonMode ?? options.pane ?? 'extraction')
+      return {status: 'ready', steps: [0.4], capabilities: {changeHighlighting: 'supported', comparisonModes}}
+    },
+    async seek(progress, options) {
+      loads.push(`seek ${progress} ${options.highlighting}`)
+      return {status: 'ready', steps: [0.4]}
+    },
+    async measure(call) {
+      return call === 'statusGlyphs' ? found : undefined
+    },
+    sleep: () => Promise.resolve(),
+  })
+  const [clean] = await runChecks(glyphDriver([]), subject, {checks: ['status-glyphs']})
+  assert.equal(clean.status, 'pass', clean.details.join('\n'))
+  assert.ok(loads.includes('diff') && loads.includes('animated') && loads.includes('seek 0.4 1'), loads.join(', '))
+  const [failing] = await runChecks(
+    glyphDriver([
+      {element: 'span.pk-status-part in li.card[data-entity-id="a"]', text: '− Removed', problem: 'before-word'},
+      {element: 'span.sign in li.card[data-entity-id="a"]', text: '+', problem: 'alone'},
+      {element: 'span.sign in li.card[data-entity-id="b"]', text: '+', problem: 'alone'},
+      {element: 'span.pk-icon in li.card[data-entity-id="a"]', text: 'added', problem: 'filled-mark'},
+    ]),
+    subject,
+    {checks: ['status-glyphs']},
+  )
+  assert.equal(failing.status, 'fail')
+  assert.match(
+    failing.details[0],
+    /^In the diff, span\.pk-status-part in li\.card\[data-entity-id="a"\] shows "− Removed": .*removed was removed/u,
+  )
+  // Like glyphs in like elements are named once, counted over every view (two items, in the diff and the animation).
+  assert.equal(failing.details.length, 3)
+  assert.match(failing.details[1], /shows "\+": .*bare variant.*\(4 like it\)$/u)
+  // A change icon drawn filled where it marks what changed: its bare glyph belongs there.
+  assert.match(failing.details[2], /shows the added icon filled: .*draw its bare variant/u)
+  loads.length = 0
+  const [panes] = await runChecks(glyphDriver([], ['side-by-side']), subject, {checks: ['status-glyphs']})
+  assert.equal(panes.status, 'pass')
+  assert.ok(loads.includes('before') && loads.includes('after'), loads.join(', '))
+  const [single] = await runChecks(glyphDriver([]), {mode: 'extraction', extraction: subject.after}, {checks: ['status-glyphs']})
+  assert.equal(single.status, 'skip')
 })
 
 test('nested-accents fails a change hue drawn on another, and lets a hue sit on its own tint', async () => {

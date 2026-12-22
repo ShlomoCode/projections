@@ -64,8 +64,11 @@ test('the starter renderer shows the members a list field gained and lost, not t
     .filter({hasText: 'topics'})
     .locator('.pk-value-change')
   await expect(topics).toHaveAttribute('data-members', '')
-  await expect(topics.locator('del')).toHaveText(['removed −billing'])
-  await expect(topics.locator('ins')).toHaveText(['added +payments'])
+  // Each member after its change's icon (the word joiner keeping it on the member's line draws nothing).
+  await expect(topics.locator('del')).toHaveText([/^removed \u2060?billing$/u])
+  await expect(topics.locator('ins')).toHaveText([/^added \u2060?payments$/u])
+  await expect(topics.locator('del [data-icon="removed"]')).toHaveCount(1)
+  await expect(topics.locator('ins [data-icon="added"]')).toHaveCount(1)
   await expect(topics).not.toContainText('orders')
 })
 

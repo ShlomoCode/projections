@@ -1937,8 +1937,9 @@ A run of a diff card line's text in one tone.
 | `context` | `context?: boolean` | A note that describes the view around the card rather than the card (see `KindLineText.context`). |
 | `font` | `font?: "code"` | `code` sets this run in the code font on a line that isn't (a data key a summary line names, see `FieldLine.field`): one line of text and code runs. |
 | `format` | `format?: "code" \| "text"` | The format of the label run the span is part of, on a label line that mixes code and text (see `DiffCardInput.labelRuns`): the span sets that run's font. Absent, the span is in its line's font. |
+| `sign` | `sign?: "added" \| "removed"` | The change a `sign` span's icon stands for. |
 | `text` | `text: string` | The text, verbatim. |
-| `tone` | `tone?: "arrow" \| "note" \| "now" \| "was"` | `was` (struck, removed hue), `now` (added hue), `arrow` or `note` (muted sans). |
+| `tone` | `tone?: "arrow" \| "note" \| "now" \| "sign" \| "was"` | `was` (struck, removed hue), `now` (added hue), `arrow` or `note` (muted sans), or `sign`: room at the line's start for the change icon of a list member it leads (`sign`), which the card draws there (`DiffCardLines`). |
 
 ### `diffCardText`
 
@@ -4263,7 +4264,8 @@ The members a list gained and lost (see `listMembers`), each as written (`format
 listSigns: { added: "+"; removed: "−" }
 ```
 
-The sign that marks an item a list gained or lost (`ListChangeMark`, a text `MemberChange`), one character each.
+The sign that marks an item a list gained or lost, one character each, for plain text (titles, keys). Drawn, the sign
+is its change's icon (`ListChangeMark`, `ChangeSign`), never this text.
 
 ### `LucideCardIconName`
 
@@ -7762,9 +7764,21 @@ default its status) is its tooltip and what assistive technology hears.
 ChangePills({ items, label, onSelect, selectedId, className }: { className?: string; items: ReadonlyArray<PillItem>; label: string; onSelect?: ((id: string) => void) | undefined; selectedId?: null | string | undefined }): Element
 ```
 
-A list whose items arrive, leave or change, as chips (`Chip`): added ones with `+` in the added hue, removed ones
-with `−` struck through in the removed hue, modified ones with `~` in the modified hue, and unchanged ones plain, for
+A list whose items arrive, leave or change, as chips (`Chip`): added ones with the added icon in the added hue, removed
+ones with the removed icon struck through in the removed hue, modified ones with the modified icon in its hue, and unchanged ones plain, for
 context. Each says its change to assistive technology. Pills with an `entityId` are buttons that select it.
+
+### `ChangeSign`
+
+```ts
+ChangeSign({ change, className, attributes, joined }: { attributes?: Record<string, string>; change: ChangeClassification; className: string; joined?: boolean }): Element | null
+```
+
+A change's sign: its icon (`signIcons`), bare, not encircled (the filled badge is for status beside its word), in a box of its own, hidden from assistive technology (the change is said in
+words beside it). Never a text `+`, `−` or `~` (decision 0044, the `status-glyphs` check). `attributes` mark how it is
+painted (`data-change-hue`, `data-paint`). In running text it is joined to what follows it (`joined`, the default): an
+icon is a box a line may break after, and a sign never ends a line apart from what it marks. A chip's sign, an item of
+its flex row, is not (`joined={false}`): text there would be an item of its own.
 
 ### `ChangeStatus`
 
@@ -7811,7 +7825,7 @@ Props of `Chip`.
 | `onSelect` | `onSelect?: ((id: string) => void) \| undefined` | Selects the chip's item (`RendererProps.onSelect`). |
 | `paint` | `paint?: boolean \| undefined` | Paints the change: the chip's edge and fill in its hue (the default). Turn it off for a chip that arrives or leaves with an item already marked around it, so change colors never nest; its sign and words still say it. |
 | `selected` | `selected?: boolean \| undefined` | Whether the host has selected the chip's item (`RendererProps.selectedId`). |
-| `sign` | `sign?: boolean \| number \| undefined` | Puts the change's sign (`+`, `−`, `~`) before the label, as a diff does; never in a held pane. `true` draws it whole, for a static comparison. A number from 0 to 1 grows it in place on the progress clock: pass `props.sign(row)` (`stepSigns`), 0 at both endpoints, where the chip is drawn exactly as an unchanged one, with no sign and no room for it. A growing chip changes width; the lines, rows and cards around it keep the size of its widest state (see `Chips`). |
+| `sign` | `sign?: boolean \| number \| undefined` | Puts the change's sign (its icon, `signIcons`) before the label, as a diff does; never in a held pane. `true` draws it whole, for a static comparison. A number from 0 to 1 grows it in place on the progress clock: pass `props.sign(row)` (`stepSigns`), 0 at both endpoints, where the chip is drawn exactly as an unchanged one, with no sign and no room for it. A growing chip changes width; the lines, rows and cards around it keep the size of its widest state (see `Chips`). |
 | `status` | `status?: undefined \| { renamed?: boolean \| undefined; status: ChangeStatus; varied?: EntityChange<unknown>["varied"] \| undefined }` | A status tab hanging under the chip (`StatusTab`), for its change in words; keep its room with `<Chips tabs>`. The chip reserves the tab's width from `status`, so the chip's width doesn't change as the tab fades in or out. Pass `status` to every chip in a comparison at every progress, including the endpoints: either the item's change row or `{status: 'unchanged'}` (which reserves nothing and shows no tab). Passing `status` only while a change is visible makes the chip narrow when the tab disappears. |
 | `tone` | `tone?: Tone \| undefined` | How much the chip asks for attention apart from its change (`Tone`). |
 | `unit` | `unit?: boolean \| undefined` | Marks the chip as a ring unit of its own (`data-projections-unit`), for a chip that is an item. By default a selectable chip is a part (`pk-part`) of the unit around it. |
@@ -8720,7 +8734,7 @@ ListChangeMark({ change, sign, children }: { change: "added" | "removed"; childr
 ```
 
 An item a list gained or lost, marked where it stands in its list (`listChange`): in its change's hue, struck through
-when removed, with its sign (`+`, `−`) so the change never rests on hue alone. `sign` false continues an item a line
+when removed, with its sign (its change's icon) so the change never rests on hue alone. `sign` false continues an item a line
 break split, whose sign its first part showed.
 
 ### `MassFolding`
@@ -9143,6 +9157,14 @@ SentenceSplitterProvider({ splitter, children }: { children?: ReactNode; splitte
 Splits the passages drawn inside it (`PassageDiff`, and any component that reads `useSentenceSplitter`) with
 `splitter`, such as `nlcstSplitter(ParseEnglish)`, unless a component is given its own. For the whole renderer, pass
 it to `mountRenderer` as `sentenceSplitter` instead. Without a `splitter`, the splitter around it holds.
+
+### `signIcons`
+
+```ts
+signIcons: Partial<Record<ChangeClassification, "added" | "additive" | "agent" | "application" | "blocked" | "breaking" | "bytecode" | "changed" | "check" | "collapse" | "command" | "comparator" | "compatible" | "credential" | "downgraded" | "enforced" | "error" | "event" | "exclude" | "expand" | "extractor" | "file" | "generated" | "hidden" | "host" | "import" | "include" | "info" | "job" | "modified" | "module" | "moved" | "namespace" | "network" | "other" | "package" | "page" | "plugin" | "policy" | "process" | "read" | "redeploy" | "removed" | "renamed" | "renderer" | "replace" | "rescoped" | "route" | "rules" | "schema" | "search" | "setting" | "settings" | "symbol" | "table" | "unenforced" | "unknown" | "upgraded" | "varied" | "visible" | "warning" | "workload" | "x">>
+```
+
+The icon each change's sign draws: its status icon (`statusIcons`), in its bare variant, not encircled.
 
 ### `SlantedHeading`
 
@@ -10014,8 +10036,8 @@ ValueList({ items, label, layout, separator, separatorFont, font, code: codeProp
 A list of values whose items may arrive, leave or change, as text: comma-separated on a line by default, one per
 line (`layout="stack"`), or as lines of prose (`layout="lines"`: each item a passage across the list's whole width,
 its backtick spans set as code as `Prose` sets them, and a reworded item, whose `was` and `label` are both text, a
-word diff of the two after a `~`, `listDiff` pairing it from two lists). An arrived item is in the added hue after a `+`, a removed one struck through in the removed
-hue after a `−`, and a modified one its old value struck through, an arrow, then its new one; each fades with
+word diff of the two after the modified icon, `listDiff` pairing it from two lists). An arrived item is in the added hue after the added icon, a removed one struck through in the removed
+hue after the removed icon (each sign its change's icon, `ChangeSign`), and a modified one its old value struck through, an arrow, then its new one; each fades with
 `emphasis` (left out, the `--emphasis` of the item around it) and is said in words. A held pane shows each item as
 its side has it (a modified item's old value in Before, its new one in After), marks only its side's changes
 (`paneShows`) in their hue, and draws no signs and nothing struck through. No item is boxed: for a few

@@ -70,6 +70,8 @@ import {
   motionRead,
   motionFrames,
   motionStill,
+  motionLanded,
+  motionQuiet,
   stillControls,
   watchClickListeners,
 } from './measure.js'
@@ -151,6 +153,8 @@ const calls: Record<ProbeCall, (args: unknown) => unknown> = {
   motionRead: () => motionRead(),
   motionFrames: () => motionFrames(),
   motionStill: () => motionStill(),
+  motionLanded: () => motionLanded(),
+  motionQuiet: () => motionQuiet(),
 }
 
 /**

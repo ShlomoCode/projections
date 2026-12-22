@@ -391,11 +391,8 @@ guide, though a renderer may have good reason to break them.
 
 The styling checks (`palette`, `type-scale`, `spacing`) measure the diff and,
 with a progress mode, progress 0.5, at full and phone width (`palette` in light
-and dark). A subtree marked `data-projections-off-system="<reason>"` (say, a
-data-driven heat map) is left out of them; the result lists each exemption with
-its reason, so a review sees it. The SDK's style lint
-(`@githubnext/projections-sdk/vite`) reports the same problems in the renderer's
-own CSS at build time.
+and dark). The SDK's style lint (`@githubnext/projections-sdk/vite`) reports the
+same problems in the renderer's own CSS at build time.
 
 Checks follow the comparison modes the renderer declares
 (`capabilities.comparisonModes`): `neutral-endpoints`, `quiet-endpoints`,
@@ -409,6 +406,12 @@ mode.
 Entities are elements with `data-entity-id`; emphasis is measured by comparing
 painted styles, so the checks need no knowledge of your class names. A check
 that doesn't apply (no steps, a single extraction) is skipped with a reason.
+
+### Subtrees off the design system
+
+A subtree marked `data-projections-off-system="<reason>"` is passed by the
+checks of the design system's look and held to the behavior checks: see
+[subtrees off the design system](off-system.md), which lists both groups.
 
 ## Pixel tests
 

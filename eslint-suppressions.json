@@ -4579,9 +4579,6 @@
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "ternaries/no-returned-after-if": {
-      "count": 1
     }
   },
   "packages/renderers/testing/src/checks/support.ts": {
@@ -4603,11 +4600,6 @@
     }
   },
   "packages/renderers/testing/src/measure/bands.ts": {
-    "ternaries/no-returned-after-if": {
-      "count": 1
-    }
-  },
-  "packages/renderers/testing/src/measure/card-insets.ts": {
     "ternaries/no-returned-after-if": {
       "count": 1
     }

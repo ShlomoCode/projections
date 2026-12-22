@@ -220,6 +220,17 @@ export const generators: Generator[] = [
     fix: true,
   },
   {
+    name: 'check-groups',
+    description:
+      "The lists of look and behavior checks in packages/renderers/testing/off-system.md, between its check-groups markers, from the checks' groups (packages/renderers/testing/src/checks/groups.ts); the rest is written by hand",
+    outputs: ['packages/renderers/testing/off-system.md'],
+    inputs: ['packages/renderers/testing/src/checks/groups.ts', 'packages/renderers/testing/scripts/check-groups.mjs', '.oxfmtrc.json'],
+    generate: [node('packages/renderers/testing/scripts/check-groups.mjs')],
+    check: {mode: 'script', commands: [node('packages/renderers/testing/scripts/check-groups.mjs', '--check')]},
+    needs: [],
+    fix: true,
+  },
+  {
     name: 'codicon-tokens',
     description: 'packages/host/vscode-ui/src/icons.generated.ts: the renderer icon tokens as codicons',
     outputs: ['packages/host/vscode-ui/src/icons.generated.ts'],

@@ -149,9 +149,10 @@ export interface MountInspectorOptions {
   /**
    * How a saved comparison is checked as it loads (`loadArtifact`'s `comparisons`): `saved`, against its extractions
    * only, for a page whose comparison its maker verified and which holds no comparator, whose comparator sentence then
-   * says the comparison was made with the page (`InspectorAppProps.comparisonMade`); omitted, rerun.
+   * says the comparison was made with the page (`InspectorAppProps.comparisonMade`); `checked`, not again, for a page
+   * whose maker made that check too and wrote the document into it; omitted, rerun.
    */
-  comparisons?: ArtifactComparisons
+  comparisons?: ArtifactComparisons | 'checked'
   /** Detail the selection in a docked panel (see `InspectorAppProps.detailsPanel`). */
   detailsPanel?: boolean
   /** What a one-revision view shows, at its toolbar's start (see `InspectorAppProps.toolbarStart`), such as the viewer's. */
@@ -293,7 +294,9 @@ export function mountInspector(element: HTMLElement, options: MountInspectorOpti
         return
       }
       const engine = workerEngine
-      const decode = (json: string) => loadArtifact(json, {engine, ...(options.comparisons ? {comparisons: options.comparisons} : {})})
+      const checked = options.comparisons === 'checked'
+      const comparisons = options.comparisons === 'checked' ? 'saved' : options.comparisons
+      const decode = (json: string) => loadArtifact(json, {engine, ...(comparisons ? {comparisons} : {})})
       // A failure to load is kept apart from an empty catalog, so the views can say why no renderer presents.
       const renderers = loadCatalog(assets)
       const builtins = renderers.then(catalogRenderers)
@@ -344,7 +347,7 @@ export function mountInspector(element: HTMLElement, options: MountInspectorOpti
         )
         return
       }
-      const initialDocument = supplied ? await decode(JSON.stringify(supplied)) : undefined
+      const initialDocument = supplied && !checked ? await decode(JSON.stringify(supplied)) : supplied
       render(
         <InspectorApp
           {...(supplied ? {} : {api})}
@@ -360,7 +363,7 @@ export function mountInspector(element: HTMLElement, options: MountInspectorOpti
           {...(options.banner !== undefined ? {banner: options.banner} : {})}
           {...(options.aside !== undefined ? {aside: options.aside} : {})}
           {...(options.detailsPanel ? {detailsPanel: true} : {})}
-          {...(options.comparisons === 'saved' ? {comparisonMade: 'with-page' as const} : {})}
+          {...(comparisons === 'saved' ? {comparisonMade: 'with-page' as const} : {})}
           {...(options.toolbarStart !== undefined ? {toolbarStart: options.toolbarStart} : {})}
           {...(options.utilityArea ? {utilityArea: options.utilityArea} : {})}
           {...(options.noticeStorage ? {noticeStorage: options.noticeStorage} : {})}

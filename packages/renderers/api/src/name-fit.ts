@@ -33,15 +33,21 @@ function lineHeight(element: Element): number {
   return Number.isFinite(height) ? height : Number.parseFloat(style.fontSize)
 }
 
+/** The line heights of a list's name cells and signature cells, each set by one rule, so the same on every row. */
+interface LineHeights {
+  name: number
+  signature: number
+}
+
 /**
- * The row's layout, from its name cell and signature cell, in the CSS pixels of its own layout: `offsetTop` and
+ * The row's layout, from its name cell and signature cell and the list's line heights, in the CSS pixels of its own layout: `offsetTop` and
  * `offsetHeight`, which a host's scale (a stage zoomed to fit its frame) leaves alone, as it does line heights. The
  * cells share the row as their offset parent.
  */
-function layoutOf(name: HTMLElement, signature: HTMLElement): RowLayout {
+function layoutOf(name: HTMLElement, signature: HTMLElement, lines: LineHeights): RowLayout {
   return {
-    name: {top: name.offsetTop, line: lineHeight(name)},
-    signature: {top: signature.offsetTop, height: signature.offsetHeight, line: lineHeight(signature.firstElementChild ?? signature)},
+    name: {top: name.offsetTop, line: lines.name},
+    signature: {top: signature.offsetTop, height: signature.offsetHeight, line: lines.signature},
   }
 }
 
@@ -54,11 +60,14 @@ const cutAttribute = 'data-projections-cut'
  * lays out once, and marking redraws no row: the name's markup is the same either way.
  */
 function markCuts(root: HTMLElement): void {
+  let lines: LineHeights | undefined
   const fits = [...root.querySelectorAll<HTMLElement>('.api-declaration')].flatMap(row => {
     const name = row.querySelector<HTMLElement>(':scope > .api-declaration-name')
     const signature = row.querySelector<HTMLElement>(':scope > .api-declaration-signature')
     const button = name?.querySelector<HTMLElement>('.api-compact-name')
-    return name && signature && button ? [{button, fit: nameFit(layoutOf(name, signature))}] : []
+    if (!name || !signature || !button) return []
+    lines ??= {name: lineHeight(name), signature: lineHeight(signature.firstElementChild ?? signature)}
+    return [{button, fit: nameFit(layoutOf(name, signature, lines))}]
   })
   for (const {button, fit} of fits) {
     if (fit === 'cut') button.setAttribute(cutAttribute, 'density')
@@ -87,9 +96,12 @@ export function useNameCuts(root: RefObject<HTMLElement | null>, active: boolean
     observer.observe(element)
     // A web font that arrives later draws signatures at another width, which may wrap them.
     let current = true
-    void element.ownerDocument.fonts.ready.then(() => {
-      if (current) markCuts(element)
-    })
+    const {fonts} = element.ownerDocument
+    if (fonts.status === 'loading') {
+      void fonts.ready.then(() => {
+        if (current) markCuts(element)
+      })
+    }
     return () => {
       current = false
       observer.disconnect()

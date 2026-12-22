@@ -40,7 +40,7 @@ export function ComparatorLine({
       <span className={`codicon codicon-${uiCodicons.verified} phv-comparator-icon`} aria-hidden="true" />
       {made === 'with-page' ? (
         <span>
-          Compared when this page was made, with <ComparatorName id={comparator.id} /> ({digest}), and checked here against both
+          Compared when this page was made, with <ComparatorName id={comparator.id} /> ({digest}), and checked then against both
           extractions.
         </span>
       ) : (

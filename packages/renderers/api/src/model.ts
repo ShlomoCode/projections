@@ -4,7 +4,7 @@ import type {EntityChange} from '@githubnext/projections-renderer-sdk/presentati
 import type {RendererKind} from '@githubnext/projections-renderer-sdk/protocol'
 import type {Side} from './signature.js'
 import {isRecord} from './contract-shapes.js'
-export {comparisonNames, qualifiedNames, readableId} from './names.js'
+export {comparisonNames, comparisonNaming, qualifiedNames, readableId} from './names.js'
 export {declarationLimit, compactRows} from './constants.js'
 export {dataChanges, type DataChange} from './data-changes.js'
 

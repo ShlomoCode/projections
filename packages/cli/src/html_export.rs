@@ -341,6 +341,11 @@ pub fn export(request: &Request) -> Result<Exported> {
         data["withheld"] = json!(reason);
     }
     if artifact.is_some() {
+        // The document was validated before it came here: compared just now, or checked as it was read. With the review,
+        // the page presents it as it is, rather than checking it again in a slower engine before it draws.
+        if let Ok(review) = projections_engine::review(&request.document["comparison"]) {
+            data["review"] = review.to_json();
+        }
         data["theme"] = json!("github");
         data["frames"] = json!("srcdoc");
         data["details"] = json!("panel");

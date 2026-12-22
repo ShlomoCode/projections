@@ -15,7 +15,7 @@ import {
 } from '@githubnext/projections-renderer-sdk/protocol'
 import {HeightRequests, MessageGate} from './frame/admission.js'
 import {ProgressFlow} from './frame/progress-flow.js'
-import {initMessage, marksFor, replay, selectMessage} from './frame/replay.js'
+import {filterMessages, initMessage, marksFor, replay, selectMessage} from './frame/replay.js'
 import {fillStyle, frameChannel, frameElement, frameUrl, observeFrameSize, observeViewport, viewportOf} from './frame/element.js'
 import {environmentOf, keptEnvironment, outgoing, selectableChange, unselectable} from './frame/environment.js'
 import {FrameLifecycle} from './frame/lifecycle.js'
@@ -199,10 +199,10 @@ export class RendererFrame {
     if (this.declared.some(control => control.id === id && control.type === 'action')) this.send({type: 'action', id})
   }
 
-  /** Sends the host's find and "changes only" settings, if the renderer honors them. */
+  /** Sends the host's find and "changes only" settings, if the renderer honors them and they changed. */
   filter(payload: FilterPayload): void {
+    for (const message of filterMessages(payload, this.filtering, this.capabilities)) this.send(message)
     this.filtering = payload
-    if (this.capabilities?.filter) this.send({type: 'filter', ...payload})
   }
 
   /** Scrolls a renderer container to mirror another pane, if the renderer supports it. */

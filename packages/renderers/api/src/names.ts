@@ -231,20 +231,31 @@ export function qualifiedNames(extraction: Extraction): Map<string, string> {
  * apart by the same parts in both, chosen from its After facts (Before's when removed), so a name that becomes unique
  * (one of two same-named declarations removed) doesn't read as a rename.
  */
-export function comparisonNames(
-  model: Pick<ComparisonModel, 'before' | 'after'> & {entities?: ComparisonModel['entities']},
-  relative = false,
-): {
+export function comparisonNames(model: NamedModel, relative = false): ComparisonNames {
+  const naming = comparisonNaming(model)
+  return relative ? naming.relative() : naming.full()
+}
+
+/** The revisions whose declarations are named, and the comparison's rows, which pair a declaration whose ID changed. */
+type NamedModel = Pick<ComparisonModel, 'before' | 'after'> & {entities?: ComparisonModel['entities']}
+
+/** Each revision's names of its declarations, by ID. */
+export interface ComparisonNames {
   before: Map<string, string>
   after: Map<string, string>
   /** The same names as runs: each declaration's own label in its declared runs, what names it apart in code. */
   runs: {before: Map<string, LabelRun[]>; after: Map<string, LabelRun[]>}
-} {
-  const revisions = [model.before, model.after].map(extraction => {
+}
+
+/**
+ * A comparison's names both ways a list writes them, told apart once for both: whole (`full`), and from each
+ * declaration's package down (`relative`), the same names where no declaration is a package.
+ */
+export function comparisonNaming(model: NamedModel): {full: () => ComparisonNames; relative: () => ComparisonNames} {
+  const extractions = [model.before, model.after]
+  const revisions = extractions.map(extraction => {
     const {names, parent} = spelledNames(extraction)
-    // A compact list names declarations from their packages down; which names collide is decided on the full names.
-    const shown = relative ? spelledNames(extraction, true).names : names
-    return {names, shown, facts: factsOf(extraction, parent)}
+    return {names, facts: factsOf(extraction, parent)}
   })
   // A declaration's name in a revision with parts, from that revision's facts.
   const spelled = (
@@ -269,22 +280,27 @@ export function comparisonNames(
       return runs && runsText(runs)
     }),
   )
-  const named = (revision: (typeof revisions)[number], side: number): Map<string, LabelRun[]> => {
+  const named = (side: number, shown: Map<string, LabelRun[]> | undefined): Map<string, LabelRun[]> => {
+    const revision = revisions[side]
+    if (!revision) return new Map()
     const keys = new Map([...declarations].flatMap(([key, ids]) => (ids[side] === undefined ? [] : [[ids[side], key] as const])))
     return new Map(
       [...revision.names.keys()].map(id => [
         id,
-        spelled(revision, id, parts.get(keys.get(id) ?? id) ?? [], revision.shown) ?? [{text: id, format: 'code' as const}],
+        spelled(revision, id, parts.get(keys.get(id) ?? id) ?? [], shown) ?? [{text: id, format: 'code' as const}],
       ]),
     )
   }
-  const [before, after] = revisions
-  const runs = {
-    before: before ? named(before, 0) : new Map<string, LabelRun[]>(),
-    after: after ? named(after, 1) : new Map<string, LabelRun[]>(),
-  }
   const texts = (names: Map<string, LabelRun[]>) => new Map([...names].map(([id, name]) => [id, runsText(name)]))
-  return {before: texts(runs.before), after: texts(runs.after), runs}
+  const written = (shown: (extraction: Extraction) => Map<string, LabelRun[]> | undefined): ComparisonNames => {
+    const runs = {before: named(0, shown(model.before)), after: named(1, shown(model.after))}
+    return {before: texts(runs.before), after: texts(runs.after), runs}
+  }
+  let whole: ComparisonNames | undefined
+  const full = () => (whole ??= written(() => undefined))
+  // A compact list names declarations from their packages down; which names collide is decided on the full names.
+  const packaged = extractions.some(extraction => extraction.entities.some(isPackage))
+  return {full, relative: packaged ? () => written(extraction => spelledNames(extraction, true).names) : full}
 }
 
 /**

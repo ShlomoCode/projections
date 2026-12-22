@@ -41,7 +41,7 @@ function ComparatorName({id}: {id: string}) {
 
 /**
  * The sentence naming the comparator that produced a comparison, and where it was made (`made`, see `ComparisonMade`):
- * in this browser, or when the page was made, checked here against both extractions.
+ * in this browser, or when the page was made, checked then against both extractions.
  */
 export function ComparatorLine({
   comparator,
@@ -58,7 +58,7 @@ export function ComparatorLine({
       <ShieldCheck aria-hidden="true" className="pj:mt-px pj:size-3.5 pj:shrink-0" />
       {made === 'with-page' ? (
         <span>
-          Compared when this page was made, with <ComparatorName id={comparator.id} /> ({digest}), and checked here against both
+          Compared when this page was made, with <ComparatorName id={comparator.id} /> ({digest}), and checked then against both
           extractions.
         </span>
       ) : (

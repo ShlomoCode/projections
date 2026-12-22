@@ -54,13 +54,14 @@ Where the page's scripts can't run, the list of changes shows instead.
 The page presents the comparison as the workflow saved it, made with the
 projection's own comparator: the default one, a built-in one or its comparator
 file. It carries no comparator and compares nothing again in the browser, so it
-shows exactly what the comment reports. It checks the comparison against both
-sides' extractions, and refuses one that names another comparator than the
-projection's definition does. **About this projection** names that comparator
-and says the comparison was made when the page was, never in the reader's
-browser (see the [design decision](../design/pull-request-artifact-pages.md)).
-When the pull request changes a projection's definition, the page shows the head
-alone, as the comment does.
+shows exactly what the comment reports. The CLI checks the comparison against
+both sides' extractions before it writes the page, and refuses one that names
+another comparator than the projection's definition does, so the page opens
+without checking it again. **About this projection** names that comparator and
+says the comparison was made when the page was, never in the reader's browser
+(see the [design decision](../design/pull-request-artifact-pages.md)). When the
+pull request changes a projection's definition, the page shows the head alone,
+as the comment does.
 
 Each artifact is tied to the head commit it compares, so readers can tell which
 version of the pull request it describes. As the pull request changes, each run

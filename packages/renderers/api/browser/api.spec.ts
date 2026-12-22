@@ -385,6 +385,33 @@ test("a focus on a declaration past the list's limit opens on the declaration th
   await expect.poll(() => inView(held)).toBe(true)
 })
 
+test('a long list opens on its first rows, then draws the rest without moving them', async ({page}) => {
+  // The longest name, which sizes the name column, is far below the rows the list opens on.
+  const name = (index: number) => (index === 290 ? 'theLongestNameOfTheWholeListIsFarBelow' : `fn${String(index).padStart(3, '0')}`)
+  const declarations = Array.from({length: 300}, (_, index) => declaration(name(index), `${name(index)}(): void`))
+  // Each number of rows the list was drawn with, and where its tenth row's signature was: `60 at 120,340`.
+  await page.addInitScript(() => {
+    const drawn: string[] = []
+    const record = () => {
+      const listed = document.querySelectorAll('.api-view [data-entity-id]')
+      const box = listed[9]?.querySelector('pre')?.getBoundingClientRect()
+      if (box && !drawn.at(-1)?.startsWith(`${listed.length} at `)) {
+        drawn.push(`${listed.length} at ${box.x},${box.y}`)
+        document.documentElement.dataset.drawn = drawn.join(';')
+      }
+      requestAnimationFrame(record)
+    }
+    requestAnimationFrame(record)
+  })
+  const renderer = await openRenderer(page, {renderer: 'api', extraction: extraction('api/v0', declarations), height: 600})
+  const drawn = () => renderer.frame.locator('html').evaluate(root => (root.dataset.drawn ?? '').split(';').map(at => at.split(' at ')))
+  await expect.poll(async () => (await drawn()).at(-1)?.[0]).toBe('300')
+  const [opening, whole, ...more] = await drawn()
+  expect(more).toEqual([])
+  expect(Number(opening?.[0])).toBeLessThan(100)
+  expect(opening?.[1]).toBe(whole?.[1])
+})
+
 const renamedBefore = extraction('api/v0', [
   declaration('ClientOptions.retries', 'retries?: number', 'property'),
   declaration('fetchJson', 'export function fetchJson<T>(url: string): Promise<T>'),

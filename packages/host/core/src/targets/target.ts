@@ -134,10 +134,16 @@ export function resolveTarget(subject: ViewSubject, rows: readonly Row[], target
 const indexKey = (collection: string, side: string, id: string) => `${collection}\u0000${side}\u0000${id}`
 
 /**
- * Resolves many targets as `resolveTarget` does, through indexes of the rows and the subject's items built once, so
- * resolving a target costs no scan of either.
+ * Resolves many targets as `resolveTarget` does, through indexes of the rows and the subject's items built once, for the
+ * first target, so resolving a target costs no scan of either and resolving none costs nothing.
  */
 export function targetResolver(subject: ViewSubject, rows: readonly Row[]): (target: ProjectionTarget) => TargetResolution {
+  let lookup: TargetLookup | undefined
+  return target => resolveWith(subject, target, (lookup ??= indexedLookup(subject, rows)))
+}
+
+/** Finds a target's row and item through indexes of `rows` and the subject's items. */
+function indexedLookup(subject: ViewSubject, rows: readonly Row[]): TargetLookup {
   const rowIndex = new Map<string, Row>()
   for (const row of rows) {
     for (const side of sides) {
@@ -158,9 +164,8 @@ export function targetResolver(subject: ViewSubject, rows: readonly Row[]): (tar
       }
     }
   }
-  const lookup: TargetLookup = {
+  return {
     row: (collection, side, id) => rowIndex.get(indexKey(collection, side, id)),
     item: target => itemIndex.get(indexKey(collectionOf(target.kind), target.side, target.id)),
   }
-  return target => resolveWith(subject, target, lookup)
 }

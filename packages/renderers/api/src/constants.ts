@@ -11,6 +11,13 @@ export const declarationLimit = 500
  */
 export const compactRows = 30
 
+// opening-rows.ts
+
+/** How many rows and folds a long list draws first: more than a tall window shows, so what it opens on is whole. */
+export const openingRows = 60
+/** How long after its opening rows are painted a list draws the rest, in milliseconds: time for its host to show them. */
+export const restDelayMs = 150
+
 // object-members.ts
 
 /** Above this many pairs of object types a union lost and gained (lost × gained), none is matched: each is lost or gained whole. */

@@ -39,6 +39,7 @@ const props = (model, init, {diff = true} = {}) => ({
   onAction: () => noop,
   options: {},
   viewport: undefined,
+  environment: {reducedMotion: false, locale: 'en'},
   reducedMotion: false,
   locale: 'en',
 })

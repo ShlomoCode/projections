@@ -2468,11 +2468,6 @@
       "count": 1
     }
   },
-  "packages/renderers/api/src/view.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "packages/renderers/code-statistics/browser/diff.spec.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 4

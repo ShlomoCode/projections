@@ -192,10 +192,6 @@ export const viewerRefreshMs = 400
 export const pageIdBytes = 16
 export const hexRadix = 16
 
-// A pull request artifact's loading indicator (export/loading.ts).
-/** How long the indicator fades out over the drawing, once the renderer has drawn: the CLI's `LOADING_FADE`. */
-export const loadingFadeMs = 180
-
 // An exported page's load hold (export/load-hold.ts).
 /** The longest an exported page holds its `load` event while the view starts: past this it fires, drawn or not. */
 export const loadHoldMs = 30_000

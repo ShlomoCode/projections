@@ -2,7 +2,7 @@
 // `<script type="application/json" id="projections-export">`. Its `<` are escaped, so no text in it ends the element.
 // The document, the engine's Worker and Wasm modules and the renderer documents are gzipped, in base64 (`Packed`), which
 // `unpackExport` inflates in the browser.
-import type {ComparisonDocument, ExtractionDocument} from '@githubnext/projections-schemas'
+import type {ComparisonDocument, ComparisonReview, ExtractionDocument} from '@githubnext/projections-schemas'
 
 /** Bytes gzipped, in base64. */
 type Packed = string
@@ -19,6 +19,11 @@ export interface ExportFile {
    * and computes none, so it holds no comparator and names none but the one its comparison records.
    */
   engine: {worker: Packed; wasm: Packed; comparator: Packed} | {script: Packed}
+  /**
+   * The engine's review of the comparison, from a CLI that checked the document as it wrote the page: the page presents
+   * the document as it is, and starts its engine only when something else needs it.
+   */
+  review?: ComparisonReview
   /** The built-in renderers the page offers: their catalog (`renderers/index.json`) and each one's document, by name. */
   renderers: {catalog: unknown; documents: Record<string, Packed>}
   /** The document's custom renderer's document, when it draws with one the CLI could serve. */
@@ -51,7 +56,8 @@ export type ExportTheme = (typeof exportThemes)[number]
 /** The page's data, inflated. */
 export interface ExportData {
   document: ExtractionDocument | ComparisonDocument
-  engine: {worker: string; wasm: Uint8Array<ArrayBuffer>; comparator: Uint8Array<ArrayBuffer>} | {script: string}
+  engine: {worker: string; wasm: Uint8Array<ArrayBuffer>; comparator: Uint8Array<ArrayBuffer>} | {script: () => Promise<string>}
+  review?: ComparisonReview
   renderers: {catalog: unknown; documents: Record<string, string>}
   custom?: string
   withheld?: string
@@ -73,6 +79,9 @@ const isEngine = (value: unknown) =>
   strings(value) &&
   [workerEngine, scriptEngine].some(keys => keys.length === Object.keys(value).length && keys.every(key => key in value))
 
+const isReview = (value: unknown): value is ComparisonReview =>
+  isRecord(value) && (value.status === 'changed' || value.status === 'unchanged') && typeof value.reviewable === 'number'
+
 /** Whether `value` has the shape of the export data. */
 function isExport(value: unknown): value is ExportFile {
   return (
@@ -81,6 +90,7 @@ function isExport(value: unknown): value is ExportFile {
     value.version === 0 &&
     typeof value.document === 'string' &&
     isEngine(value.engine) &&
+    (value.review === undefined || isReview(value.review)) &&
     isRecord(value.renderers) &&
     strings(value.renderers.documents) &&
     (value.custom === undefined || typeof value.custom === 'string') &&
@@ -93,8 +103,8 @@ function isExport(value: unknown): value is ExportFile {
 }
 
 /**
- * Whether `value` is an extraction or comparison document by its format. The CLI wrote a document it validated; the
- * Inspector validates it again with the Engine as it presents it.
+ * Whether `value` is an extraction or comparison document by its format. The CLI wrote a document it validated, and
+ * the Inspector presents it as it is.
  */
 function isDocument(value: unknown): value is ExtractionDocument | ComparisonDocument {
   return isRecord(value) && (value.format === 'projections.extraction' || value.format === 'projections.comparison')
@@ -117,7 +127,9 @@ export function readExport(document: Document): ExportFile {
 
 /** The bytes `packed` holds, inflated. */
 async function inflate(packed: Packed): Promise<Uint8Array<ArrayBuffer>> {
-  const bytes = Uint8Array.from(atob(packed), character => character.charCodeAt(0))
+  const binary = atob(packed)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
   return new Uint8Array(await new Response(stream).arrayBuffer())
 }
@@ -129,7 +141,7 @@ export async function unpackExport(file: ExportFile): Promise<ExportData> {
   const held = file.engine
   const engine: Promise<ExportData['engine']> =
     'script' in held
-      ? text(held.script).then(script => ({script}))
+      ? Promise.resolve({script: () => text(held.script)})
       : Promise.all([text(held.worker), inflate(held.wasm), inflate(held.comparator)]).then(([worker, wasm, comparator]) => ({
           worker,
           wasm,
@@ -146,6 +158,7 @@ export async function unpackExport(file: ExportFile): Promise<ExportData> {
   return {
     document: parsed,
     engine: unpackedEngine,
+    ...(file.review === undefined ? {} : {review: file.review}),
     renderers: {catalog: file.renderers.catalog, documents: Object.fromEntries(documents)},
     ...(custom === undefined ? {} : {custom}),
     ...(file.withheld === undefined ? {} : {withheld: file.withheld}),

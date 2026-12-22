@@ -27,7 +27,8 @@ import {fieldIsCode} from '../node_modules/.cache/test/data-changes-view.js'
 import {ApiView} from '../node_modules/.cache/test/view.js'
 import {declarationSections, rowSection} from '../node_modules/.cache/test/sections.js'
 import {nameFit} from '../node_modules/.cache/test/name-fit.js'
-import {compactRows} from '../node_modules/.cache/test/constants.js'
+import {compactRows, openingRows} from '../node_modules/.cache/test/constants.js'
+import {opensInPart} from '../node_modules/.cache/test/opening-rows.js'
 import {DeclarationName} from '../node_modules/.cache/test/name-view.js'
 import {packageName, packageNames} from '../node_modules/.cache/test/names.js'
 import {routeMethod, sharedRoutePrefix, withoutRoutePrefix} from '../node_modules/.cache/test/routes.js'
@@ -80,6 +81,7 @@ const props = (model, {comparing = true, diff = false, progress = 1, highlightin
   onAction: () => noop,
   options: {},
   viewport: undefined,
+  environment: {reducedMotion: false, locale: 'en'},
   reducedMotion: false,
   locale: 'en',
 })
@@ -1818,4 +1820,15 @@ test('a line break ends a part, and is kept between parts, so each overload star
 test('a list item that is a string is quoted, so it never reads as another scalar', () => {
   assert.deepEqual(itemTexts([1, '1', true, 'true', null]), ['1', '"1"', 'true', '"true"', 'null'])
   assert.deepEqual(itemTexts([{kind: 'namespace', line: 3}]), ['{ kind: "namespace", line: 3 }'])
+})
+
+test('only a long list in a live frame of a set height, opened on nothing in it, draws its opening rows first', () => {
+  const long = {length: openingRows * 3, environment: {sizing: 'fill'}, focusRequest: undefined, selectedId: null}
+  assert.equal(opensInPart(long), true)
+  assert.equal(opensInPart({...long, length: openingRows}), false)
+  assert.equal(opensInPart({...long, environment: {sizing: 'fill', medium: 'static'}}), false)
+  assert.equal(opensInPart({...long, environment: {sizing: 'content'}}), false)
+  assert.equal(opensInPart({...long, environment: {}}), false)
+  assert.equal(opensInPart({...long, focusRequest: {id: 'late'}}), false)
+  assert.equal(opensInPart({...long, selectedId: 'late'}), false)
 })

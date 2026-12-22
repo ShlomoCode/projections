@@ -203,3 +203,16 @@ test('a channel a renderer could not read from its fragment is refused', () => {
     assert.throws(() => setup({channel}), TypeError)
   }
 })
+
+test('a filter the renderer was already sent is not sent again, and a changed one is', () => {
+  const {frame, sent, answer} = setup()
+  const filters = () => sent.filter(message => message.type === 'filter').map(message => message.query)
+  const payload = query => ({query, changesOnly: true, ids: null, scope: ['a']})
+  frame.filter(payload(''))
+  answer({type: 'ready', capabilities: {changeHighlighting: 'supported', filter: true}})
+  assert.deepEqual(filters(), [''])
+  frame.filter(payload(''))
+  assert.deepEqual(filters(), [''])
+  frame.filter(payload('user'))
+  assert.deepEqual(filters(), ['', 'user'])
+})

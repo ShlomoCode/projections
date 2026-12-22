@@ -16,6 +16,7 @@ import {InspectorRequestError, type InspectorTransport} from '../transport.js'
 import {addBundledFonts} from '../fonts.js'
 import {githubThemeTokens, setRendererDocuments} from '@githubnext/projections-host'
 import {createJsEngine, type JsModuleFactory} from '@githubnext/projections-engine/browser'
+import type {ComparisonReview, ProjectionEngine} from '@githubnext/projections-schemas'
 import {bundledTheme} from '../viewer/theme.js'
 import {readExport, unpackExport, type ExportData} from './data.js'
 import {httpNotFound} from '../constants.js'
@@ -70,12 +71,23 @@ function scriptFactory(source: string, nonce: string): JsModuleFactory {
   return factory
 }
 
+/** `engine`, with the answers the page came with for its own document: its comparison's `review`, and its attribution. */
+function withAnswers(engine: ProjectionEngine, document: ExportData['document'], review: ComparisonReview): ProjectionEngine {
+  if (document.format !== 'projections.comparison') return engine
+  const {before, after, comparison, attribution} = document
+  return {
+    ...engine,
+    review: value => (value === comparison ? Promise.resolve(review) : engine.review(value)),
+    attribute: (left, right) =>
+      attribution && left === before && right === after ? Promise.resolve(attribution) : engine.attribute(left, right),
+  }
+}
+
 /** The engine the page holds: its Worker and Wasm modules, or its JavaScript build, run in the document. */
-function exportEngine(engine: ExportData['engine'], nonce: string): InspectorAssets['engine'] {
+function exportEngine({engine, document, review}: ExportData, nonce: string): InspectorAssets['engine'] {
   if ('script' in engine) {
-    return {
-      inDocument: () => Promise.resolve(createJsEngine({engine: scriptFactory(engine.script, nonce)})),
-    }
+    const inDocument = createJsEngine({engine: {load: async () => scriptFactory(await engine.script(), nonce)}})
+    return {inDocument: () => Promise.resolve(review ? withAnswers(inDocument, document, review) : inDocument)}
   }
   return {workerUrl: moduleUrl(engine.worker), wasm: {module: engine.wasm}, comparator: {module: engine.comparator}}
 }
@@ -83,9 +95,12 @@ function exportEngine(engine: ExportData['engine'], nonce: string): InspectorAss
 /** The URL a built-in renderer's frame is given where its document opens as `srcdoc`, never loaded. */
 const srcdocRenderer = (name: string) => `${origin}/renderers/${name}/index.html`
 
-/** The Inspector's assets, from the file. */
-export function exportAssets(data: ExportData, nonce: string): InspectorAssets {
-  const documents = new Map(Object.entries(data.renderers.documents))
+/** The built-in renderers' documents as the page opens them (`rendererDocumentHtml`), by renderer name. */
+const openedDocuments = (data: ExportData, nonce: string): ReadonlyMap<string, string> =>
+  new Map(Object.entries(data.renderers.documents).map(([name, source]) => [name, rendererDocumentHtml(source, nonce)]))
+
+/** The Inspector's assets, from the file, with its renderers' `openedDocuments`. */
+export function exportAssets(data: ExportData, documents: ReadonlyMap<string, string>, nonce: string): InspectorAssets {
   const inline: typeof fetch = input => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     if (url.href === `${origin}/renderers/index.json`) {
@@ -94,15 +109,14 @@ export function exportAssets(data: ExportData, nonce: string): InspectorAssets {
     return Promise.resolve(new Response('Not part of an exported page', {status: httpNotFound}))
   }
   return {
-    engine: exportEngine(data.engine, nonce),
+    engine: exportEngine(data, nonce),
     // Custom comparators don't run here: the document's comparison is presented as it was computed.
     comparator: {workerUrl: moduleUrl('throw new Error("An exported page runs no comparator")'), rulesInterpreterUrl: 'data:,'},
     async renderers() {
       const entries = await loadRendererCatalog({base: `${origin}/renderers/`, fetch: inline})
       return entries.flatMap(entry => {
-        const source = documents.get(entry.name)
-        if (source === undefined) return []
-        const html = rendererDocumentHtml(source, nonce)
+        const html = documents.get(entry.name)
+        if (html === undefined) return []
         const url = data.frames === 'srcdoc' ? srcdocRenderer(entry.name) : URL.createObjectURL(new Blob([html], {type: 'text/html'}))
         return [{...entry, url, document: () => Promise.resolve(html)}]
       })
@@ -120,10 +134,8 @@ function withRendererFonts(data: ExportData): ExportData {
  * Renderer frames open their documents as `srcdoc` from the start, by the URL each was given (`srcdocRenderer`, or
  * the custom renderer's under `customRenderers`), for a page that admits no `blob:` frames: a pull request artifact.
  */
-function srcdocFrames(data: ExportData, nonce: string): void {
-  const documents = new Map(
-    Object.entries(data.renderers.documents).map(([name, source]) => [srcdocRenderer(name), rendererDocumentHtml(source, nonce)]),
-  )
+function srcdocFrames(data: ExportData, renderers: ReadonlyMap<string, string>, nonce: string): void {
+  const documents = new Map([...renderers].map(([name, html]) => [srcdocRenderer(name), html]))
   const custom = data.custom === undefined ? undefined : rendererDocumentHtml(data.custom, nonce)
   setRendererDocuments(
     url => {
@@ -142,11 +154,12 @@ function srcdocFrames(data: ExportData, nonce: string): void {
  */
 export function mountExport(element: HTMLElement, held: ExportData, nonce: string, embedding?: ExportEmbedding): MountedInspector {
   const data = withRendererFonts(held)
+  const documents = openedDocuments(data, nonce)
   if (data.custom !== undefined && data.frames !== 'srcdoc') {
     const url = URL.createObjectURL(new Blob([rendererDocumentHtml(data.custom, nonce)], {type: 'text/html'}))
     relayRendererFrames(customRenderers, () => Promise.resolve(url))
   }
-  if (data.frames === 'srcdoc') srcdocFrames(data, nonce)
+  if (data.frames === 'srcdoc') srcdocFrames(data, documents, nonce)
   // GitHub's look is a pull request artifact's, on a page that names the pull request's base and head. A page that frames
   // the file may give it its own color mode and colors over the embedding bridge.
   const github = data.theme === 'github'
@@ -160,12 +173,12 @@ export function mountExport(element: HTMLElement, held: ExportData, nonce: strin
   const host = theme ? {theme, ...(github ? {revisionsNamed: true} : {}), ...(annotations ? {annotations} : {})} : undefined
   const mounted = mountInspector(element, {
     transport: exportTransport(data),
-    assets: exportAssets(data, nonce),
+    assets: exportAssets(data, documents, nonce),
     chrome: 'none',
     // A file that is shared opens for each reader as it was made: what one dismisses lasts only while the page is open.
     noticeStorage: 'page',
     // A page with the engine's JavaScript build holds no comparator: its comparison is checked as saved.
-    ...('script' in data.engine ? {comparisons: 'saved' as const} : {}),
+    ...('script' in data.engine ? {comparisons: data.review ? ('checked' as const) : ('saved' as const)} : {}),
     ...(data.details === 'panel' ? {detailsPanel: true} : {}),
     ...(host ? {host} : {}),
   })

@@ -33,35 +33,35 @@ declares.**
   base branch's push run's artifact (see
   [renderers from source](renderers-from-source.md)). The page never runs
   another one, and holds none: neither a comparator nor any comparator's digest.
-- **The page checks what it presents.** It loads the comparison as saved
-  (`loadArtifact`'s `comparisons: 'saved'`): the engine checks its changes
-  against both extractions, so it can't hide or invent a change, and the page
-  refuses a comparison that names another comparator than the definition
-  declares. The CLI that writes the page checks the same when it reads a saved
-  comparison (`show --from`). The one comparator besides the definition's that
-  either accepts is a comparator file someone named explicitly in place of a
-  definition's default comparator (`compare --comparator FILE`), which the
-  comparison records by its file name, with a notice saying so. The compare job
-  never does that: it gives `compare` a comparator file only when the definition
-  names one, and then only that file, as the base commit has it.
+- **The CLI checks what the page presents.** It writes a page only for a
+  comparison it made or checked: `compare` makes it, and `show --from` checks
+  the saved one's changes against both extractions, so it can't hide or invent a
+  change, and refuses one that names another comparator than the definition
+  declares. The page presents the document as it was written, without checking
+  it again: the document, the check and the check's result would all come from
+  the same file, so whoever could alter one could alter the others, and in the
+  JavaScript engine the check held back a 4 MB comparison's first drawing by
+  seconds. The one comparator besides the definition's that the CLI accepts is a
+  comparator file someone named explicitly in place of a definition's default
+  comparator (`compare --comparator FILE`), which the comparison records by its
+  file name, with a notice saying so. The compare job never does that: it gives
+  `compare` a comparator file only when the definition names one, and then only
+  that file, as the base commit has it.
 - **The page says so.** About this projection names the comparator the
-  comparison records and says the comparison was made when the page was, then
-  checked in the page against both extractions. It never says it compared in
-  this browser. Other surfaces keep their wording, which names the comparator
-  and says it compared in the browser; for the saved comparisons above that they
+  comparison records and says the comparison was made when the page was, and
+  checked then against both extractions. It never says it compared in this
+  browser. Other surfaces keep their wording, which names the comparator and
+  says it compared in the browser; for the saved comparisons above that they
   can't compare again, that wording is still to be qualified.
 
-## What the page can't check
+## What isn't checked
 
-A comparison records its comparator's ID and digest. The page checks the ID
+A comparison records its comparator's ID and digest. `show --from` checks the ID
 against the definition, which both extractions carry, and the changes against
 both extractions. It can't check a custom comparator's digest, because that
-needs the comparator file and the rules interpreter, which the page doesn't
-hold; neither does `show --from`, which writes the page from the saved
-comparison without the file. The compare job, which ran the file, is where the
-digest is checked. A page whose comparison names the right comparator but was
-altered by hand still can't show a change the extractions don't have, or hide
-one they do.
+needs the comparator file, which it isn't given. The compare job, which ran the
+file, is where the digest is checked. A page altered by hand after it was
+written is not detected: its own check never could, since the page holds it too.
 
 ## Size
 
@@ -95,12 +95,13 @@ pages, each one comparison drawn by one built-in renderer:
   as before. Lossy WebP was smaller still but lost the stage's faint dot grid. A
   good lossless WebP encoder would match the palette, but the browser's own
   lossless WebP was larger than its PNG.
-- **The engine stays.** Checking the saved comparison needs it: it parses and
-  normalizes both extractions, checks their digests and definition, checks the
-  comparison's changes against them, and derives the attribution and the review
-  the view shows. Compiling it with `-Oz` rather than `-O2` saves about 20 KB
-  gzipped (5%), too little to trade for an engine optimized for size rather than
-  speed on the page, so it doesn't.
+- **The engine stays, and starts only when it is asked.** The page carries the
+  comparison's attribution and the engine's review of it, which are all the
+  opening view asks the engine for. Swapping the sides, showing one of them, or
+  a host reading an extraction's digest still needs it, so the page holds it and
+  inflates and runs it on the first such request. Compiling it with `-Oz` rather
+  than `-O2` saves about 20 KB gzipped (5%), too little to trade for an engine
+  optimized for size rather than speed on the page, so it doesn't.
 - **The viewer and its renderer share the bundled fonts.** The page script and
   every built-in renderer document hold the same two fonts, about 127 KB as
   `data:` URLs. The CLI writes each renderer document with the fonts the page

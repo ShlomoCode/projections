@@ -29,8 +29,6 @@ const FALLBACK_DELAY: &str = "2s";
 const SLOW_DELAY: &str = "15s";
 /// One turn of the indicator's spinner, as the host's `LoadingStatus` turns.
 const SPIN: &str = "900ms";
-/// The indicator's fade over the drawing, as the Inspector's `loadingFadeMs` times it.
-const LOADING_FADE: &str = "180ms ease-out";
 
 /// What the indicator says: while the page loads, once that takes long, and when the page couldn't start.
 const LOADING_LABEL: &str = "Loading projection…";
@@ -86,8 +84,9 @@ const HOMEPAGE: &str = "https://github.com/githubnext/projections";
 /// (`script-src 'unsafe-inline'`). A classic script, so it runs where the loader copies it as well as where the page
 /// opens from a file.
 const PR_ARTIFACT_BOOT: &str = concat!(
-    "(()=>{const t=i=>new Response(new Blob([Uint8Array.from(atob(document.getElementById(i).textContent),",
-    "c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();",
+    "(()=>{const t=i=>{const b=atob(document.getElementById(i).textContent),u=new Uint8Array(b.length);",
+    "for(let n=0;n<b.length;n++)u[n]=b.charCodeAt(n);",
+    "return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()};",
     "Promise.all([t('projections-page'),t('projections-style')]).then(([p,c])=>{const s=document.createElement('style');",
     "s.textContent=c;document.head.append(s);const m=document.createElement('script');m.type='module';m.textContent=p;",
     "document.body.append(m)})})()",
@@ -193,10 +192,9 @@ html, body {{ margin: 0; min-height: 100%; }}
 .projections-fallback {{ display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 16px; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; animation: projections-reveal 0s {FALLBACK_DELAY} both; }}
 .projections-fallback p {{ margin: 0; }}
 .projections-fallback pre {{ margin: 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }}
-.projections-loading {{ position: fixed; inset: {TOOLBAR_HEIGHT}px 0 0 0; z-index: {LOADING_LAYER}; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 16px; pointer-events: none; transition: opacity {LOADING_FADE}; }}
+.projections-loading {{ position: fixed; inset: {TOOLBAR_HEIGHT}px 0 0 0; z-index: {LOADING_LAYER}; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 16px; pointer-events: none; }}
 .projections-loading {{ background: {CANVAS_LIGHT}; color: {MUTED_LIGHT}; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; text-align: center; }}
 @media (prefers-color-scheme: dark) {{ .projections-loading {{ background: {CANVAS_DARK}; color: {MUTED_DARK}; }} }}
-.projections-loading[data-leaving] {{ opacity: 0; }}
 body:has(> #root > .projections-fallback) > .projections-loading {{ animation: projections-yield 0s {FALLBACK_DELAY} both; }}
 .projections-loading-content {{ position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 40ch; }}
 .projections-loading-spinner {{ flex: none; animation: projections-spin {SPIN} linear infinite; }}
@@ -209,7 +207,7 @@ body:has(> #root > .projections-fallback) > .projections-loading {{ animation: p
 .projections-loading[data-failed] {{ inset: 0; pointer-events: auto; }}
 .projections-loading[data-failed] .projections-loading-content {{ display: none; }}
 .projections-loading[data-failed] .projections-loading-failure {{ display: flex; }}
-@media (prefers-reduced-motion: reduce) {{ .projections-loading {{ transition: none; }} .projections-loading-spinner {{ display: none; }} .projections-loading-hourglass {{ display: block; }} }}
+@media (prefers-reduced-motion: reduce) {{ .projections-loading-spinner {{ display: none; }} .projections-loading-hourglass {{ display: block; }} }}
 </style>
 <meta http-equiv="Content-Security-Policy" content="{PR_ARTIFACT_POLICY}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -299,7 +297,7 @@ mod tests {
         assert!(html.contains("This is taking longer than usual.") && html.contains("This projection couldn't load."));
         // Under the toolbar's band, so the toolbar takes its place without moving it; static under reduced motion.
         assert!(html.contains("inset: 41px 0 0 0;"));
-        assert!(html.contains("@media (prefers-reduced-motion: reduce) { .projections-loading { transition: none; } .projections-loading-spinner { display: none; }"));
+        assert!(html.contains("@media (prefers-reduced-motion: reduce) { .projections-loading-spinner { display: none; }"));
         // Where scripts never run, it gives way to the summary in words; the page holds no picture.
         assert!(html.contains("<p>This projection needs JavaScript to draw.</p><pre>1 change</pre>"));
         assert!(!html.contains("<picture") && !html.contains("<img alt=\"The comparison"));

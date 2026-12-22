@@ -30,9 +30,6 @@ export function watchLoading(document: Document): ((message: string) => void) | 
   const actor = createActor(loadingMachine, {
     state: {kind: 'showing'},
     effects: {
-      fade: () => {
-        indicator.dataset.leaving = ''
-      },
       remove: () => indicator.remove(),
       fail: ({message}) => {
         const reason = indicator.querySelector('.projections-loading-reason')

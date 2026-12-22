@@ -53,6 +53,16 @@ export function marksFor(marks: readonly AnnotationMark[], capabilities: Rendere
   return marks.map(({shape: _shape, ...mark}) => mark)
 }
 
+/** The `filter` message for new settings: none when they are the `current` ones, or for a renderer that doesn't honor them. */
+export function filterMessages(
+  payload: FilterPayload,
+  current: FilterPayload | undefined,
+  capabilities: RendererCapabilities | undefined,
+): HostMessage[] {
+  const changed = JSON.stringify(payload) !== JSON.stringify(current)
+  return changed && capabilities?.filter ? [{type: 'filter', ...payload}] : []
+}
+
 /**
  * The messages that bring a renderer that just became ready up to date: the presented documents, then the state set
  * while it loaded that its capabilities accept.

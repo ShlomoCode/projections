@@ -19,7 +19,10 @@ export type JsModuleFactory = (env: {setTempRet0: (high: number) => void}) => Re
  * bytes, which names it. A page that presents comparisons as saved (`loadArtifact`'s `comparisons: 'saved'`) and
  * computes none leaves both out, so it names no comparator but the one each comparison records: comparing then fails.
  */
-export type JsEngineOptions = {engine: JsModuleFactory} & (
+export type JsEngineOptions = {
+  /** The engine's module, or `load`, which gets it for the first request: until one needs it, nothing runs. */
+  engine: JsModuleFactory | {load: () => Promise<JsModuleFactory>}
+} & (
   | {
       comparator: JsModuleFactory
       /** `sha256:` digest of the comparator's WebAssembly bytes, as `createWasmEngine` computes it. */
@@ -124,10 +127,12 @@ function jsComparator(factory: JsModuleFactory, digest: string): DefaultComparat
  * WebAssembly.
  */
 export function createJsEngine(options: JsEngineOptions): ProjectionEngine {
-  const invoke = jsTransport(options.engine)
+  const {engine: module} = options
+  let transport = typeof module === 'function' ? Promise.resolve(jsTransport(module)) : undefined
+  const load = typeof module === 'function' ? () => Promise.resolve(module) : module.load
   const comparator = options.comparator ? Promise.resolve(jsComparator(options.comparator, options.comparatorDigest)) : undefined
   return engine(
-    request => Promise.resolve(decodeResponse(invoke(encode(request)))),
+    async request => decodeResponse((await (transport ??= load().then(jsTransport)))(encode(request))),
     () => comparator ?? Promise.reject(new EngineTransportError('This page holds no comparator: it presents comparisons as saved')),
   )
 }

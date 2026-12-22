@@ -2,7 +2,7 @@
 // opened from disk with every network request refused, as someone the file was sent to would open it.
 import {chromium, test, expect, type Page, type Request} from '@playwright/test'
 import {execFileSync, spawnSync} from 'node:child_process'
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {gunzipSync, gzipSync} from 'node:zlib'
 import {join, resolve} from 'node:path'
@@ -409,16 +409,21 @@ function object(json: string): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value))
 }
 
-/** The page's export data with its document changed by `edit`: the page as someone who altered its comparison would publish it. */
-function withDocument(html: string, edit: (document: Record<string, unknown>) => void): string {
-  const element = /(<script type="application\/json" id="projections-export">)([^<]+)(<\/script>)/u
-  const [, open = '', text = '', close = ''] = element.exec(html) ?? []
-  const data = object(text)
+/** Asks the CLI for the page of `html`'s comparison, saved as if the comparator `id` had made it. */
+function writeAltered(html: string, name: string, id: string) {
+  const text = /<script type="application\/json" id="projections-export">([^<]+)<\/script>/u.exec(html)?.[1]
+  const data = object(text ?? '{}')
   if (typeof data.document !== 'string') throw new TypeError('The page holds no document')
   const document = object(gunzipSync(Buffer.from(data.document, 'base64')).toString('utf8'))
-  edit(document)
-  data.document = gzipSync(JSON.stringify(document)).toString('base64')
-  return html.replace(element, () => `${open}${JSON.stringify(data).replaceAll('<', '\\u003c')}${close}`)
+  document.comparator = {id, digest: `sha256:${'0'.repeat(64)}`}
+  const saved = join(root, `${name}.json`)
+  writeFileSync(saved, JSON.stringify(document))
+  const written = join(root, `${name}.artifact.html`)
+  const {status, stderr: said} = spawnSync(cli, ['show', '--from', saved, '--pr-artifact', written], {
+    cwd: join(root, 'repo'),
+    encoding: 'utf8',
+  })
+  return {status, stderr: said, page: written}
 }
 
 /** What the page's About this projection says of the comparator, and where the comparison was made. */
@@ -437,7 +442,7 @@ test('a pull request artifact says its comparison was made with the page, and th
 }) => {
   await tab.goto(pathToFileURL(artifact).href)
   expect(await comparatorSentence(tab)).toMatch(
-    /^Compared when this page was made, with the default comparator \(sha256:[0-9a-f]+…\), and checked here against both extractions\.$/u,
+    /^Compared when this page was made, with the default comparator \(sha256:[0-9a-f]+…\), and checked then against both extractions\.$/u,
   )
   await tab.goto(pathToFileURL(page).href)
   expect(await comparatorSentence(tab)).toMatch(/^Compared in this browser with the default comparator \(sha256:[0-9a-f]+…\)\.$/u)
@@ -449,24 +454,24 @@ test('a pull request artifact holds no comparator and names none but the one its
   expect(Object.keys(typeof engine === 'object' && engine !== null ? engine : {})).toEqual(['script'])
 })
 
-test('a pull request artifact of a comparison its definition never made is refused', async ({page: tab}) => {
+test('a pull request artifact is not written for a comparison its definition never made', () => {
   // The definition uses the default comparator; the comparison says a built-in comparator made it.
-  const altered = join(root, 'altered.artifact.html')
-  writeFileSync(
-    altered,
-    withDocument(readFileSync(artifact, 'utf8'), document => {
-      document.comparator = {id: 'api-compatibility', digest: `sha256:${'0'.repeat(64)}`}
-    }),
-  )
-  await tab.goto(pathToFileURL(altered).href)
-  await expect(tab.locator('.pi-error')).toContainText(
-    'The comparison names api-compatibility, but its definition uses the default comparator',
-    {timeout: 30_000},
-  )
-  await expect(tab.locator('iframe.ph-frame')).toHaveCount(0)
-  // The loading indicator gives way to the refusal rather than covering it.
-  await expect(tab.locator('.projections-loading')).toHaveCount(0)
-  await expect(tab.locator('.pi-error')).toBeVisible()
+  const refused = writeAltered(readFileSync(artifact, 'utf8'), 'altered', 'api-compatibility')
+  expect(refused.status).not.toBe(0)
+  expect(refused.stderr).toContain('comparator')
+  expect(existsSync(refused.page)).toBe(false)
+})
+
+test('a pull request artifact draws without starting the engine it holds', async ({page: tab}) => {
+  const broken = join(root, 'no-engine.artifact.html')
+  const html = readFileSync(artifact, 'utf8')
+  const packed = gzipSync('() => { throw new Error("The engine started") }').toString('base64')
+  writeFileSync(broken, html.replace(/"engine":\{"script":"[^"]+"\}/u, `"engine":{"script":"${packed}"}`))
+  expect(readFileSync(broken, 'utf8')).toContain(packed)
+  await tab.goto(pathToFileURL(broken).href)
+  await expect(tab.locator('iframe.ph-frame').first().contentFrame().locator('[data-entity-id^="package:"]').first()).toBeVisible({
+    timeout: 30_000,
+  })
 })
 
 test.describe('a pull request artifact of a projection with a custom comparator', () => {
@@ -523,26 +528,17 @@ test.describe('a pull request artifact of a projection with a custom comparator'
   test('it presents the comparison its comparator file made, and says which comparator made it', async ({page: tab}) => {
     await tab.goto(pathToFileURL(custom).href)
     expect(await comparatorSentence(tab)).toMatch(
-      /^Compared when this page was made, with the custom comparator tools\/deps\.comparator\.yaml \(sha256:[0-9a-f]+…\), and checked here against both extractions\.$/u,
+      /^Compared when this page was made, with the custom comparator tools\/deps\.comparator\.yaml \(sha256:[0-9a-f]+…\), and checked then against both extractions\.$/u,
     )
     await expect(tab.locator('.ph-comparator')).toHaveAttribute('data-comparator', 'tools/deps.comparator.yaml')
   })
 
-  test('it refuses a comparison that names another comparator than its definition does', async ({page: tab}) => {
-    const altered = join(root, 'custom-altered.artifact.html')
-    writeFileSync(
-      altered,
-      withDocument(readFileSync(custom, 'utf8'), document => {
-        // The default comparator's: what the page would have named had it substituted one.
-        document.comparator = {id: 'default', digest: `sha256:${'0'.repeat(64)}`}
-      }),
-    )
-    await tab.goto(pathToFileURL(altered).href)
-    await expect(tab.locator('.pi-error')).toContainText(
-      'The comparison names default, but its definition uses the comparator tools/deps.comparator.yaml',
-      {timeout: 30_000},
-    )
-    await expect(tab.locator('iframe.ph-frame')).toHaveCount(0)
+  test('it is not written for a comparison that names another comparator than its definition does', () => {
+    // The default comparator's: what the page would have named had it substituted one.
+    const refused = writeAltered(readFileSync(custom, 'utf8'), 'custom-altered', 'default')
+    expect(refused.status).not.toBe(0)
+    expect(refused.stderr).toContain('names comparator "default" but its definition uses tools/deps.comparator.yaml')
+    expect(existsSync(refused.page)).toBe(false)
   })
 })
 
